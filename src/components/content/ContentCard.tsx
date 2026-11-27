@@ -4,11 +4,12 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { GenreBadgeList } from "@/components/GenreBadge";
 import { AppImage as Image } from "@/components/common/AppImage";
-import { colors, radius, spacing } from "@/constants/theme";
+import { colors, radius, spacing, typography } from "@/constants/theme";
 import { ContentCast } from "@/components/content/ContentCast";
 import { useAiringAvailability } from "@/hooks/useAiringAvailability";
 import type { LibraryListItem } from "@/types/library";
 import { createAirDateLabel, createEpisodeCountLabel, createWatchCountLabel } from "@/utils/contentMetaDisplay";
+import { createLastWatchedEpisodeLabel } from "@/utils/lastWatchedEpisode";
 import { createContinueWatchingLabel } from "@/utils/continueWatching";
 import { createCrewSummary } from "@/utils/contentCrew";
 import { CONTENT_TYPE_LABELS, libraryContentCategory } from "@/utils/libraryFilters";
@@ -35,6 +36,7 @@ export const ContentCard = memo(function ContentCard({
   const airDateLabel = createAirDateLabel(item.air_date, item.air_year);
   const episodeLabel = createEpisodeCountLabel(item.episode_count);
   const watchCountLabel = createWatchCountLabel(item.watch_count, { includeZero: true });
+  const lastWatchedLabel = createLastWatchedEpisodeLabel(item);
   const continueLabel = createContinueWatchingLabel(item);
   const { availableCount, upcomingLabel } = useAiringAvailability(item);
   const onOpenContinue = continueLabel?.action === "open_progress_setting"
@@ -76,6 +78,11 @@ export const ContentCard = memo(function ContentCard({
         {EXTENDED_FEATURES_ENABLED && reviewLabel ? (
           <Text numberOfLines={1} style={[styles.review, compact ? styles.reviewCompact : null]}>
             {reviewLabel}
+          </Text>
+        ) : null}
+        {lastWatchedLabel ? (
+          <Text accessibilityLabel={`마지막 시청: ${lastWatchedLabel}`} style={styles.lastWatched}>
+            {lastWatchedLabel}
           </Text>
         ) : null}
         {continueLabel && onOpenContinue ? (
@@ -137,6 +144,7 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
+    minWidth: 0,
     gap: spacing.sm
   },
   bodyCompact: {
@@ -201,6 +209,11 @@ const styles = StyleSheet.create({
   },
   reviewCompact: {
     fontSize: 11
+  },
+  lastWatched: {
+    color: colors.textMuted,
+    ...typography.micro,
+    fontVariant: ["tabular-nums"]
   },
   continueButton: {
     alignSelf: "flex-start",

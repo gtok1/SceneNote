@@ -1,5 +1,5 @@
 import type { CastMember } from "@/types/content";
-import type { FavoritePerson, PersonCategory, PersonCategoryResult, PersonSearchResult, PersonSource } from "@/types/people";
+import type { FavoritePerson, PersonCategory, PersonCategoryResult, PersonContentSearchResponse, PersonSearchResult, PersonSource } from "@/types/people";
 import { getHomeLayout } from "@/utils/homeLayout";
 import { formatPersonName } from "@/utils/japaneseName";
 
@@ -173,6 +173,18 @@ export function getPeopleSearchState(query: string): PeopleSearchState {
   const length = query.trim().length;
   if (length === 0) return "idle";
   return length < PERSON_SEARCH_MIN_LENGTH ? "too_short" : "search";
+}
+
+export function allPersonSearchSourcesFailed(
+  data: PersonContentSearchResponse | undefined,
+  category: PersonCategory | "all"
+): boolean {
+  if (!data || data.people.length || data.results.length) return false;
+  const actorSearchFailed = data.failedSources.includes("tmdb");
+  const voiceActorSearchFailed = data.failedSources.includes("anilist");
+  if (category === "actor") return actorSearchFailed;
+  if (category === "voice_actor") return voiceActorSearchFailed;
+  return actorSearchFailed && voiceActorSearchFailed;
 }
 
 export function shouldShowPersonSearchSkeleton(input: {

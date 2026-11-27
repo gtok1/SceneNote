@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useMemo, type ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { FlashList } from "@shopify/flash-list";
@@ -9,7 +9,8 @@ import type { EpisodeProgress, LibraryListItem } from "@/types/library";
 
 interface EpisodeSelectorProps {
   episodes: Episode[];
-  progress: EpisodeProgress[];
+  progress: EpisodeProgress[] | undefined;
+  listNotice: ReactElement | null;
   onToggleProgress: (episode: Episode, watched: boolean) => void;
   onOpenPins: (episode: Episode) => void;
   onAddPin: (episode: Episode) => void;
@@ -21,6 +22,7 @@ interface EpisodeSelectorProps {
 export function EpisodeSelector({
   episodes,
   progress,
+  listNotice,
   onToggleProgress,
   onOpenPins,
   onAddPin,
@@ -28,7 +30,7 @@ export function EpisodeSelector({
   onOpenProgressSetting,
   onSetManualProgress
 }: EpisodeSelectorProps) {
-  const watchedIds = new Set(progress.map((item) => item.episode_id));
+  const watchedIds = useMemo(() => progress && new Set(progress.map((item) => item.episode_id)), [progress]);
   const progressSummary = libraryItem ? createProgressSummary(libraryItem) : null;
 
   return (
@@ -46,17 +48,18 @@ export function EpisodeSelector({
       ) : null}
       <FlashList
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={listNotice}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         data={episodes}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <EpisodeRow
             episode={item}
-            watched={watchedIds.has(item.id)}
+            watched={watchedIds?.has(item.id)}
             onAddPin={() => onAddPin(item)}
             onLongPress={() => onSetManualProgress(item)}
             onOpenPins={() => onOpenPins(item)}
-            onToggle={() => onToggleProgress(item, watchedIds.has(item.id))}
+            onToggle={(watched) => onToggleProgress(item, watched)}
           />
         )}
       />
@@ -66,8 +69,8 @@ export function EpisodeSelector({
 
 interface EpisodeRowProps {
   episode: Episode;
-  watched: boolean;
-  onToggle: () => void;
+  watched: boolean | undefined;
+  onToggle: (watched: boolean) => void;
   onOpenPins: () => void;
   onAddPin: () => void;
   onLongPress: () => void;
@@ -83,17 +86,23 @@ const EpisodeRow = memo(function EpisodeRow({
 }: EpisodeRowProps) {
   return (
     <View style={styles.row}>
-      <Pressable
-        accessibilityLabel={`${episode.episode_number}화 시청 완료`}
-        accessibilityRole="checkbox"
-        aria-checked={watched}
-        onPress={onToggle}
-        style={styles.checkboxButton}
-      >
-        <View style={[styles.checkbox, watched && styles.checkboxChecked]}>
-          <Text style={styles.checkboxText}>{watched ? "✓" : ""}</Text>
+      {watched === undefined ? (
+        <View aria-hidden style={styles.checkboxButton}>
+          <Text style={styles.meta}>—</Text>
         </View>
-      </Pressable>
+      ) : (
+        <Pressable
+          accessibilityLabel={`${episode.episode_number}화 시청 완료`}
+          accessibilityRole="checkbox"
+          aria-checked={watched}
+          onPress={() => onToggle(watched)}
+          style={styles.checkboxButton}
+        >
+          <View style={[styles.checkbox, watched && styles.checkboxChecked]}>
+            <Text style={styles.checkboxText}>{watched ? "✓" : ""}</Text>
+          </View>
+        </Pressable>
+      )}
       <Pressable
         accessibilityHint="길게 누르면 이 회차까지 봤음으로 설정합니다"
         accessibilityRole="button"
@@ -111,7 +120,7 @@ const EpisodeRow = memo(function EpisodeRow({
         </Text>
       </Pressable>
       <Pressable accessibilityLabel={`${episode.episode_number}화 핀 추가`} accessibilityRole="button" onPress={onAddPin} style={styles.pinButton}>
-        <Text style={styles.pinText}>핀</Text>
+        <Text style={styles.pinText}>핀 추가</Text>
       </Pressable>
     </View>
   );
@@ -169,7 +178,9 @@ const styles = StyleSheet.create({
   },
   info: {
     flex: 1,
-    gap: spacing.xs
+    gap: spacing.xs,
+    minHeight: 44,
+    justifyContent: "center"
   },
   title: {
     color: colors.text,
@@ -186,6 +197,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     justifyContent: "center",
     minHeight: 44,
+    minWidth: 44,
     paddingVertical: spacing.sm
   },
   pinText: {

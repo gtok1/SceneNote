@@ -24,7 +24,12 @@ import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import { PEOPLE_FEATURES_ENABLED } from "@/constants/features";
 import { supabase } from "@/lib/supabase";
 import { AppProviders } from "@/providers/AppProviders";
+import { clearLibraryNavigation, setLibraryReturnAccount } from "@/stores/librarySearchReturnStore";
+import { setPinDraftAccount } from "@/stores/pinDraftRecoveryStore";
 import { useAuthStore } from "@/stores/authStore";
+import { retainSavedPinForRoute } from "@/stores/savedPinReturnStore";
+import { currentPinListEntry, observePinListRoute } from "@/stores/pinListReturnStore";
+import { pinListLeafKey } from "@/utils/pinListReturn";
 import { getAuthLinkSession } from "@/utils/authLinks";
 import { getBottomNavMetrics, getNavItemVisual } from "@/utils/bottomNavLayout";
 import { useInputModality } from "@/hooks/useInputModality";
@@ -42,6 +47,10 @@ export default function RootLayout() {
           header: ({ options, route }) => (
             <ScreenHeader
               title={options.title ?? "SceneNote"}
+              contentReturn={route.name === "content/[id]" ? {
+                contentId: (route.params as Record<string, unknown> | undefined)?.id,
+                token: (route.params as Record<string, unknown> | undefined)?.libraryReturn
+              } : undefined}
               maxWidth={route.name.startsWith("pins/") || route.name === "settings/library-shares" ? FORM_CONTENT_MAX_WIDTH : HOME_CONTENT_MAX_WIDTH}
             />
           ),
@@ -64,6 +73,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings/subscribed-otts" options={{ title: "구독 중인 OTT" }} />
           <Stack.Screen name="settings/library-shares" options={{ title: "공유 링크" }} />
         </Stack>
+        <LibraryNavigationSession />
         <AuthRedirect />
         <AuthLinkHandler />
         <GlobalBottomNav />
@@ -72,6 +82,53 @@ export default function RootLayout() {
       </AppProviders>
     </GestureHandlerRootView>
   );
+}
+
+function LibraryNavigationSession() {
+  const navigationState = useRootNavigationState();
+  const userId = useAuthStore(state => state.user?.id);
+  const loading = useAuthStore(state => state.isLoading);
+  const segments = useSegments();
+  const anotherTab = segments[0] === "(tabs)" && segments[1] !== "library";
+  const pathname = usePathname();
+  const { episodeId: savedPinEpisode, contentId: pinReturnContent } = useGlobalSearchParams<{ episodeId?: string; contentId?: string }>();
+  const unrelated = pathname !== "/library" && !/^\/(content|pins|people)(\/|$)/.test(pathname);
+
+  useEffect(() => {
+    if (loading) return;
+    setLibraryReturnAccount(userId ?? null);
+    setPinDraftAccount(userId ?? null);
+    if (Platform.OS === "web") {
+      const current = new URL(window.location.href);
+      if (current.pathname === pathname) {
+        retainSavedPinForRoute(pathname, current.searchParams.get("episodeId"));
+      }
+    } else {
+      retainSavedPinForRoute(pathname, savedPinEpisode);
+    }
+    if ((anotherTab || unrelated) && (Platform.OS !== "web" || window.location.pathname === pathname)) {
+      clearLibraryNavigation();
+    }
+  }, [loading, userId, anotherTab, unrelated, pathname, savedPinEpisode]);
+  useEffect(() => {
+    if (loading) return;
+    if (Platform.OS !== "web") {
+      observePinListRoute({ pathname, episodeId: savedPinEpisode, contentId: pinReturnContent, entry: pinListLeafKey(navigationState) });
+      return;
+    }
+    // Expo can notify React before committing the corresponding browser history entry.
+    // Observe the committed URL, without pairing a new route with the previous entry ID.
+    let frame: number | null = null, attempts = 0;
+    const observe = () => {
+      const url = new URL(window.location.href);
+      if (url.pathname === pathname) {
+        observePinListRoute({ pathname, episodeId: url.searchParams.get("episodeId"), contentId: url.searchParams.get("contentId"), entry: currentPinListEntry() });
+      } else if (attempts++ < 12) frame = requestAnimationFrame(observe);
+    };
+    observe();
+    return () => { if (frame !== null) cancelAnimationFrame(frame); };
+  }, [loading, userId, pathname, savedPinEpisode, pinReturnContent, navigationState]);
+  return null;
 }
 
 function AuthRedirect() {

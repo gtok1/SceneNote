@@ -64,10 +64,10 @@ export const queryKeys = {
     all: (userId: string) => ["pins", userId] as const,
     byContent: (userId: string, contentId: string) =>
       ["pins", userId, "content", contentId] as const,
-    byEpisode: (userId: string, episodeId: string) =>
-      ["pins", userId, "episode", episodeId] as const,
+    byEpisode: (userId: string, contentId: string, episodeId: string) =>
+      ["pins", userId, "episode", contentId, episodeId] as const,
     byTag: (userId: string, tagId: string) => ["pins", userId, "tag", tagId] as const,
-    single: (pinId: string) => ["pins", "single", pinId] as const
+    single: (userId: string, pinId: string) => ["pins", userId, "single", pinId] as const
   },
   tags: {
     all: (userId: string) => ["tags", userId] as const

@@ -10,10 +10,11 @@ interface ScreenHeaderProps {
   title: string;
   maxWidth?: number;
   showBack?: boolean;
+  contentReturn?: { contentId: unknown; token: unknown } | undefined;
 }
 
 // Keep this in the navigator's header slot so keyboard offsets still use its measured height.
-export function ScreenHeader({ title, maxWidth = HOME_CONTENT_MAX_WIDTH, showBack = true }: ScreenHeaderProps) {
+export function ScreenHeader({ title, maxWidth = HOME_CONTENT_MAX_WIDTH, showBack = true, contentReturn }: ScreenHeaderProps) {
   const hydrated = useHydrated();
   const { width: windowWidth } = useWindowDimensions();
   const width = hydrated ? windowWidth : 0;
@@ -23,7 +24,7 @@ export function ScreenHeader({ title, maxWidth = HOME_CONTENT_MAX_WIDTH, showBac
   return (
     <View style={[styles.header, { paddingTop: insets.top }]}>
       <View style={[styles.content, { maxWidth, paddingLeft: Math.max(gutter, insets.left), paddingRight: Math.max(gutter, insets.right) }]}>
-        {showBack ? <StackBackButton /> : null}
+        {showBack ? <StackBackButton contentReturn={contentReturn} /> : null}
         <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</Text>
         {width >= 960 && title !== "SceneNote" ? <Text style={styles.brand}>SceneNote</Text> : null}
       </View>

@@ -1,6 +1,6 @@
 import type { LibraryViewMode } from "@/stores/libraryUiStore";
 import type { LibraryStatusFilter } from "@/types/library";
-import type { DateSortOrder } from "@/utils/contentSort";
+import { LIBRARY_SORT_OPTIONS, type LibrarySortOrder } from "./librarySort";
 import { ALL_GENRE_FILTER } from "@/utils/genre";
 import {
   CONTENT_TYPE_FILTERS,
@@ -19,7 +19,7 @@ export interface LibraryRouteState extends LibraryFilterState {
 
 type RawRouteParams = Record<string, string | string[] | undefined>;
 
-const SORT_ORDERS: DateSortOrder[] = ["latest", "oldest"];
+const SORT_ORDERS = LIBRARY_SORT_OPTIONS.map((option) => option.value);
 const VIEW_MODES: LibraryViewMode[] = ["detail", "gallery"];
 
 export function createLibraryRouteParams(
@@ -88,9 +88,9 @@ function parseYear(value: string): string {
   return /^\d{4}$/.test(value) ? value : "";
 }
 
-function parseSortOrder(value: string | string[] | undefined): DateSortOrder {
+function parseSortOrder(value: string | string[] | undefined): LibrarySortOrder {
   const selected = readParam(value);
-  return SORT_ORDERS.includes(selected as DateSortOrder) ? (selected as DateSortOrder) : "latest";
+  return SORT_ORDERS.includes(selected as LibrarySortOrder) ? (selected as LibrarySortOrder) : "latest";
 }
 
 function parseViewMode(value: string | string[] | undefined): LibraryViewMode | undefined {

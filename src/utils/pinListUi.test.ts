@@ -21,6 +21,9 @@ const expectedCopy = {
     genreGroup: "장르",
     tagGroup: "태그",
     noTags: "아직 태그가 없어요. 핀을 남길 때 태그를 붙여 보세요.",
+    tagsLoading: "태그를 불러오는 중이에요.",
+    tagsError: "태그를 불러오지 못했어요.",
+    retryTags: "태그 다시 시도",
     emotionGroupLabel: "감정 필터",
     allOption: "전체",
     showAll: "전체 보기",
@@ -116,6 +119,16 @@ it("P-F3 search matches episode tags emotion and translated genres", async () =>
     const A = pin({ episode_number: 7 }), B = pin({ tags: [tag("눈물")] }), C = pin({ emotion: "moved" }), D = pin({ genres: ["Drama"] }), E = pin();
     for (const [q, p] of [["7화", A], ["눈물", B], ["감동", C], ["드라마", D]] as const)
         assert.deepEqual(m.filterPins([A, B, C, D, E], { ...filters, query: q }), [p]);
+});
+it("searching a displayed hashtag finds that tag without treating ordinary title text as a hashtag", async () => {
+    const { filterPins } = await import("./pinListUi");
+    const tagged = pin({ tags: [tag("눈물")] });
+    const titleOnly = pin({ content_title: "눈물의 바다" });
+    const literalTitle = pin({ content_title: "작품 #1" });
+    const pins = [tagged, titleOnly, literalTitle];
+    assert.deepEqual(filterPins(pins, { ...filters, query: "#눈물" }), [tagged]);
+    assert.deepEqual(filterPins(pins, { ...filters, query: "눈물" }), [tagged, titleOnly]);
+    assert.deepEqual(filterPins(pins, { ...filters, query: "#1" }), [literalTitle]);
 });
 it("P-F4 filters combine and return a fresh array", async () => {
     const m = await import("./pinListUi");

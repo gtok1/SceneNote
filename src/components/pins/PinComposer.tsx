@@ -1,6 +1,9 @@
 import { useAppUIStore } from "@/stores/appUIStore";
 import { isPinDraftDirty } from "@/utils/pinDraft";
 import { createPinSaveIdentity } from "@/utils/pinSave";
+import { useAuthStore } from "@/stores/authStore";
+import { usePinDraftRecovery } from "@/hooks/usePinDraftRecovery";
+import { pinDraftBaseline, type PinDraftScope } from "@/utils/pinDraftRecovery";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useNavigation, usePreventRemove } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,7 +19,7 @@ import { useNetworkState } from "expo-network";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
-import { useAtom } from "jotai";
+import { Provider, useAtom } from "jotai";
 
 import { initialPinFormDraft, pinFormDraftAtom } from "@/atoms/pinFormAtom";
 import { EMOTION_LABELS, EMOTION_OPTIONS } from "@/constants/emotions";
@@ -42,23 +45,33 @@ interface PinComposerProps {
   onSuccess: (pin: TimelinePin) => void;
   onCancel: () => void;
   onDeleted?: () => void;
+  recoveryBaselineStatus?: "checking" | "ready" | "unavailable";
 }
 
-export function PinComposer({
+export function PinComposer(props: PinComposerProps) {
+  const owner = useAuthStore(state => state.user?.id ?? "");
+  const context = usePinContext(props.contentId, props.episodeId ?? null);
+  // A reused new-pin route must never carry another account/context's atom or UUID.
+  const key = JSON.stringify([owner, props.contentId, props.episodeId ?? null, props.mode, props.defaultValues?.id ?? null]);
+  return <Provider key={key}><PinComposerForm {...props} context={context} /></Provider>;
+}
+
+function PinComposerForm({
   contentId,
   episodeId = null,
   defaultValues,
   mode,
   onSuccess,
   onCancel,
-  onDeleted
-}: PinComposerProps) {
+  onDeleted,
+  recoveryBaselineStatus = "ready",
+  context
+}: PinComposerProps & { context: ReturnType<typeof usePinContext> }) {
   const addToast = useAppUIStore(state => state.addToast);
   const [draft, setDraft] = useAtom(pinFormDraftAtom);
   const [tagInput, setTagInput] = useState("");
   const { data: allTags, isFetching: fetchingTags, isSuccess: tagsLoaded } = useTags();
   const [error, setError] = useState<string | null>(null);
-  const context = usePinContext(contentId, episodeId);
   const episodeDurationSeconds = context.data?.duration ?? null;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -74,6 +87,9 @@ export function PinComposer({
   const scrollRef = useRef<ScrollView>(null);
   const [timeError, setTimeError] = useState<string | undefined>();
   const [tagError, setTagError] = useState<string | null>(null);
+  const [initialized, setInitialized] = useState(false);
+  const owner = useAuthStore(state => state.user?.id ?? "");
+  const authLoading = useAuthStore(state => state.isLoading);
   const [leaving, setLeaving] = useState(false);
   const leaveAction = useRef<(() => void) | null>(null);
   const [initialDraft] = useState(() => ({
@@ -82,11 +98,17 @@ export function PinComposer({
     memo: defaultValues?.memo ?? "", tags: defaultValues?.tags?.map(tag => tag.name) ?? [],
     emotion: defaultValues?.emotion ?? "none", is_spoiler: defaultValues?.is_spoiler ?? false
   }));
-  const dirty = isPinDraftDirty(draft, initialDraft, tagInput);
+  const [baseline] = useState(() => pinDraftBaseline(initialDraft, mode === "edit" ? defaultValues?.updated_at : ""));
+  const seasonId = context.data?.seasonId ?? null;
+  const pinId = mode === "edit" ? defaultValues?.id ?? null : null;
+  const scope = useMemo<PinDraftScope>(() => ({ owner, contentId, seasonId, episodeId, mode, pinId, baseline }),
+    [owner, contentId, seasonId, episodeId, mode, pinId, baseline]);
+  const dirty = initialized && isPinDraftDirty(draft, initialDraft, tagInput);
   const leave = (action: () => void) => { leaveAction.current = action; setLeaving(true); };
 
   useEffect(() => {
     setDraft(initialDraft);
+    setInitialized(true);
 
     return () => setDraft(initialPinFormDraft);
   }, [initialDraft, setDraft]);
@@ -96,14 +118,29 @@ export function PinComposer({
   const deleteMutation = useDeletePin();
   const [checking, setChecking] = useState(false);
   const isSaving = checking || createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
+  const currentBaseline = pinDraftBaseline({
+    timestamp_seconds: defaultValues?.timestamp_seconds ?? null,
+    timecodeDisplay: defaultValues?.timestamp_seconds == null ? "" : formatSecondsToTimecode(defaultValues.timestamp_seconds),
+    memo: defaultValues?.memo ?? "", tags: defaultValues?.tags?.map(tag => tag.name) ?? [],
+    emotion: defaultValues?.emotion ?? "none", is_spoiler: defaultValues?.is_spoiler ?? false
+  }, mode === "edit" ? defaultValues?.updated_at : "");
+  const recovery = usePinDraftRecovery({
+    eligible: !context.isError && recoveryBaselineStatus !== "unavailable" && (!episodeId || !context.isSuccess || Boolean(context.data.seasonId)) && (mode === "create" || scope.baseline === currentBaseline),
+    scope, draft, initial: initialDraft, tagInput, getNewRequestId: () => createIdentity.getId(),
+    ready: recoveryBaselineStatus === "ready" && initialized && !authLoading && Boolean(owner) && context.isSuccess &&
+      (mode === "create" || Boolean(defaultValues && defaultValues.user_id === owner && defaultValues.content_id === contentId && defaultValues.episode_id === episodeId)),
+    apply: record => { setDraft(record.draft); setTagInput(record.tagInput); setTimeError(undefined); setTagError(null); setError(null); requestAnimationFrame(() => timeRef.current?.focus()); }
+  });
+  const formLocked = isSaving || recovery.locked;
+  const discardAndLeave = (action: () => void) => { recovery.finish(); leave(action); };
   usePreventRemove(!leaving && (dirty || isSaving), ({ data }) => {
     if (saveLock.current || isSaving) return;
-    confirmDiscard(() => leave(() => navigation.dispatch(data.action)));
+    confirmDiscard(() => discardAndLeave(() => navigation.dispatch(data.action)));
   });
   useEffect(() => { if (leaving) leaveAction.current?.(); }, [leaving]);
   const cancel = () => {
     if (isSaving || saveLock.current) return;
-    if (dirty) confirmDiscard(() => leave(onCancel));
+    if (dirty) confirmDiscard(() => discardAndLeave(onCancel));
     else leave(onCancel);
   };
   useEffect(() => {
@@ -143,7 +180,7 @@ export function PinComposer({
   );
 
   const addTag = (raw: string, remainingInput = "") => {
-    if (isSaving) return;
+    if (formLocked) return;
     const { tags, error } = addTagsFromInput(draft.tags, raw);
     setTagError(error);
     if (error) return;
@@ -152,7 +189,7 @@ export function PinComposer({
   };
 
   const save = async () => {
-    if (saveLock.current || isSaving) return;
+    if (saveLock.current || formLocked) return;
     if (isNetworkOffline(network)) {
       setError(ERROR_COPY.offlineSave);
       return;
@@ -214,18 +251,18 @@ export function PinComposer({
 
       const pin =
         mode === "create"
-          ? await createMutation.mutateAsync({ ...payload, content_id: contentId, episode_id: episodeId, client_request_id: createIdentity.getId() })
+          ? await createMutation.mutateAsync({ ...payload, content_id: contentId, episode_id: episodeId, client_request_id: recovery.getRequestId() })
           : await updateMutation.mutateAsync(payload);
 
       addToast("핀을 저장했어요.", "success");
-      leave(() => onSuccess(pin));
+      discardAndLeave(() => onSuccess(pin));
     } catch (caught) {
       setError(userFacingErrorMessage(caught, "핀을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."));
     } finally { saveLock.current = false; setChecking(false); }
   };
 
   const remove = () => {
-    if (!defaultValues?.id || isSaving || saveLock.current) return;
+    if (!defaultValues?.id || formLocked || saveLock.current) return;
     const pinId = defaultValues.id;
     confirmDestructive({
       title: "핀 삭제",
@@ -235,7 +272,7 @@ export function PinComposer({
         if (saveLock.current) return;
         saveLock.current = true;
         deleteMutation.mutate(pinId, {
-          onSuccess: () => { addToast("핀을 삭제했어요.", "success"); leave(onDeleted ?? onCancel); },
+          onSuccess: () => { addToast("핀을 삭제했어요.", "success"); discardAndLeave(onDeleted ?? onCancel); },
           onError: (caught) => setError(userFacingErrorMessage(caught, "핀을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.")),
           onSettled: () => { saveLock.current = false; }
         });
@@ -253,16 +290,29 @@ export function PinComposer({
         </Pressable>
       </View>
 
+      {recovery.available ? (
+        <View style={styles.recovery}>
+          <Text accessibilityLiveRegion="polite" style={styles.label}>이전에 입력한 미저장 내용이 있어요.</Text>
+          <Text style={styles.helper}>이 탭에서 작성한 내용입니다. 이어서 작성할지 선택해 주세요.</Text>
+          {dirty ? <Text style={styles.helper}>이어서 작성하면 현재 입력 대신 이전 초안을 불러옵니다.</Text> : null}
+          <View style={styles.recoveryActions}>
+            <Pressable accessibilityRole="button" onPress={recovery.resume} style={styles.recoveryButton}><Text style={styles.cancel}>이어서 작성</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={recovery.discardOffer} style={styles.recoveryButton}><Text style={styles.cancel}>초안 버리기</Text></Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {context.isError ? <Pressable accessibilityRole="button" style={{ minHeight: 48, justifyContent: "center" }} onPress={() => context.refetch()}><Text>다시 확인</Text></Pressable> : null}
       <View style={styles.field}>
         <Text style={styles.label}>시간</Text>
         <TimecodeInput
-          editable={!isSaving}
+          editable={!formLocked}
           inputRef={timeRef}
           errorMessage={timeError}
           maxSeconds={episodeDurationSeconds ?? null}
           onChangeSeconds={changeTimestampSeconds}
           onChangeText={changeTimecodeDisplay}
+          onSubmitEditing={() => { if (!formLocked) memoRef.current?.focus(); }}
           value={draft.timecodeDisplay}
         />
         <Text style={styles.helper}>
@@ -274,7 +324,7 @@ export function PinComposer({
       <View style={styles.field}>
         <Text style={styles.label}>메모</Text>
         <TextInput
-          editable={!isSaving}
+          editable={!formLocked}
           accessibilityLabel="메모"
           ref={memoRef}
           maxLength={500}
@@ -293,7 +343,7 @@ export function PinComposer({
         {tagError ? <Text accessibilityRole="alert" style={styles.error}>{tagError}</Text> : null}
         <View style={styles.tagInputRow}>
           <TextInput
-            editable={!isSaving}
+            editable={!formLocked}
             accessibilityLabel="새 태그"
             ref={tagRef}
             returnKeyType="done"
@@ -308,7 +358,7 @@ export function PinComposer({
             style={[styles.input, styles.tagInput]}
             value={tagInput}
           />
-          <Pressable accessibilityRole="button" aria-disabled={isSaving} disabled={isSaving} onPress={() => addTag(tagInput)} style={[styles.smallButton, isSaving && styles.disabled]}>
+          <Pressable accessibilityRole="button" aria-disabled={formLocked} disabled={formLocked} onPress={() => addTag(tagInput)} style={[styles.smallButton, formLocked && styles.disabled]}>
             <Text style={styles.smallButtonText}>추가</Text>
           </Pressable>
         </View>
@@ -316,7 +366,7 @@ export function PinComposer({
           {tagObjects.map((tag) => (
             <TagChip
               key={tag.name}
-              disabled={isSaving}
+              disabled={formLocked}
               onRemove={() =>
                 setDraft((current) => ({
                   ...current,
@@ -330,12 +380,12 @@ export function PinComposer({
         {suggestions.length > 0 && (
           <>
             <Text style={styles.suggestionsLabel}>{PIN_TAG_COPY.suggestionsLabel}</Text>
-            <View role="group" accessibilityLabel="내 태그 후보" aria-disabled={isSaving} style={[styles.tags, isSaving && styles.disabled]}>
+            <View role="group" accessibilityLabel="내 태그 후보" aria-disabled={formLocked} style={[styles.tags, formLocked && styles.disabled]}>
               {suggestions.map((name) => (
                 <TagChip
                   key={name}
                   tag={{ id: name, name }}
-                  disabled={isSaving}
+                  disabled={formLocked}
                   onPress={() => addTag(name, removeLastTagFragment(tagInput))}
                 />
               ))}
@@ -352,9 +402,9 @@ export function PinComposer({
             return (
               <Pressable
                 accessibilityRole="button"
-                disabled={isSaving}
+                disabled={formLocked}
                 {...selectionAriaProps("button", selected, Platform.OS)}
-                aria-disabled={isSaving}
+                aria-disabled={formLocked}
                 key={option}
                 onPress={() =>
                   setDraft((current) => ({ ...current, emotion: selected ? "none" : option }))
@@ -372,26 +422,24 @@ export function PinComposer({
 
       <SpoilerToggle
         isSpoiler={draft.is_spoiler}
-        onToggle={(is_spoiler) => { if (!isSaving) setDraft((current) => ({ ...current, is_spoiler })); }}
+        onToggle={(is_spoiler) => { if (!formLocked) setDraft((current) => ({ ...current, is_spoiler })); }}
       />
 
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-
-
       {mode === "edit" ? (
-        <Pressable accessibilityRole="button" disabled={isSaving} onPress={remove} style={styles.deleteButton}>
+        <Pressable accessibilityRole="button" disabled={formLocked} onPress={remove} style={styles.deleteButton}>
           <Text style={styles.deleteText}>삭제</Text>
         </Pressable>
       ) : null}
     </ScrollView>
     <View style={styles.footer}>
     <View style={[styles.footerContent, { paddingLeft: Math.max(gutter, insets.left), paddingRight: Math.max(gutter, insets.right), paddingBottom: spacing.xl + insets.bottom }]}>
+      {error ? <Text accessibilityLiveRegion="polite" style={[styles.error, styles.footerError]}>{error}</Text> : null}
       <Pressable
         accessibilityRole="button"
-        disabled={isSaving || context.isPending || context.isError}
-        aria-disabled={isSaving || context.isPending || context.isError} aria-busy={isSaving}
+        disabled={formLocked || context.isPending || context.isError}
+        aria-disabled={formLocked || context.isPending || context.isError} aria-busy={isSaving}
         onPress={save}
-        style={[styles.saveButton, isSaving && styles.disabled]}
+        style={[styles.saveButton, formLocked && styles.disabled]}
       >
         <Text style={styles.saveText}>{isSaving ? "저장 중" : "저장"}</Text>
       </Pressable>
@@ -403,6 +451,9 @@ export function PinComposer({
 }
 
 const styles = StyleSheet.create({
+  recovery: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
+  recoveryActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  recoveryButton: { minWidth: 44, minHeight: 48, justifyContent: "center", paddingHorizontal: spacing.md, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md },
   container: {
     alignSelf: "center",
     gap: spacing.lg,
@@ -426,28 +477,27 @@ const styles = StyleSheet.create({
     justifyContent: "space-between"
   },
   cancel: {
-    color: colors.textMuted,
-    fontWeight: "700"
+    ...typography.label,
+    color: colors.textMuted
   },
   field: {
     gap: spacing.sm
   },
   label: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "800"
+    ...typography.headline,
+    color: colors.text
   },
   helper: {
-    color: colors.textMuted,
-    fontSize: 12
+    ...typography.caption,
+    color: colors.textMuted
   },
   input: {
+    ...typography.body,
     backgroundColor: colors.surface,
     borderColor: colors.border,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     color: colors.text,
-    fontSize: 15,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md
   },
@@ -470,8 +520,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg
   },
   smallButtonText: {
-    color: colors.surface,
-    fontWeight: "800"
+    ...typography.label,
+    color: colors.surface
   },
   tags: {
     flexDirection: "row",
@@ -502,15 +552,18 @@ const styles = StyleSheet.create({
     borderColor: colors.primary
   },
   emotionText: {
-    color: colors.textMuted,
-    fontWeight: "700"
+    ...typography.label,
+    color: colors.textMuted
   },
   emotionTextSelected: {
     color: colors.surface
   },
   error: {
-    color: colors.danger,
-    fontSize: 13
+    ...typography.caption,
+    color: colors.danger
+  },
+  footerError: {
+    marginBottom: spacing.sm
   },
   saveButton: {
     alignItems: "center",
@@ -522,9 +575,8 @@ const styles = StyleSheet.create({
     opacity: 0.6
   },
   saveText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: "800"
+    ...typography.headline,
+    color: colors.surface
   },
   deleteButton: {
     alignItems: "center",
@@ -534,7 +586,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg
   },
   deleteText: {
-    color: colors.danger,
-    fontWeight: "800"
+    ...typography.label,
+    color: colors.danger
   }
 });

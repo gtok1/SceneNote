@@ -20,7 +20,7 @@ const raw = {
   manual_watched_episode_number: null as number | null
 };
 const map = (item = raw) => getLibraryProgressFields(item, seasons, rows);
-const view = (fields: ReturnType<typeof map>) => [fields.effective_watched_through, fields.episode_count, fields.next_episode_number];
+const view = (fields: Pick<LibraryListItem, "effective_watched_through" | "episode_count" | "next_episode_number">) => [fields.effective_watched_through, fields.episode_count, fields.next_episode_number];
 
 describe("library service progress mapping and cache updates", () => {
   it("keeps two season registrations and the whole-work registration in their own scope", () => {

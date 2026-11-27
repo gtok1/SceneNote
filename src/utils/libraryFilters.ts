@@ -1,7 +1,8 @@
 import { WATCH_STATUS_LABEL } from "@/constants/status";
 import type { ContentType } from "@/types/content";
 import type { LibraryListItem, LibraryStatusFilter } from "@/types/library";
-import { filterByYear, normalizeYearFilter, sortByYear, type DateSortOrder } from "@/utils/contentSort";
+import { filterByYear, normalizeYearFilter, sortByYear } from "@/utils/contentSort";
+import { sortLibraryByWatchedAt, type LibrarySortOrder } from "./librarySort";
 import { ALL_GENRE_FILTER, createDisplayGenreNames } from "@/utils/genre";
 import { hasJapaneseOriginalTitle, hasNonDramaGenre } from "../../supabase/functions/_shared/dramaClassification";
 
@@ -15,8 +16,19 @@ export interface LibraryFilterState {
   ratingFilter: RatingFilter;
   searchQuery: string;
   year: string;
-  sortOrder: DateSortOrder;
+  sortOrder: LibrarySortOrder;
 }
+
+export type LibrarySheetFilterState = Omit<LibraryFilterState, "searchQuery">;
+
+export const DEFAULT_LIBRARY_SHEET_FILTERS: LibrarySheetFilterState = {
+  statusFilter: "all",
+  contentTypeFilter: "all",
+  genreFilter: ALL_GENRE_FILTER,
+  ratingFilter: "all",
+  year: "",
+  sortOrder: "latest"
+};
 
 export const STATUS_FILTERS: LibraryStatusFilter[] = [
   "all",
@@ -91,7 +103,10 @@ export function filterLibraryItems(items: LibraryListItem[], filters: LibraryFil
       searchableFields.some((value) => value.replace(/\s+/gu, "").includes(compactSearchQuery));
   });
 
-  return sortByYear(filterByYear(searchedItems, yearFilter), filters.sortOrder);
+  const filtered = filterByYear(searchedItems, yearFilter);
+  return filters.sortOrder === "recently_watched"
+    ? sortLibraryByWatchedAt(filtered)
+    : sortByYear(filtered, filters.sortOrder);
 }
 
 export function createLibraryShareTitle(filters: LibraryFilterState): string {

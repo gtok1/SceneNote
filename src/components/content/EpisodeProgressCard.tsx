@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Platform,
   Pressable,
@@ -50,16 +50,25 @@ export function EpisodeProgressCard({
   const completedMode = isEpisodeProgressCompletedMode({ statuses: item.statuses, totalEpisodes });
   const seasons = selectLibraryProgressSeasons(item, item.season_episode_counts);
   const hasSeasonSelector = seasons.length > 1;
-  const initialDraft = useMemo(() => createEpisodeProgressDraft(item), [item]);
+  const initialDraft = createEpisodeProgressDraft(item);
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState<number | null>(initialDraft.seasonNumber);
   const [rawEpisodeNumber, setRawEpisodeNumber] = useState(String(initialDraft.episodeNumber));
   const [error, setError] = useState<string | null>(null);
+  const savedDraft = useRef({ libraryItemId: item.library_item_id, completedMode, ...initialDraft });
 
   useEffect(() => {
+    const previous = savedDraft.current;
+    const contextChanged = previous.libraryItemId !== item.library_item_id || previous.completedMode !== completedMode;
+    // Optimistic values are not a saved baseline. A failed save returning to
+    // that baseline must leave the local input available for retry.
+    if (!contextChanged && (isSaving || (
+      previous.seasonNumber === initialDraft.seasonNumber && previous.episodeNumber === initialDraft.episodeNumber
+    ))) return;
+    savedDraft.current = { libraryItemId: item.library_item_id, completedMode, ...initialDraft };
     setSelectedSeasonNumber(initialDraft.seasonNumber);
     setRawEpisodeNumber(String(initialDraft.episodeNumber));
     setError(null);
-  }, [initialDraft]);
+  }, [item.library_item_id, initialDraft.seasonNumber, initialDraft.episodeNumber, completedMode, isSaving]);
 
   const selectedSeason = seasons.find((season) => season.season_number === selectedSeasonNumber);
   const availability = useEpisodeAvailability(
@@ -254,6 +263,14 @@ export function EpisodeProgressCard({
                     {...selectionAriaProps("radio", selected, Platform.OS)} aria-disabled={disabled}
                     disabled={disabled}
                     onPress={() => changeDraft(episodeNumber)}
+                    {...(Platform.OS === "web" ? {
+                      onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+                        if (event.key === " " && !disabled) {
+                          event.preventDefault();
+                          changeDraft(episodeNumber);
+                        }
+                      }
+                    } : {})}
                     style={[styles.episodeChoice, selected ? styles.episodeChoiceSelected : null]}
                   >
                     <Text style={[styles.episodeChoiceText, selected ? styles.episodeChoiceTextSelected : null]}>
@@ -478,16 +495,16 @@ const styles = StyleSheet.create({
   cardHighlighted: { borderColor: colors.primary, borderWidth: 2 },
   disabled: { opacity: 0.55 },
   header: { alignItems: "flex-start", flexDirection: "row", justifyContent: "space-between" },
-  title: { color: colors.text, fontSize: 17, fontWeight: "800" },
+  title: { ...typography.headline, color: colors.text },
   headerMeta: { alignItems: "flex-end", gap: spacing.xs },
-  summary: { color: colors.text, fontSize: 14, fontWeight: "800" },
-  mode: { color: colors.textMuted, fontSize: 12 },
+  summary: { ...typography.label, color: colors.text, fontVariant: ["tabular-nums"] },
+  mode: { ...typography.caption, color: colors.textMuted },
   progressTrack: { backgroundColor: colors.surfaceMuted, borderRadius: radius.sm, height: 8, overflow: "hidden" },
   progressFill: { backgroundColor: colors.primary, height: "100%" },
   section: { gap: spacing.sm },
-  label: { color: colors.textMuted, fontSize: 13, fontWeight: "700" },
+  label: { ...typography.label, color: colors.textMuted },
   episodeChoicesSection: { gap: spacing.xs },
-  choiceHint: { color: colors.textMuted, fontSize: 12 },
+  choiceHint: { ...typography.caption, color: colors.textMuted },
   choiceRail: {
     alignItems: "center",
     flexDirection: "row",
@@ -524,7 +541,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
   },
   episodeChoiceSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  episodeChoiceText: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  episodeChoiceText: { ...typography.label, color: colors.text, fontVariant: ["tabular-nums"] },
   episodeChoiceTextSelected: { color: colors.surface },
   seasons: { gap: spacing.sm },
   seasonButton: {
@@ -537,7 +554,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   seasonButtonSelected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  seasonText: { color: colors.textMuted, fontSize: 13, fontWeight: "700" },
+  seasonText: { ...typography.label, color: colors.textMuted },
   seasonTextSelected: { color: colors.primary },
   stepper: { alignItems: "center", flexDirection: "row", gap: spacing.sm },
   stepButton: {
@@ -554,16 +571,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1,
     color: colors.text,
-    fontSize: 20,
-    fontWeight: "800",
-    height: 44,
+    ...typography.title,
+    fontVariant: ["tabular-nums"],
+    minHeight: 44,
     minWidth: 88,
     paddingHorizontal: spacing.sm,
     textAlign: "center",
   },
-  unit: { color: colors.textMuted, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 12 },
-  next: { color: colors.primary, fontSize: 14, fontWeight: "800" },
+  unit: { ...typography.body, color: colors.textMuted },
+  error: { ...typography.caption, color: colors.danger },
+  next: { ...typography.headline, color: colors.primary },
   quickActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   quickButton: {
     alignItems: "center",
@@ -574,7 +591,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: spacing.md,
   },
-  quickText: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  quickText: { ...typography.label, color: colors.text },
   saveButton: {
     alignItems: "center",
     backgroundColor: colors.primary,
@@ -583,13 +600,13 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   buttonDisabled: { backgroundColor: colors.border },
-  saveText: { color: colors.surface, fontSize: 15, fontWeight: "800" },
-  notice: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
+  saveText: { ...typography.headline, color: colors.surface },
+  notice: { ...typography.caption, color: colors.textMuted },
   episodesButton: {
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
     minHeight: 44,
   },
-  episodesText: { color: colors.primary, flex: 1, fontSize: 13, fontWeight: "700" },
+  episodesText: { ...typography.label, color: colors.primary, flex: 1 },
 });

@@ -15,6 +15,7 @@ import {
   createEpisodeCountLabel,
   createWatchCountLabel
 } from "@/utils/contentMetaDisplay";
+import { createLastWatchedEpisodeLabel } from "@/utils/lastWatchedEpisode";
 import { createContinueWatchingLabel } from "@/utils/continueWatching";
 import { createCrewShortLine } from "@/utils/contentCrew";
 import { CONTENT_TYPE_LABELS, libraryContentCategory } from "@/utils/libraryFilters";
@@ -46,6 +47,7 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
   const airDateLabel = createAirDateLabel(item.air_date, item.air_year);
   const episodeLabel = createEpisodeCountLabel(item.episode_count);
   const watchCountLabel = createWatchCountLabel(item.watch_count, { includeZero: true });
+  const lastWatchedLabel = createLastWatchedEpisodeLabel(item);
   const continueLabel = createContinueWatchingLabel(item);
   const { availableCount, upcomingLabel } = useAiringAvailability(item);
   const onOpenContinue =
@@ -113,6 +115,11 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
                 genres={item.genres}
                 cast={item.cast}
               />
+              {lastWatchedLabel ? (
+                <Text accessibilityLabel={`마지막 시청: ${lastWatchedLabel}`} style={styles.lastWatched}>
+                  {lastWatchedLabel}
+                </Text>
+              ) : null}
               {EXTENDED_FEATURES_ENABLED && reviewLabel ? (
                 <Text numberOfLines={1} style={styles.review}>
                   {reviewLabel}
@@ -241,6 +248,11 @@ const styles = StyleSheet.create({
   cast: {
     color: colors.textMuted,
     ...typography.micro
+  },
+  lastWatched: {
+    color: colors.textMuted,
+    ...typography.micro,
+    fontVariant: ["tabular-nums"]
   },
   continueButton: {
     alignSelf: "flex-start",

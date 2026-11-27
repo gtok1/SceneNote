@@ -8,9 +8,14 @@ import { useSetAtom } from "jotai";
 
 import { revealedSpoilerPinIdsAtom } from "@/atoms/spoilerAtom";
 import { PinTimelineList } from "@/components/pins/PinTimelineList";
+import { SavedPinNotice } from "@/components/pins/SavedPinNotice";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import { usePinsByContent, usePinsByEpisode } from "@/hooks/useTimelinePins";
+import { useAuthStore } from "@/stores/authStore";
+import { useSavedPinReturnStore } from "@/stores/savedPinReturnStore";
+import { savedPinForScope, savedPinScope } from "@/utils/savedPinReturn";
+import { usePinListReturn } from "@/hooks/usePinListReturn";
 
 export default function ContentPinsScreen() {
   const { id, episodeId } = useLocalSearchParams<{ id: string; episodeId?: string }>();
@@ -18,11 +23,17 @@ export default function ContentPinsScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { gutter } = getHomeLayout(width);
+  const owner = useAuthStore(state => state.user?.id);
+  const authLoading = useAuthStore(state => state.isLoading);
+  const savedSession = useSavedPinReturnStore();
+  const scope = savedPinScope(owner, id, episodeId);
+  const savedPin = authLoading ? null : savedPinForScope(savedSession, scope);
   const content = useContent(id);
   const setRevealedIds = useSetAtom(revealedSpoilerPinIdsAtom);
   const contentPins = usePinsByContent(episodeId ? undefined : id);
-  const episodePins = usePinsByEpisode(episodeId);
+  const episodePins = usePinsByEpisode(id, episodeId);
   const active = episodeId ? episodePins : contentPins;
+  const pinReturn = usePinListReturn({ scope, pins: active.data ?? [], ready: !active.isLoading && !active.isFetching });
 
   useFocusEffect(useCallback(() => () => setRevealedIds(new Set()), [setRevealedIds]));
 
@@ -33,22 +44,34 @@ export default function ContentPinsScreen() {
         <Text numberOfLines={2} style={styles.title}>{content.data?.title_primary ?? "작품 정보 확인 중"}</Text>
         <Pressable
           accessibilityRole="button"
-          onPress={() =>
-            !episodeId && content.data?.content_type !== "movie" ? router.push({ pathname: "/content/[id]/episodes", params: { id } }) : router.push({
+          onPress={() => {
+            if (!episodeId && content.data?.content_type !== "movie") { router.push({ pathname: "/content/[id]/episodes", params: { id } }); return; }
+            pinReturn.captureCreate();
+            router.push({
               pathname: "/pins/new",
               params: { contentId: id, episodeId: episodeId ?? "" }
-            })
-          }
+            });
+          }}
           style={styles.addButton}
         >
           <Text style={styles.addText}>핀 추가</Text>
         </Pressable>
       </View>
+      <SavedPinNotice receipt={savedPin} scope={scope} onBeforeOpen={pinReturn.captureSavedPin} />
       <PinTimelineList
+        {...(savedPin ? {
+          emptyTitle: "목록에서 저장한 핀을 아직 불러오지 못했어요",
+          emptyDescription: "위의 ‘방금 저장한 핀 보기’로 저장한 기록을 확인할 수 있어요."
+        } : {})}
         hasError={active.isError}
         isLoading={active.isLoading}
         onRetry={() => active.refetch()}
-        onPinPress={(pin) => router.push({ pathname: "/pins/[id]", params: { id: pin.id } })}
+        onPinPress={(pin) => {
+          if (!scope || pin.user_id !== scope.owner || pin.content_id !== scope.contentId || (scope.episodeId && pin.episode_id !== scope.episodeId)) return;
+          pinReturn.capturePin(pin);
+          router.push({ pathname: "/pins/[id]", params: { id: pin.id } });
+        }}
+        position={pinReturn.position}
         pins={active.data ?? []}
       />
     </View>

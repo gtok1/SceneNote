@@ -101,9 +101,17 @@ export function LibraryShareScreenContent({ shareId }: LibraryShareScreenContent
           <Ionicons color={colors.danger} name="warning-outline" size={22} />
           <View style={styles.errorTextBox}>
             <Text style={styles.errorTitle}>공유 목록을 열 수 없습니다</Text>
-            <Text style={styles.errorText}>
+            <Text accessibilityLiveRegion="polite" style={styles.errorText}>
               {userFacingErrorMessage(share.error, ERROR_COPY.shareOpen)}
             </Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={share.isFetching}
+              onPress={() => { void share.refetch(); }}
+              style={({ pressed }) => [styles.retryButton, pressed && styles.retryPressed]}
+            >
+              <Text style={styles.retryLabel}>다시 시도</Text>
+            </Pressable>
           </View>
         </View>
       ) : null}
@@ -251,6 +259,18 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: spacing.xs
   },
+  retryButton: {
+    alignSelf: "flex-start",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 44,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md
+  },
+  retryPressed: { backgroundColor: colors.surfaceMuted },
+  retryLabel: { ...typography.label, color: colors.text },
   errorTitle: {
     color: colors.danger,
     fontSize: 15,

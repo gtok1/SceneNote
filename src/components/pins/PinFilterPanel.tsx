@@ -33,6 +33,8 @@ interface PinFilterPanelProps {
   selectedGenre: string;
   onSelectGenre: (genre: string) => void;
   tags: { id: string; name: string }[];
+  tagStatus: "pending" | "error" | "success";
+  onRetryTags: () => void;
   selectedTagId: string | null;
   onSelectTag: (tagId: string | null) => void;
   showReset: boolean;
@@ -40,7 +42,7 @@ interface PinFilterPanelProps {
 }
 
 export function PinFilterPanel({
-  genreOptions, selectedGenre, onSelectGenre, tags, selectedTagId, onSelectTag, showReset, onReset
+  genreOptions, selectedGenre, onSelectGenre, tags, tagStatus, onRetryTags, selectedTagId, onSelectTag, showReset, onReset
 }: PinFilterPanelProps) {
   return (
     <DashboardPanel
@@ -64,14 +66,26 @@ export function PinFilterPanel({
       ) : null}
       <View style={styles.group}>
         <Text style={styles.groupLabel}>{PINS_SCREEN_COPY.tagGroup}</Text>
-        {tags.length ? (
+        {tagStatus === "error" ? (
+          <View style={styles.notice}>
+            <Text accessibilityLiveRegion="polite" style={styles.groupLabel}>{PINS_SCREEN_COPY.tagsError}</Text>
+            <Pressable accessibilityRole="button" onPress={onRetryTags} style={({ pressed }) => [styles.reset, pressed && styles.pressed]}>
+              <Text style={styles.resetText}>{PINS_SCREEN_COPY.retryTags}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {tags.length > 0 ? (
           <View style={styles.chips}>
             <PinFilterChip label={PINS_SCREEN_COPY.allOption} selected={selectedTagId === null} onPress={() => onSelectTag(null)} />
             {tags.map((tag) => (
               <PinFilterChip key={tag.id} label={`#${tag.name}`} selected={selectedTagId === tag.id} onPress={() => onSelectTag(selectedTagId === tag.id ? null : tag.id)} />
             ))}
           </View>
-        ) : <Text style={styles.groupLabel}>{PINS_SCREEN_COPY.noTags}</Text>}
+        ) : tagStatus !== "error" ? (
+          <Text accessibilityLiveRegion="polite" style={styles.groupLabel}>
+            {tagStatus === "pending" ? PINS_SCREEN_COPY.tagsLoading : PINS_SCREEN_COPY.noTags}
+          </Text>
+        ) : null}
       </View>
     </DashboardPanel>
   );
@@ -90,6 +104,7 @@ const styles = StyleSheet.create({
   reset: { minHeight: 44, minWidth: 44, justifyContent: "center", paddingHorizontal: spacing.sm },
   resetText: { ...typography.label, color: colors.primary },
   group: { gap: spacing.sm },
+  notice: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: spacing.sm },
   groupLabel: { ...typography.caption, color: colors.textMuted },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }
 });

@@ -61,10 +61,11 @@ export async function getPinsByContent(contentId: string): Promise<TimelinePin[]
   );
 }
 
-export async function getPinsByEpisode(episodeId: string): Promise<TimelinePin[]> {
+export async function getPinsByEpisode(contentId: string, episodeId: string): Promise<TimelinePin[]> {
   const { data, error } = await supabase
     .from("timeline_pins")
     .select(PIN_SELECT)
+    .eq("content_id", contentId)
     .eq("episode_id", episodeId)
     .order("timestamp_seconds", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true });

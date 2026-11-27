@@ -4,7 +4,7 @@ import {
   emptySearchFilters,
   type SearchFilterDraft
 } from "@/utils/searchFilterDraft";
-import { forwardRef, memo, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, memo, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -16,6 +16,7 @@ import type { LibraryStatusFilter } from "@/types/library";
 import type { DateSortOrder } from "@/utils/contentSort";
 import { COUNTRY_FILTER_OPTIONS } from "@/utils/countryFilter";
 import { createGenreFilterOptions } from "@/utils/genre";
+import { ERROR_COPY } from "@/utils/errorCopy";
 import { normalizeDiscoveryGenre } from "../../../supabase/functions/_shared/discoveryFilters";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { selectionAriaProps } from "@/utils/selectionAria";
@@ -39,12 +40,35 @@ interface ContentSearchBarProps {
   genreOptions?: string[];
   autoFocus?: boolean;
   compact?: boolean;
-  examples?: readonly string[];
-  onExamplePress?: (value: string) => void;
+  examples?: ReactNode;
 }
 
 export interface ContentSearchBarHandle {
   openFilters: () => void;
+}
+
+export function SearchExamples({ examples, disabled, onPress }: {
+  examples: readonly string[];
+  disabled: boolean;
+  onPress: (value: string) => void;
+}) {
+  return (
+    <View style={styles.examples}>
+      {examples.map((example) => (
+        <Pressable
+          accessibilityLabel={`예시 검색: ${example}`}
+          accessibilityRole="button"
+          aria-disabled={disabled}
+          disabled={disabled}
+          key={example}
+          onPress={() => onPress(example)}
+          style={[styles.exampleChip, disabled && styles.disabled]}
+        >
+          <Text numberOfLines={1} style={styles.exampleText}>{example}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 interface FilterCheckboxProps {
@@ -103,8 +127,7 @@ export const ContentSearchBar = forwardRef<ContentSearchBarHandle, ContentSearch
       genreOptions,
       autoFocus = false,
       compact = false,
-      examples = [],
-      onExamplePress
+      examples
     },
     ref
   ) {
@@ -141,9 +164,7 @@ export const ContentSearchBar = forwardRef<ContentSearchBarHandle, ContentSearch
         await onApplyFilters(createSearchFilterDraft(draft));
         setFiltersOpen(false);
       } catch (error) {
-        setApplyError(
-          userFacingErrorMessage(error, "검색 조건을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
-        );
+        setApplyError(userFacingErrorMessage(error, ERROR_COPY.searchFilterSave));
       } finally {
         applyInFlight.current = false;
         setIsApplying(false);
@@ -237,27 +258,11 @@ export const ContentSearchBar = forwardRef<ContentSearchBarHandle, ContentSearch
             </Pressable>
           </View>
         </View>
-        {examples.length > 0 ? (
-          <View style={styles.examples}>
-            {examples.map((example) => (
-              <Pressable
-                accessibilityLabel={`예시 검색: ${example}`}
-                accessibilityRole="button"
-                disabled={!filtersReady}
-                key={example}
-                onPress={() => onExamplePress?.(example)}
-                style={[styles.exampleChip, !filtersReady && styles.disabled]}
-              >
-                <Text numberOfLines={1} style={styles.exampleText}>
-                  {example}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
+        {examples}
         <FilterSheet
           visible={filtersOpen}
           isApplying={saving}
+          applyError={applyError}
           onClose={() => setFiltersOpen(false)}
           onApply={() => void apply()}
           onReset={() => {
@@ -274,11 +279,6 @@ export const ContentSearchBar = forwardRef<ContentSearchBarHandle, ContentSearch
               적용하면 이 계정에 저장돼요. 추천에는 제외 설정도 함께 적용되며, 비슷한 작품 찾기는
               별도 조건을 사용해요.
             </Text>
-            {applyError ? (
-              <Text accessibilityLiveRegion="assertive" style={styles.saveError}>
-                {applyError}
-              </Text>
-            ) : null}
             <Text style={styles.groupLabel}>작품 유형</Text>
             <View style={styles.filters}>
               <FilterCheckbox
@@ -392,7 +392,7 @@ export const ContentSearchBar = forwardRef<ContentSearchBarHandle, ContentSearch
               })}
             </View>
             <View style={styles.dateRow}>
-              <YearSelect onChange={changeYear} value={draft.year} />
+              <YearSelect disabled={saving} onChange={changeYear} value={draft.year} />
               {[
                 { label: "최신순", value: "latest" as const },
                 { label: "오래된순", value: "oldest" as const }
@@ -429,7 +429,6 @@ const styles = StyleSheet.create({
   checkbox: { alignItems: "center", flexDirection: "row", gap: spacing.xs, maxWidth: "100%" },
   checkboxLabel: { flexShrink: 1 },
   disabled: { opacity: 0.5 },
-  saveError: { color: colors.danger, fontSize: 13, lineHeight: 20 },
   container: {
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,

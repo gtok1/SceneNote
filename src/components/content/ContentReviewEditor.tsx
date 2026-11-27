@@ -3,6 +3,7 @@ import { useNetworkState } from "expo-network";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
+import { ErrorState } from "@/components/common/ErrorState";
 import { YearSelect } from "@/components/common/YearSelect";
 import { RatingInput } from "@/components/form/RatingInput";
 import { colors, radius, spacing, typography } from "@/constants/theme";
@@ -125,7 +126,7 @@ export function ContentReviewEditor({
   };
 
   const submit = async () => {
-    if (saveLock.current) return;
+    if (saveLock.current || review.data === undefined) return;
     setSubmitError(null);
     if (isNetworkOffline(network)) {
       setSubmitError(ERROR_COPY.offlineSave);
@@ -198,7 +199,19 @@ export function ContentReviewEditor({
     }
   };
 
-  const pending = review.isLoading || saving;
+  const pending = review.isPending || saving;
+
+  if (review.isLoadingError) {
+    return (
+      <View style={styles.panel}>
+        <Text style={styles.title}>내 감상</Text>
+        <ErrorState
+          message={userFacingErrorMessage(review.error, ERROR_COPY.reviewLoad)}
+          onRetry={() => review.refetch()}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.panel}>
@@ -209,7 +222,7 @@ export function ContentReviewEditor({
 
       <View style={styles.field}>
         <Text style={styles.label}>별점</Text>
-        <RatingInput value={draft.rating} onChange={(rating) => setDraft((current) => ({ ...current, rating }))} />
+        <RatingInput disabled={pending} value={draft.rating} onChange={(rating) => setDraft((current) => ({ ...current, rating }))} />
       </View>
 
       <View style={styles.field}>
@@ -278,7 +291,7 @@ export function ContentReviewEditor({
         />
       </View>
 
-      {review.isError ? <Text style={styles.errorText}>{userFacingErrorMessage(review.error, ERROR_COPY.reviewLoad)}</Text> : null}
+      {review.isRefetchError ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{userFacingErrorMessage(review.error, ERROR_COPY.reviewLoad)}</Text> : null}
       {submitError ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{submitError}</Text> : null}
 
       <Pressable
@@ -318,6 +331,8 @@ function WatchDateInput({
       <Text style={styles.dateInputLabel}>{label}</Text>
       <View style={styles.dateInputRow}>
         <YearSelect
+          disabled={disabled}
+          label={`${label} 연도`}
           emptyLabel={WATCH_DATE_INPUT_COPY.emptyYear}
           endYear={lastSelectableYear}
           startYear={firstSelectableYear}

@@ -1,6 +1,7 @@
 import { StyleSheet, View } from "react-native";
 
 import { colors, radius, spacing } from "@/constants/theme";
+import type { SearchGalleryVariant } from "@/utils/recommendationLayout";
 
 type SkeletonVariant = "content-card" | "search-result" | "pin-item" | "episode-row" | "recommendation-card";
 
@@ -8,8 +9,7 @@ interface LoadingSkeletonProps {
   variant?: SkeletonVariant;
   count?: number;
   columns?: number;
-  compact?: boolean;
-  expanded?: boolean;
+  galleryVariant?: SearchGalleryVariant | undefined;
   accessibilityLabel?: string;
 }
 
@@ -17,15 +17,16 @@ export function LoadingSkeleton({
   variant = "content-card",
   count = 3,
   columns = 3,
-  compact = false,
-  expanded = false,
+  galleryVariant,
   accessibilityLabel
 }: LoadingSkeletonProps) {
-  const isRecommendationGrid = variant === "recommendation-card";
+  const isRecommendation = variant === "recommendation-card";
+  const isCardGrid = isRecommendation || (variant === "search-result" && galleryVariant !== undefined);
+  const expanded = galleryVariant === "expanded" || galleryVariant === "tablet";
   const normalizedColumns = Math.max(1, Math.floor(columns));
   const cellWidth = `${100 / normalizedColumns}%` as `${number}%`;
   const loadingLabel = accessibilityLabel ?? (
-    isRecommendationGrid ? "추천 작품을 불러오는 중입니다" : "콘텐츠를 불러오는 중입니다"
+    isRecommendation ? "추천 작품을 불러오는 중입니다" : "콘텐츠를 불러오는 중입니다"
   );
 
   return (
@@ -33,10 +34,10 @@ export function LoadingSkeleton({
       accessibilityLabel={loadingLabel}
       accessibilityLiveRegion="polite"
       aria-busy
-      style={[styles.container, isRecommendationGrid ? styles.recommendationGrid : null]}
+      style={[styles.container, isCardGrid && styles.recommendationGrid]}
     >
       {Array.from({ length: count }).map((_, index) =>
-        isRecommendationGrid ? (
+        isCardGrid ? (
           <View key={`${variant}-${index}`} style={[styles.recommendationCell, expanded && styles.expandedCell, { width: cellWidth }]}>
             <View accessibilityElementsHidden style={styles.recommendationCard}>
               {expanded ? (
@@ -50,16 +51,17 @@ export function LoadingSkeleton({
                         <View style={[styles.recommendationLine, styles.recommendationMetaLine]} />
                         <View style={[styles.recommendationLine, styles.recommendationMetaLine]} />
                         <View style={[styles.recommendationLine, styles.expandedCast]} />
-                        <View style={[styles.recommendationLine, styles.expandedOverview]} />
+                        {galleryVariant === "expanded" ? <View style={[styles.recommendationLine, styles.expandedOverview]} /> : null}
                       </View>
                     </View>
+                    {galleryVariant === "tablet" ? <View style={[styles.recommendationLine, styles.expandedOverview]} /> : null}
                     <View style={[styles.recommendationLine, styles.expandedGenres]} />
-                    <View style={[styles.recommendationLine, styles.expandedReason]} />
+                    {isRecommendation ? <View style={[styles.recommendationLine, styles.expandedReason]} /> : null}
                   </View>
                   <View style={styles.expandedFooter}>
                     <View style={styles.compactActions}>
-                      <View style={[styles.recommendationLine, styles.compactFeedback]} />
-                      <View style={[styles.recommendationLine, styles.compactFeedback]} />
+                      {isRecommendation ? <View style={[styles.recommendationLine, styles.compactFeedback]} /> : null}
+                      {isRecommendation ? <View style={[styles.recommendationLine, styles.compactFeedback]} /> : null}
                       <View style={[styles.recommendationLine, styles.compactFeedback]} />
                     </View>
                     <View style={styles.expandedAddActions}>
@@ -68,25 +70,28 @@ export function LoadingSkeleton({
                     </View>
                   </View>
                 </>
-              ) : compact ? (
+              ) : galleryVariant === "compact" ? (
                 <>
                   <View style={styles.compactBody}>
+                    <View style={[styles.recommendationLine, styles.recommendationTitleLine]} />
+                    <View style={[styles.recommendationLine, styles.recommendationTitleLine]} />
                     <View style={styles.compactSummary}>
                       <View style={styles.compactPoster} />
                       <View style={styles.compactText}>
-                        <View style={[styles.recommendationLine, styles.recommendationTitleLine]} />
-                        <View style={[styles.recommendationLine, styles.recommendationTitleLine]} />
+                        <View style={[styles.recommendationLine, styles.recommendationMetaLine]} />
                         <View style={[styles.recommendationLine, styles.recommendationMetaLine]} />
                       </View>
                     </View>
                     <View style={[styles.recommendationLine, styles.compactCast]} />
                   </View>
                   <View style={styles.compactFooter}>
-                    <View style={styles.compactActions}>
-                      <View style={[styles.recommendationLine, styles.compactFeedback]} />
-                      <View style={[styles.recommendationLine, styles.compactFeedback]} />
-                      <View style={[styles.recommendationLine, styles.compactFeedback]} />
-                    </View>
+                    {isRecommendation ? (
+                      <View style={styles.compactActions}>
+                        <View style={[styles.recommendationLine, styles.compactFeedback]} />
+                        <View style={[styles.recommendationLine, styles.compactFeedback]} />
+                        <View style={[styles.recommendationLine, styles.compactFeedback]} />
+                      </View>
+                    ) : <View style={[styles.recommendationLine, styles.compactSimilar]} />}
                     <View style={styles.compactActions}>
                       <View style={styles.compactAddButton} />
                       <View style={styles.compactAddButton} />
@@ -218,5 +223,6 @@ const styles = StyleSheet.create({
   compactFooter: { gap: spacing.xs, paddingBottom: spacing.sm, paddingHorizontal: spacing.sm },
   compactActions: { flexDirection: "row", gap: spacing.xs, minHeight: 44 },
   compactFeedback: { alignSelf: "center", height: 20, width: 20, marginHorizontal: spacing.md },
+  compactSimilar: { height: 44, borderRadius: radius.pill },
   compactAddButton: { backgroundColor: colors.primarySoft, borderRadius: radius.pill, flex: 1, height: 44 }
 });

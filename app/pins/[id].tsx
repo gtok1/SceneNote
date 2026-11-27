@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, findNodeHandle, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -14,20 +14,28 @@ import { usePinContext } from "@/hooks/usePinContext";
 import { formatSecondsToTimecode } from "@/utils/timecode";
 import { TagChip } from "@/components/pins/TagChip";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, radius, spacing } from "@/constants/theme";
+import { colors, radius, spacing, typography } from "@/constants/theme";
 import { usePin } from "@/hooks/useTimelinePins";
+import { useAuthStore } from "@/stores/authStore";
 import { getHomeLayout } from "@/utils/homeLayout";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { pinForDetail } from "@/utils/pinDetailState";
 import type { TimelinePin } from "@/types/pins";
+import { acknowledgeSavedPinFocus, clearSavedPinReturn, savedPinAccountCurrent, useSavedPinReturnStore } from "@/stores/savedPinReturnStore";
+import { currentSavedPin, savedPinForScope, savedPinMatchesDetail, savedPinScope } from "@/utils/savedPinReturn";
 
 export default function PinDetailScreen() {
   const { id } = useLocalSearchParams<{
     id: string;
   }>();
+  const userId = useAuthStore(state => state.user?.id);
+  return <PinDetail key={userId} id={id} userId={userId} />;
+}
+
+function PinDetail({ id, userId }: { id: string; userId: string | undefined }) {
   const router = useRouter();
-  const pin = usePin(id);
+  const pin = usePin(userId, id);
   const context = usePinContext(pin.data?.content_id ?? "", pin.data?.episode_id ?? null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -40,10 +48,35 @@ export default function PinDetailScreen() {
   }, [id, pin.data]);
   useEffect(() => { setEditing(false); }, [id]);
   const currentPin = pinForDetail(pin.data, lastLoaded.current, id, isEditing);
+  const authLoading = useAuthStore(state => state.isLoading);
+  const savedSession = useSavedPinReturnStore();
+  const savedReceipt = authLoading ? null : savedPinForScope(savedSession, savedPinScope(userId, currentPin?.content_id, currentPin?.episode_id));
+  const savedDetail = Boolean(savedReceipt?.opened && savedPinMatchesDetail(savedReceipt, currentPin));
+  const savedHeading = useRef<View>(null);
+  const navigation = useNavigation();
+  useFocusEffect(useCallback(() => {
+    if (isEditing || !savedDetail || !savedReceipt?.focusPending || !pin.isSuccess || pin.isFetching) return;
+    const frame = requestAnimationFrame(() => {
+      if (!navigation.isFocused() || !savedPinAccountCurrent(savedReceipt, savedReceipt.epoch) || !currentSavedPin(useSavedPinReturnStore.getState(), savedReceipt)) return;
+      if (Platform.OS === "web") {
+        if (window.location.pathname !== `/pins/${savedReceipt.pinId}`) return;
+        const element = savedHeading.current as unknown as HTMLElement | null;
+        element?.focus({ preventScroll: true });
+        if (document.activeElement !== element) return;
+      } else {
+        const handle = findNodeHandle(savedHeading.current);
+        if (!handle) return;
+        AccessibilityInfo.setAccessibilityFocus(handle);
+      }
+      acknowledgeSavedPinFocus(savedReceipt);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isEditing, savedDetail, savedReceipt, pin.isSuccess, pin.isFetching, navigation]));
 
   useFocusEffect(useCallback(() => { setSpoilerRevealed(false); return () => setSpoilerRevealed(false); }, []));
 
-  if (pin.isLoading && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><LoadingSkeleton variant="pin-item" /></ScreenStateFrame>;
+  if (pin.isPaused && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><ErrorState message="인터넷 연결을 확인한 뒤 다시 시도해 주세요." onRetry={() => pin.refetch()} /></ScreenStateFrame>;
+  if (id && (pin.isPending || pin.isFetching) && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><LoadingSkeleton variant="pin-item" accessibilityLabel="핀을 불러오는 중입니다" /></ScreenStateFrame>;
   if (pin.isError && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><ErrorState message={userFacingErrorMessage(pin.error, ERROR_COPY.pinLoad)} onRetry={() => pin.refetch()} /></ScreenStateFrame>;
   if (!currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><EmptyState title="핀을 찾을 수 없습니다" actionLabel="핀 목록으로" onAction={() => router.replace("/pins")} /></ScreenStateFrame>;
 
@@ -56,12 +89,28 @@ export default function PinDetailScreen() {
           defaultValues={currentPin}
           episodeId={currentPin.episode_id}
           mode="edit"
+          recoveryBaselineStatus={pin.isFetching ? "checking" : pin.isError || pin.data?.id !== currentPin.id ? "unavailable" : "ready"}
           onCancel={() => setEditing(false)}
           onSuccess={() => setEditing(false)}
-          onDeleted={() => router.canGoBack() ? router.back() : router.replace("/pins")}
+          onDeleted={() => {
+            if (savedReceipt && savedPinMatchesDetail(savedReceipt, currentPin) && savedPinAccountCurrent(savedReceipt, savedReceipt.epoch) && currentSavedPin(useSavedPinReturnStore.getState(), savedReceipt)) clearSavedPinReturn();
+            if (router.canGoBack()) router.back(); else router.replace("/pins");
+          }}
         />
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.detailBody, { paddingLeft: Math.max(gutter, insets.left), paddingRight: Math.max(gutter, insets.right), paddingBottom: insets.bottom + spacing.xl }]}>
+          {savedDetail ? (
+            <View
+              ref={savedHeading}
+              nativeID={`saved-pin-result-${currentPin.id}`}
+              accessibilityRole="header"
+              accessibilityLabel={`방금 저장한 핀 · ${context.data?.title ?? currentPin.content_title ?? "작품"}`}
+              {...(Platform.OS === "web" ? { tabIndex: -1 as const } : { accessible: true })}
+              style={styles.savedHeading}
+            >
+              <Text style={styles.savedHeadingText}>방금 저장한 핀</Text>
+            </View>
+          ) : null}
           <Text style={styles.memo}>{context.data?.title ?? currentPin.content_title ?? "작품"}</Text>
           <Text style={styles.detailLabel}>{context.data?.label ?? (currentPin.episode_id ? `${currentPin.episode_number ?? ""}화` : "영화")} · {currentPin.timestamp_seconds === null ? "시간 없음" : formatSecondsToTimecode(currentPin.timestamp_seconds)}</Text>
           <Text style={styles.detailLabel}>메모</Text>
@@ -88,6 +137,8 @@ export default function PinDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  savedHeading: { padding: spacing.md, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, backgroundColor: colors.surfaceMuted },
+  savedHeadingText: { ...typography.headline, color: colors.primary },
   container: {
     backgroundColor: colors.background,
     flex: 1

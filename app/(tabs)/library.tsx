@@ -1,3 +1,4 @@
+import { useIsFocused } from "@react-navigation/native";
 import { EXTENDED_FEATURES_ENABLED, SHARE_FEATURES_ENABLED } from "@/constants/features";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModalFocus } from "@/hooks/useModalFocus";
@@ -17,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useNetworkState } from "expo-network";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -28,16 +29,14 @@ import { YearSelect } from "@/components/common/YearSelect";
 import { ContentCard } from "@/components/content/ContentCard";
 import { ContentGalleryCard } from "@/components/content/ContentGalleryCard";
 import { EpisodeProgressCard } from "@/components/content/EpisodeProgressCard";
-import {
-  LibraryFilterBottomSheet,
-  type LibrarySheetFilterState
-} from "@/components/library/LibraryFilterBottomSheet";
+import { LibraryFilterBottomSheet } from "@/components/library/LibraryFilterBottomSheet";
 import { LibraryStatusFilter as LibraryStatusFilterBar } from "@/components/library/LibraryStatusFilter";
 import { normalizeWatchStatuses, WATCH_STATUS_LABEL } from "@/constants/status";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useLibrary, useUpdateLibraryManualProgress, useUpdateLibraryStatuses } from "@/hooks/useLibrary";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useHydrated } from "@/hooks/useHydrated";
+import { useLibraryRouteParams } from "@/hooks/useLibraryRouteParams";
 import { queryKeys } from "@/lib/query";
 import { buildLibraryShareUrl, createLibraryShare, getLibraryShareOrigin, LIBRARY_SHARE_LINKS_AVAILABLE, shareLibraryUrl } from "@/services/libraryShare";
 import { useLibraryUiStore } from "@/stores/libraryUiStore";
@@ -45,20 +44,24 @@ import { useAuthStore } from "@/stores/authStore";
 import { useAppUIStore } from "@/stores/appUIStore";
 import { getSavedListPosition } from "@/stores/listScrollStore";
 import { useListScrollRestoration } from "@/hooks/useListScrollRestoration";
+import { getLibraryDeparture, rememberLibraryDeparture, retireLibraryDepartures } from "@/stores/librarySearchReturnStore";
+import { useLibrarySearchReturn } from "@/hooks/useLibrarySearchReturn";
 import type { LibraryListItem, LibraryStatusFilter, WatchStatus } from "@/types/library";
-import type { DateSortOrder } from "@/utils/contentSort";
-import { createSeasonOffsetsByNumber, toAbsoluteEpisodeNumber } from "@/utils/episodeProgress";
+import { LIBRARY_RECENT_WATCHED_HELP, LIBRARY_SORT_OPTIONS, type LibrarySortOrder } from "@/utils/librarySort";
+import { progressDraftWatchedThrough } from "@/utils/contentDetailView";
 import { ALL_GENRE_FILTER } from "@/utils/genre";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import {
   CONTENT_TYPE_FILTERS,
   CONTENT_TYPE_LABELS,
+  DEFAULT_LIBRARY_SHEET_FILTERS,
   createLibraryShareTitle,
   filterLibraryItems,
   parseGenreFilters,
   RATING_FILTERS,
   STATUS_FILTERS,
   type ContentTypeFilter,
+  type LibrarySheetFilterState,
   type RatingFilter
 } from "@/utils/libraryFilters";
 import { createLibraryRouteParams, parseLibraryRouteParams } from "@/utils/libraryRouteParams";
@@ -76,34 +79,39 @@ type ShareFeedback =
   | { status: "success"; message: string; url: string }
   | { status: "error"; message: string; url?: undefined };
 
-export default function LibraryScreen() {
+export default function LibraryRoute() {
+  const userId = useAuthStore(state => state.user?.id);
+  return <LibraryScreen key={userId ?? "anonymous"} />;
+}
+
+function LibraryScreen() {
   const addToast = useAppUIStore((state) => state.addToast);
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{
-    status?: string;
-    libraryType?: string;
-    genre?: string;
-    rating?: string;
-    q?: string;
-    year?: string;
-    sort?: string;
-    view?: string;
-  }>();
+  const params = useLibraryRouteParams();
   const hydrated = useHydrated();
-  const routeState = parseLibraryRouteParams(hydrated ? params : {});
+  const focused = useIsFocused();
+  const userId = useAuthStore(state => state.user?.id);
+  const authLoading = useAuthStore(state => state.isLoading);
+  const departure = useMemo(() => hydrated && !authLoading
+    ? getLibraryDeparture(userId, params.libraryReturn) : null,
+  [hydrated, authLoading, userId, params.libraryReturn]);
+  const foreignOwner = Boolean(params.libraryOwner && params.libraryOwner !== userId);
+  const invalidReturn = Boolean(params.libraryReturn && !departure);
+  const routeState = parseLibraryRouteParams(hydrated && !authLoading && !foreignOwner && !invalidReturn ? params : {});
   const [statusFilter, setStatusFilter] = useState<LibraryStatusFilter>(routeState.statusFilter);
   const [contentTypeFilter, setContentTypeFilter] = useState<ContentTypeFilter>(routeState.contentTypeFilter);
   const [genreFilter, setGenreFilter] = useState(routeState.genreFilter);
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>(routeState.ratingFilter);
   const [searchQuery, setSearchQuery] = useState(routeState.searchQuery);
   const [year, setYear] = useState(routeState.year);
-  const [sortOrder, setSortOrder] = useState<DateSortOrder>(routeState.sortOrder);
+  const [sortOrder, setSortOrder] = useState<LibrarySortOrder>(routeState.sortOrder);
   const [showFilters, setShowFilters] = useState(false);
   const [visibleItemCount, setVisibleItemCount] = useState(0);
   const [isSharing, setIsSharing] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<ShareFeedback | null>(null);
   const [editingProgressItemId, setEditingProgressItemId] = useState<string | null>(null);
   const listRef = useRef<FlashListRef<LibraryListItem>>(null);
+  const searchInputRef = useRef<TextInput>(null);
   const filterButtonRef = useRef<View>(null);
   const loadMoreQueuedRef = useRef(false);
   const viewMode = useLibraryUiStore((state) => state.viewMode);
@@ -145,8 +153,11 @@ export default function LibraryScreen() {
     [ratingFilter !== "all", Boolean(year), sortOrder !== "latest"].filter(Boolean).length;
   const isGallery = viewMode === "gallery";
   const pageSize = isGallery ? galleryColumns * 2 : 4;
-  const userId = useAuthStore(state => state.user?.id);
-  const scrollScope = JSON.stringify(["library", userId, filters, viewMode, pageSize, fontScale]);
+  const makeScrollScope = useCallback(
+    (nextFilters: typeof filters) => JSON.stringify(["library", userId, nextFilters, viewMode, pageSize, fontScale]),
+    [fontScale, pageSize, userId, viewMode]
+  );
+  const scrollScope = makeScrollScope(filters);
   const genreOptions = useMemo(
     () => (library.data ?? []).flatMap((item) => item.genres),
     [library.data]
@@ -164,16 +175,56 @@ export default function LibraryScreen() {
     [filteredItems, visibleItemCount]
   );
   const visibleItemEnd = Math.min(visibleItemCount, filteredItems.length);
+  const navigationReady = hydrated && !authLoading && Boolean(userId) && !foreignOwner && !invalidReturn &&
+    JSON.stringify(libraryRouteParams) === JSON.stringify(createLibraryRouteParams(routeState, routeState.viewMode ?? viewMode));
+  const departureRestore = useMemo(() => departure && typeof params.libraryReturn === "string"
+    ? { id: params.libraryReturn, snapshot: departure.snapshot } : null, [departure, params.libraryReturn]);
   const scrollRestoration = useListScrollRestoration(scrollScope, listRef, visibleItems.length);
+  const searchReturn = useLibrarySearchReturn({
+    accountId: userId,
+    enabled: navigationReady,
+    restore: departureRestore,
+    context: makeScrollScope({ ...filters, searchQuery: "" }),
+    scope: scrollScope,
+    query: searchQuery,
+    items: filteredItems,
+    visibleCount: visibleItems.length,
+    ready: !library.isLoading && !library.isFetching,
+    minimumCount: pageSize,
+    listRef,
+    reveal: setVisibleItemCount,
+    interrupt: scrollRestoration.onScrollBeginDrag
+  });
+  const { prepare: prepareSearchReturn, invalidate: invalidateSearchReturn } = searchReturn;
+  useEffect(() => {
+    if (!navigationReady || !focused) return;
+    // Browser history listeners and navigator focus commit independently.
+    if (Platform.OS === "web" && window.location.pathname !== "/library") return;
+    // A completed return is not evidence for a later pasted/replayed detail URL.
+    retireLibraryDepartures();
+    if (params.libraryReturn) router.setParams({ libraryReturn: undefined });
+  }, [navigationReady, focused, params.libraryReturn, router]);
+  const openContent = (item: LibraryListItem) => {
+    const snapshot = searchReturn.capture();
+    const token = userId && snapshot ? rememberLibraryDeparture(userId, {
+      contentId: item.content_id, params: libraryRouteParams, snapshot
+    }) : null;
+    router.push({ pathname: "/content/[id]", params: {
+      id: item.content_id, libraryItemId: item.library_item_id,
+      ...(item.season_number != null ? { season: String(item.season_number) } : {}),
+      ...libraryRouteParams, ...(token ? { libraryReturn: token } : {})
+    } });
+  };
   const hasMoreItems = visibleItemEnd < filteredItems.length;
-  const hasActiveFilter =
+  const hasSearchQuery = Boolean(searchQuery.trim());
+  const hasResultFilter =
     statusFilter !== "all" ||
     contentTypeFilter !== "all" ||
     genreFilter !== ALL_GENRE_FILTER ||
     ratingFilter !== "all" ||
-    Boolean(searchQuery.trim()) ||
-    Boolean(year) ||
-    sortOrder !== "latest";
+    hasSearchQuery ||
+    Boolean(year);
+  const hasActiveFilter = hasResultFilter || sortOrder !== "latest";
   const editingProgressItem = library.data?.find(
     (item) => item.library_item_id === editingProgressItemId
   );
@@ -199,14 +250,10 @@ export default function LibraryScreen() {
         onSuccess: () => {
           setEditingProgressItemId(null);
           if (!progress) return;
-          const absolute = toAbsoluteEpisodeNumber(
-            progress.seasonNumber,
-            progress.episodeNumber,
-            createSeasonOffsetsByNumber(item.season_episode_counts)
-          ) ?? progress.episodeNumber;
+          const watchedThrough = progressDraftWatchedThrough(item, progress);
           const suggestion = getProgressStatusSuggestion({
             statuses: item.statuses,
-            absoluteWatchedThrough: absolute,
+            absoluteWatchedThrough: watchedThrough,
             totalEpisodes: item.episode_count
           });
           const updateSuggestedStatus = (status: WatchStatus) => {
@@ -238,6 +285,14 @@ export default function LibraryScreen() {
       }
     );
   };
+
+  useEffect(() => {
+    if (!hydrated || authLoading || !userId) return;
+    if (foreignOwner || invalidReturn) {
+      router.setParams({ ...createLibraryRouteParams(parseLibraryRouteParams({})),
+        q: undefined, year: undefined, libraryReturn: undefined, libraryOwner: userId });
+    } else if (params.libraryOwner !== userId) router.setParams({ libraryOwner: userId });
+  }, [hydrated, authLoading, userId, foreignOwner, invalidReturn, params.libraryOwner, router]);
 
   useEffect(() => {
     setStatusFilter(routeState.statusFilter);
@@ -283,6 +338,12 @@ export default function LibraryScreen() {
   const commitFilters = useCallback(
     (patch: Partial<typeof filters>) => {
       const next = { ...filters, ...patch };
+      if (!next.searchQuery.trim()) next.searchQuery = "";
+      prepareSearchReturn({
+        context: makeScrollScope({ ...next, searchQuery: "" }),
+        scope: makeScrollScope(next),
+        query: next.searchQuery
+      });
       setStatusFilter(next.statusFilter);
       setContentTypeFilter(next.contentTypeFilter);
       setGenreFilter(next.genreFilter);
@@ -292,32 +353,31 @@ export default function LibraryScreen() {
       setSortOrder(next.sortOrder);
       router.setParams({
         ...createLibraryRouteParams(next, viewMode),
+        libraryOwner: userId, libraryReturn: undefined,
         q: next.searchQuery.trim() || undefined,
         year: next.year.trim() || undefined
       });
     },
-    [filters, router, viewMode]
+    [filters, makeScrollScope, prepareSearchReturn, router, userId, viewMode]
   );
 
   const changeViewMode = useCallback(
     (nextViewMode: "detail" | "gallery") => {
+      invalidateSearchReturn();
       setViewMode(nextViewMode);
-      router.setParams({ view: nextViewMode });
+      router.setParams({ view: nextViewMode, libraryReturn: undefined });
     },
-    [router, setViewMode]
+    [invalidateSearchReturn, router, setViewMode]
   );
 
   const resetFilters = useCallback(() => {
-    commitFilters({
-      statusFilter: "all",
-      contentTypeFilter: "all",
-      genreFilter: ALL_GENRE_FILTER,
-      ratingFilter: "all",
-      searchQuery: "",
-      year: "",
-      sortOrder: "latest"
-    });
+    commitFilters({ ...DEFAULT_LIBRARY_SHEET_FILTERS, searchQuery: "" });
   }, [commitFilters]);
+
+  const clearSearch = () => {
+    commitFilters({ searchQuery: "" });
+    searchInputRef.current?.focus();
+  };
 
   const openLibraryImport = useCallback(() => {
     setShowFilters(false);
@@ -342,6 +402,11 @@ export default function LibraryScreen() {
   );
 
   const shareCurrentView = async () => {
+    const shareSortOrder = filters.sortOrder;
+    if (shareSortOrder === "recently_watched") {
+      setShareFeedback({ status: "error", message: "현재 공유는 최신순과 오래된순만 지원해요. 정렬을 바꾼 뒤 공유해 주세요." });
+      return;
+    }
     if (!filteredItems.length) {
       setShareFeedback({ status: "error", message: "현재 필터 조건에 맞는 공유할 작품이 없습니다." });
       return;
@@ -355,7 +420,7 @@ export default function LibraryScreen() {
       const share = await withTimeout(
         createLibraryShare({
           title,
-          filters,
+          filters: { ...filters, sortOrder: shareSortOrder },
           libraryItemIds: filteredItems.map((item) => item.library_item_id)
         }).then((created) => {
           if (userId) void queryClient.invalidateQueries({ queryKey: queryKeys.libraryShares.mine(userId) });
@@ -395,6 +460,23 @@ export default function LibraryScreen() {
     }
   };
 
+  const emptyState = hasSearchQuery ? {
+    title: "검색 결과가 없어요",
+    description: "다른 검색어를 입력하거나 검색어를 지워 보세요.",
+    actionLabel: "검색어 없이 보기",
+    onAction: clearSearch
+  } : hasResultFilter ? {
+    title: "조건에 맞는 작품이 없어요",
+    description: "선택한 조건에 맞는 작품이 없습니다.",
+    actionLabel: "필터 초기화",
+    onAction: resetFilters
+  } : {
+    title: "라이브러리가 비어 있어요",
+    description: "검색에서 작품을 추가하면 라이브러리가 채워집니다.",
+    actionLabel: "작품 검색하기",
+    onAction: () => router.push("/search")
+  };
+
   return (
     <View style={styles.container}>
       <View style={[styles.page, { paddingHorizontal: layout.gutter }]}>
@@ -402,13 +484,32 @@ export default function LibraryScreen() {
         <Text accessibilityRole="header" style={styles.pageTitle}>라이브러리</Text>
       </View>
       <View style={styles.filterSection}>
-        <TextInput
-          accessibilityLabel="라이브러리 검색"
-          onChangeText={(value) => commitFilters({ searchQuery: value })}
-          placeholder="작품명, 감독·작가, 출연자 검색"
-          style={styles.searchInput}
-          value={searchQuery}
-        />
+        <View style={styles.searchField}>
+          <Ionicons accessible={false} aria-hidden color={colors.textMuted} name="search" size={18} />
+          <TextInput
+            ref={searchInputRef}
+            accessibilityLabel="라이브러리 검색"
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={(value) => commitFilters({ searchQuery: value })}
+            onSubmitEditing={() => searchInputRef.current?.blur()}
+            placeholder="작품명, 감독·작가, 출연자 검색"
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="search"
+            style={styles.searchInput}
+            value={searchQuery}
+          />
+          {searchQuery.length > 0 && (
+            <Pressable
+              accessibilityLabel="검색어 지우기"
+              accessibilityRole="button"
+              onPress={clearSearch}
+              style={({ pressed }) => [styles.clearSearch, pressed && styles.clearSearchPressed]}
+            >
+              <Ionicons accessible={false} aria-hidden color={colors.textMuted} name="close-circle" size={20} />
+            </Pressable>
+          )}
+        </View>
         {isMobile ? (
           <>
             <LibraryStatusFilterBar compact onChange={(value) => commitFilters({ statusFilter: value })} value={statusFilter} />
@@ -618,23 +719,22 @@ export default function LibraryScreen() {
             </View>
             <View style={styles.dateRow}>
               <YearSelect onChange={(value) => commitFilters({ year: value })} value={year} />
-              {[
-                { label: "최신순", value: "latest" as const },
-                { label: "오래된순", value: "oldest" as const }
-              ].map((item) => {
+              {LIBRARY_SORT_OPTIONS.map((item) => {
                 const selected = item.value === sortOrder;
                 return (
                   <Pressable
                     accessibilityRole="button"
                     key={item.value}
+                    {...selectionAriaProps("button", selected, Platform.OS)}
                     onPress={() => commitFilters({ sortOrder: item.value })}
-                    style={[styles.filter, selected && styles.filterSelected]}
+                    style={[styles.filter, styles.sortButton, selected && styles.filterSelected]}
                   >
                     <Text style={[styles.filterText, selected && styles.filterTextSelected]}>{item.label}</Text>
                   </Pressable>
                 );
               })}
             </View>
+            {sortOrder === "recently_watched" ? <Text style={styles.sortHelp}>{LIBRARY_RECENT_WATCHED_HELP}</Text> : null}
             <GenreFilterChips
               genres={genreOptions}
               multiple
@@ -703,26 +803,20 @@ export default function LibraryScreen() {
       {library.isLoading ? <View style={styles.sharedInset}><LoadingSkeleton /></View> : null}
       {library.isError ? <ErrorState onRetry={() => library.refetch()} /> : null}
       {!library.isLoading && !library.isError && !filteredItems.length ? (
-        <EmptyState
-          actionLabel={hasActiveFilter ? "필터 초기화" : "작품 검색하기"}
-          description={
-            hasActiveFilter
-              ? "선택한 조건에 맞는 작품이 없습니다."
-              : "검색에서 작품을 추가하면 라이브러리가 채워집니다."
-          }
-          onAction={hasActiveFilter ? resetFilters : () => router.push("/search")}
-          title={hasActiveFilter ? "조건에 맞는 작품이 없어요" : "라이브러리가 비어 있어요"}
-        />
+        <EmptyState {...emptyState} />
       ) : null}
 
-      <FlashList showsVerticalScrollIndicator={false}
+      {navigationReady ? <FlashList showsVerticalScrollIndicator={false}
         refreshControl={Platform.OS !== "web" ? <RefreshControl refreshing={pullToRefresh.refreshing} onRefresh={pullToRefresh.onRefresh} tintColor={colors.primary} /> : undefined}
         maintainVisibleContentPosition={{ disabled: true }}
-        onLoad={scrollRestoration.onLoad}
-        onLayout={scrollRestoration.onLayout}
-        onContentSizeChange={scrollRestoration.onContentSizeChange}
-        onScrollBeginDrag={scrollRestoration.onScrollBeginDrag}
-        onScroll={scrollRestoration.onScroll}
+        onLoad={() => { scrollRestoration.onLoad(); searchReturn.onLoad(); }}
+        onLayout={(event) => { scrollRestoration.onLayout(event); searchReturn.onLayout(event); }}
+        onContentSizeChange={(width, height) => {
+          scrollRestoration.onContentSizeChange(width, height);
+          searchReturn.onContentSizeChange(width, height);
+        }}
+        onScrollBeginDrag={searchReturn.onScrollBeginDrag}
+        onScroll={(event) => { if (searchReturn.canSaveScroll()) scrollRestoration.onScroll(event); }}
         scrollEventThrottle={16}
         ItemSeparatorComponent={isGallery ? undefined : () => <View style={{ height: spacing.md }} />}
         ListFooterComponent={
@@ -738,7 +832,7 @@ export default function LibraryScreen() {
         style={{ marginHorizontal: -(isGallery ? spacing.sm : spacing.lg) }}
         data={visibleItems}
         extraData={galleryBodyMinHeight}
-        key={viewMode}
+        key={scrollScope}
         keyExtractor={(item) => item.library_item_id}
         numColumns={isGallery ? galleryColumns : 1}
         onEndReached={loadMoreItems}
@@ -757,12 +851,7 @@ export default function LibraryScreen() {
                 })
               }
               onOpenProgressSetting={() => openProgressEditor(item)}
-              onPress={() =>
-                router.push({
-                  pathname: "/content/[id]",
-                  params: { id: item.content_id, libraryItemId: item.library_item_id, ...(item.season_number != null ? { season: String(item.season_number) } : {}), ...libraryRouteParams }
-                })
-              }
+              onPress={() => openContent(item)}
             />
           ) : (
             <ContentCard
@@ -774,16 +863,11 @@ export default function LibraryScreen() {
                 })
               }
               onOpenProgressSetting={() => openProgressEditor(item)}
-              onPress={() =>
-                router.push({
-                  pathname: "/content/[id]",
-                  params: { id: item.content_id, libraryItemId: item.library_item_id, ...(item.season_number != null ? { season: String(item.season_number) } : {}), ...libraryRouteParams }
-                })
-              }
+              onPress={() => openContent(item)}
             />
           )
         )}
-      />
+      /> : null}
       </View>
       {isMobile ? (
         <LibraryFilterBottomSheet
@@ -793,10 +877,6 @@ export default function LibraryScreen() {
           onClose={closeMobileFilters}
           onClosed={restoreFilterButtonFocus}
           onOpenImport={openLibraryImport}
-          onReset={() => {
-            resetFilters();
-            closeMobileFilters();
-          }}
           visible={showFilters}
         />
       ) : null}
@@ -911,15 +991,40 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     zIndex: 1000
   },
-  searchInput: {
+  searchField: {
+    alignItems: "center",
     backgroundColor: colors.surface,
     borderColor: colors.border,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingLeft: spacing.md
+  },
+  searchInput: {
+    ...typography.body,
     color: colors.text,
-    fontSize: 15,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md
+    flex: 1,
+    minHeight: 44,
+    minWidth: 0,
+    paddingRight: spacing.sm
+  },
+  clearSearch: {
+    alignItems: "center",
+    borderRadius: radius.pill,
+    justifyContent: "center",
+    minHeight: 44,
+    minWidth: 44
+  },
+  clearSearchPressed: { backgroundColor: colors.surfaceMuted },
+  sortButton: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: "center"
+  },
+  sortHelp: {
+    color: colors.textMuted,
+    ...typography.caption
   },
   dateRow: {
     alignItems: "center",

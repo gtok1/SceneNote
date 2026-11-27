@@ -1,20 +1,22 @@
 import { PEOPLE_FEATURES_ENABLED, SEARCH_RECOMMENDATIONS_ENABLED } from "@/constants/features";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter, useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useHeaderHeight } from "@react-navigation/elements";
 import { useIsFocused } from "@react-navigation/native";
 import { useNetworkOnline } from "@/hooks/useNetworkOnline";
+import { useHydrated } from "@/hooks/useHydrated";
 import { useAuthStore } from "@/stores/authStore";
 import { canRunSearchRecommendations, searchSeasonIdentity, unsupportedRecommendationFilterCopy } from "@/utils/searchRecommendationPolicy";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
-import { ContentSearchBar, type ContentSearchBarHandle } from "@/components/content/ContentSearchBar";
+import { ContentSearchBar, SearchExamples, type ContentSearchBarHandle } from "@/components/content/ContentSearchBar";
 import { PersonalizedRecommendationGalleryCard } from "@/components/content/PersonalizedRecommendationGalleryCard";
 import { PersonalizedRecommendationListItem } from "@/components/content/PersonalizedRecommendationListItem";
 import { RecommendationExclusionSheet } from "@/components/content/RecommendationExclusionSheet";
@@ -49,6 +51,7 @@ import type { PersonSearchResult } from "@/types/people";
 import { normalizeYearFilter, sortByYear } from "@/utils/contentSort";
 import { getCountryFilterLabel } from "@/utils/countryFilter";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
+import { getSearchHeaderLayout } from "@/utils/searchHeaderLayout";
 import { matchLibraryItemForSeason } from "@/utils/seasonLibraryMatch";
 import { createRecommendationAddLock, retainRecommendationAddSlots, getRecommendationActionState, recommendationAddSuccessToast, recommendationAddFailureToast, type RecommendationAddStatus } from "@/utils/recommendationAddFlow";
 import { getSearchResultActions } from "@/utils/searchResultActions";
@@ -61,6 +64,7 @@ import { getSearchExternalKey } from "../supabase/functions/_shared/searchResult
 import { discoveryFilterKey, normalizeDiscoveryFilters } from "../supabase/functions/_shared/discoveryFilters";
 import { canShowRecommendationCompletion, recommendationTopUpStatus, shouldAutoLoadNextRecommendationBatch, shouldResumeRecommendationSearchOnScroll, shouldShowRecommendationFeed } from "@/utils/recommendationFeed";
 import { formatPersonName } from "@/utils/japaneseName";
+import { allPersonSearchSourcesFailed } from "@/utils/peopleScreen";
 import { getSearchGalleryLayout } from "@/utils/recommendationLayout";
 import { sortRecommendationsByRelease } from "@/utils/recommendationOrder";
 import { recommendationRequiresRestart } from "@/utils/latestRecommendationPolicy";
@@ -77,7 +81,11 @@ const PERSONALIZED_RECOMMENDATION_LIMIT = 12;
 export default function SearchScreen() {
   const router = useRouter();
   const urlParams = useLocalSearchParams<Record<string, string | string[]>>();
-  const { width, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
+  const hydrated = useHydrated();
+  const width = hydrated ? windowWidth : 0;
+  const headerHeight = useHeaderHeight();
+  const visibleScreenHeight = Math.max(0, windowHeight - headerHeight);
   const insets = useSafeAreaInsets();
   const layout = getHomeLayout(width);
   const isTabScreen = useSegments()[0] === "(tabs)";
@@ -260,18 +268,31 @@ export default function SearchScreen() {
   const visibleResults = useMemo(() => sortByYear(partitionedResults.visible, sortOrder), [partitionedResults.visible, sortOrder]);
   const hiddenResults = useMemo(() => sortByYear(partitionedResults.hidden, sortOrder), [partitionedResults.hidden, sortOrder]);
   const isSimilarityMode = similarIntent !== null;
+  const titleSearchFailed = search.isLoadingError || search.isRefetchError;
+  const personSearchFailed = PEOPLE_FEATURES_ENABLED && (personSearch.isError || allPersonSearchSourcesFailed(personSearch.data, "all"));
   const isLoading = isSimilarityMode
     ? isResolvingAnchor || (Boolean(similarAnchor) && !library.isError && (library.isPending || similarSearch.isLoading))
     : search.isLoading || personSearch.isLoading || (statusFilter !== "all" && library.isLoading);
   const isError = isSimilarityMode
     ? Boolean(similarAnchor) && (library.isError || (similarSearch.isError && !similarSearch.data))
-    : search.isError && (!PEOPLE_FEATURES_ENABLED || personSearch.isError);
+    : titleSearchFailed || personSearchFailed;
   const error = isSimilarityMode ? library.error ?? similarSearch.error : search.error ?? personSearch.error;
+  let searchErrorMessage = userFacingErrorMessage(error, ERROR_COPY.searchLoad);
+  if (isSimilarityMode && library.isError) {
+    searchErrorMessage = "라이브러리 정보를 불러오지 못해 등록한 작품을 제외할 수 없어요. 다시 시도해 주세요.";
+  } else if (!isSimilarityMode && titleSearchFailed !== personSearchFailed) {
+    searchErrorMessage = titleSearchFailed ? "작품 검색 결과를 불러오지 못했어요." : "인물 검색 결과를 불러오지 못했어요.";
+  }
   const searchFilterLimited = Boolean(search.data?.country_filter_limited || search.data?.genre_filter_limited);
   const isGallery = viewMode === "gallery";
-  const galleryLayout = getSearchGalleryLayout(width, fontScale, Platform.OS === "web");
-  const galleryColumns = galleryLayout.columns;
-  const expandedGallery = isGallery && galleryLayout.expanded;
+  const galleryLayout = getSearchGalleryLayout(width, fontScale);
+  const galleryColumns = isGallery ? galleryLayout.columns : 1;
+  const galleryVariant = isGallery ? galleryLayout.variant : undefined;
+  const listLayoutKey = isGallery ? `${galleryVariant}-${galleryColumns}` : viewMode;
+  const { inlineHeading, scrollControls } = getSearchHeaderLayout(
+    width, hydrated ? visibleScreenHeight - insets.top - insets.bottom : 0, fontScale,
+    isGallery && galleryVariant !== "tablet" && layout.posterColumns >= 5
+  );
   const topUp = recommendationTopUpStatus({
     visibleCount: personalizedRecommendations.visibleCount,
     targetCount: personalizedRecommendations.visibleTarget,
@@ -361,6 +382,10 @@ export default function SearchScreen() {
     }
   };
   const refetch = () => { if (!searchFilterPreferences.isReady || !online || !focused) return; if (similarAnchor && similarIntent) { if (library.isError) void library.refetch(); else if (library.isSuccess) void similarSearch.refetch(); } else runSearch(query); };
+  const retryFailedKeywordSearch = () => {
+    if (titleSearchFailed) void search.refetch({ cancelRefetch: false });
+    if (personSearchFailed) void personSearch.refetch({ cancelRefetch: false });
+  };
   const loadMoreSimilar = (retry = false) => {
     const cursor = similarSearch.data?.next_cursor;
     if (
@@ -684,7 +709,7 @@ export default function SearchScreen() {
   );
 
   const resultListRef = useRef<FlashListRef<SearchResult>>(null);
-  const scrollScope = JSON.stringify(["search", user?.id, isTabScreen, query.trim(), appliedDiscoveryFilterKey, statusFilter, year, sortOrder, viewMode, galleryColumns, showHiddenResults, similarAnchor?.external_id, similarIntent]);
+  const scrollScope = JSON.stringify(["search", user?.id, isTabScreen, query.trim(), appliedDiscoveryFilterKey, statusFilter, year, sortOrder, listLayoutKey, showHiddenResults, similarAnchor?.external_id, similarIntent]);
   const scrollRestoration = useListScrollRestoration(scrollScope, resultListRef, displayedResults.length);
 
   const viewControls = (
@@ -726,35 +751,19 @@ export default function SearchScreen() {
 
   );
 
-  return (
-    <View style={styles.container}>
-      <View style={[styles.page, { paddingHorizontal: layout.gutter, paddingTop: isTabScreen ? 0 : spacing.sm }]}>
-      <View style={displayedAsGallery && layout.posterColumns >= 5 ? styles.compactSearchHeading : undefined}>
-      {isTabScreen ? (
-      <View style={[styles.pageHeader, { paddingTop: insets.top + spacing.md }]}>
-        <Text accessibilityRole="header" style={styles.pageTitle}>검색</Text>
-      </View>
-      ) : null}
-      <View style={[styles.searchTools, displayedAsGallery && layout.posterColumns >= 5 && styles.compactSearchTools]}>
-      <ContentSearchBar
-        key={user?.id ?? "anonymous"}
-        ref={searchBarRef}
-        compact={displayedAsGallery}
-        autoFocus={urlParams.focus === "input" && !query}
-        filters={appliedSearchFilters}
-        filtersReady={searchFilterPreferences.isReady}
-        isSavingFilters={searchFilterPreferences.isSaving}
-        onApplyFilters={searchFilterPreferences.applyFilters}
-        examples={showRecommendationFeed && (!displayedAsGallery || searchShortcutsExpanded) ? SIMILAR_SEARCH_EXAMPLES : []}
-        onChangeText={handleQueryChange}
-        onExamplePress={(example) => { setQuery(example); const parsed=parseSearchIntent(example); if(parsed.mode==="similarity") void resolveAndStartSimilarity(parsed); }}
-        onSubmit={refetch}
-        genreOptions={genreOptions}
-        value={query}
-      />
-      </View>
-      </View>
-      <View style={displayedAsGallery ? styles.compactControls : undefined}>
+  const examples = showRecommendationFeed && (!displayedAsGallery || searchShortcutsExpanded) ? (
+    <SearchExamples
+      examples={SIMILAR_SEARCH_EXAMPLES}
+      disabled={!searchFilterPreferences.isReady}
+      onPress={example => {
+        setQuery(example);
+        const intent = parseSearchIntent(example);
+        if (intent.mode === "similarity") void resolveAndStartSimilarity(intent);
+      }}
+    />
+  ) : null;
+  const searchControls = (
+    <View style={displayedAsGallery ? styles.compactControls : undefined}>
       {displayedAsGallery ? viewControls : null}
       {searchFilterPreferences.isReady && !isSimilarityMode && (hasDiscoveryFilters || statusFilter !== "all" || Boolean(year)) ? (
         <View style={styles.discoverySummary}>
@@ -776,17 +785,56 @@ export default function SearchScreen() {
         </View>
       ) : null}
 
+    </View>
+  );
+  const scrollingControls = scrollControls ? (
+    <>
+      {searchControls}
+      {examples}
+    </>
+  ) : null;
+
+  return (
+    <View style={[styles.container, Platform.OS === "web" && hydrated && windowHeight > 0 && { maxHeight: visibleScreenHeight }]}>
+      <View style={[styles.page, { paddingHorizontal: layout.gutter, paddingTop: isTabScreen ? 0 : spacing.sm }]}>
+      <View style={inlineHeading ? styles.compactSearchHeading : undefined}>
+      {isTabScreen ? (
+      <View style={[styles.pageHeader, { paddingTop: insets.top + spacing.md }]}>
+        <Text accessibilityRole="header" style={styles.pageTitle}>검색</Text>
       </View>
+      ) : null}
+      <View style={[styles.searchTools, inlineHeading && styles.compactSearchTools]}>
+      <ContentSearchBar
+        key={user?.id ?? "anonymous"}
+        ref={searchBarRef}
+        compact={displayedAsGallery || scrollControls}
+        autoFocus={urlParams.focus === "input" && !query}
+        filters={appliedSearchFilters}
+        filtersReady={searchFilterPreferences.isReady}
+        isSavingFilters={searchFilterPreferences.isSaving}
+        onApplyFilters={searchFilterPreferences.applyFilters}
+        examples={!scrollControls ? examples : null}
+        onChangeText={handleQueryChange}
+        onSubmit={refetch}
+        genreOptions={genreOptions}
+        value={query}
+      />
+      </View>
+      </View>
+      {!scrollControls ? searchControls : null}
       <View style={styles.listContainer}>
         {!searchFilterPreferences.isReady ? (
-          searchFilterPreferences.loadError ? (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filterStatusContent}>
+          {scrollingControls}
+          {searchFilterPreferences.loadError ? (
             <ErrorState message={userFacingErrorMessage(searchFilterPreferences.loadError, ERROR_COPY.searchFilterLoad)} onRetry={() => void searchFilterPreferences.refetch()} />
           ) : (
             <View>
               <Text accessibilityLiveRegion="polite" style={styles.resultsHint}>이 계정의 검색 조건을 불러오는 중이에요.</Text>
-              <View style={styles.sharedInset}><LoadingSkeleton count={3} variant="search-result" /></View>
+              <View style={styles.sharedInset}><LoadingSkeleton columns={galleryColumns} galleryVariant={galleryVariant} count={3} variant="search-result" /></View>
             </View>
-          )
+          )}
+          </ScrollView>
         ) : (
         <FlashList showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -798,6 +846,7 @@ export default function SearchScreen() {
           onContentSizeChange={scrollRestoration.onContentSizeChange}
           onScrollBeginDrag={scrollRestoration.onScrollBeginDrag}
           ListHeaderComponent={<View style={{ paddingHorizontal: displayedAsGallery ? spacing.sm : spacing.lg }}>
+            {scrollingControls}
 
       {!isSimilarityMode && !hasSearchQuery && searchHistory.length > 0 && (!displayedAsGallery || searchShortcutsExpanded) ? (
         <View style={styles.historySection}>
@@ -854,7 +903,7 @@ export default function SearchScreen() {
         </View>
       ) : null}
 
-      {!isSimilarityMode && hasSearchQuery && (search.data?.partial || personSearch.data?.failedSources.length) ? (
+      {!isSimilarityMode && hasSearchQuery && !isError && (search.data?.partial || personSearch.data?.failedSources.length) ? (
         <Text style={styles.partial}>일부 검색 결과를 불러오지 못했어요. 빠진 결과가 있을 수 있어요.</Text>
       ) : null}
       {!isSimilarityMode && hasSearchQuery && searchFilterLimited ? (
@@ -1013,12 +1062,12 @@ export default function SearchScreen() {
             </Text> : null}
           </View>
           {personalizedRecommendations.data?.profile_mode === "cold_start" ? (
-            <Text style={styles.recommendationNotice}>
+            <Text style={[styles.recommendationNotice, galleryVariant === "tablet" && styles.tabletHeaderNote]}>
               작품을 추가하면 취향에 맞는 추천이 더 정확해져요.
             </Text>
           ) : null}
           {recommendationFilterLimited ? (
-            <Text style={styles.resultsHint}>
+            <Text style={[styles.resultsHint, galleryVariant === "tablet" && styles.tabletHeaderNote]}>
               제외 설정을 적용하고, 테마 정보를 확인할 수 있는 작품에서 추천을 찾습니다.
             </Text>
           ) : null}
@@ -1036,13 +1085,11 @@ export default function SearchScreen() {
 
       {!online ? <Text accessibilityLiveRegion="polite" style={styles.partial}>오프라인이에요. 저장된 결과를 표시하며, 연결 후 다시 시도할 수 있어요.</Text> : null}
       {showRecommendationFeed && personalizedRecommendations.data?.partial && personalizedRecommendations.data.failed_sources.length > 0 ? <Text style={styles.partial}>일부 추천 제공처의 결과를 불러오지 못했습니다. 현재 가능한 작품을 표시합니다.</Text> : null}
-      {hasSearchQuery && isLoading ? <View style={styles.sharedInset}><LoadingSkeleton count={5} variant="search-result" /></View> : null}
+      {hasSearchQuery && isLoading ? <View style={styles.sharedInset}><LoadingSkeleton columns={galleryColumns} galleryVariant={galleryVariant} count={5} variant="search-result" /></View> : null}
       {hasSearchQuery && isError ? (
         <ErrorState
-          message={isSimilarityMode && library.isError
-            ? "라이브러리 정보를 불러오지 못해 등록한 작품을 제외할 수 없어요. 다시 시도해 주세요."
-            : userFacingErrorMessage(error, ERROR_COPY.searchLoad)}
-          onRetry={refetch}
+          message={searchErrorMessage}
+          {...(online && focused ? { onRetry: isSimilarityMode ? refetch : retryFailedKeywordSearch } : {})}
         />
       ) : null}
       {showRecommendationFeed && recommendationLoadingMessage ? (
@@ -1064,10 +1111,9 @@ export default function SearchScreen() {
       {recommendationIsLoading || recommendationIsContinuing ? (
         <View style={styles.sharedInset}>
           <LoadingSkeleton
-            columns={displayedAsGallery ? galleryColumns : 1}
+            columns={galleryColumns}
             count={PERSONALIZED_RECOMMENDATION_LIMIT}
-            compact={displayedAsGallery}
-            expanded={expandedGallery}
+            galleryVariant={galleryVariant}
             variant="recommendation-card"
           />
         </View>
@@ -1212,9 +1258,9 @@ export default function SearchScreen() {
           data={displayedResults}
           extraData={`${pendingSearchKey ?? ""}:${Array.from(pendingAddIds).join(",")}:${Array.from(pendingCompletedIds).join(",")}:${Array.from(addedRecommendationKeys).join(",")}:${Array.from(addedSearchKeys).join(",")}:${(library.data ?? []).map((row) => `${row.library_item_id}:${row.statuses.join(",")}`).join(";")}:${personalizedRecommendations.isLoadingMore}`}
           ItemSeparatorComponent={displayedAsGallery ? undefined : () => <View style={{ height: spacing.md }} />}
-          key={`${hasSearchInput ? "search" : "recommendations"}-${mediaType}-${discoveryFilterKey(hasSearchInput ? discoveryFilters : recommendationFilters)}-${viewMode}-${galleryColumns}`}
+          key={`${hasSearchInput ? "search" : "recommendations"}-${mediaType}-${discoveryFilterKey(hasSearchInput ? discoveryFilters : recommendationFilters)}-${listLayoutKey}`}
           keyExtractor={searchSeasonIdentity}
-          numColumns={displayedAsGallery ? galleryColumns : 1}
+          numColumns={galleryColumns}
           onScroll={(event) => {
             if (!scrollRestoration.onScroll(event)) return;
             const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -1317,7 +1363,7 @@ export default function SearchScreen() {
                   <Text style={styles.inlineRetryText}>다시 시도</Text>
                 </Pressable>
               </View>
-            ) : !search.hasNextPage && displayedResults.length > 0 ? (
+            ) : !isError && !search.hasNextPage && displayedResults.length > 0 ? (
               <View style={styles.loadMoreFooter}>
                 <Text accessibilityLiveRegion="polite" style={styles.searchEndText}>모든 결과를 확인했습니다.</Text>
               </View>
@@ -1327,7 +1373,7 @@ export default function SearchScreen() {
               <View accessibilityRole="progressbar" aria-busy={true} style={styles.topUpFooter}>
                 <View style={{ paddingHorizontal: displayedAsGallery ? spacing.sm : spacing.lg }}>
                   <View style={styles.sharedInset}>
-                    <LoadingSkeleton expanded={expandedGallery} compact={displayedAsGallery} variant="recommendation-card" count={topUp.placeholderCount} columns={displayedAsGallery ? galleryColumns : 1} />
+                    <LoadingSkeleton galleryVariant={galleryVariant} variant="recommendation-card" count={topUp.placeholderCount} columns={galleryColumns} />
                   </View>
                 </View>
                 <View style={styles.loadMoreFooter}>
@@ -1371,7 +1417,7 @@ export default function SearchScreen() {
               const actionState = getSearchAddState(item);
               return displayedAsGallery ? (
                 <SearchResultGalleryCard
-                expanded={expandedGallery} areActionsDisabled={actionState.wishlistDisabled} isActionPending={actionState.isPending} libraryItems={libraryItemsByExternalKey.get(createExternalKey(item))??[]} onAddToWishlist={()=>addResult(item,"wishlist")} onMarkCompleted={()=>addResult(item,"completed")} {...(SEARCH_RECOMMENDATIONS_ENABLED ? { onFindSimilar: ()=>findSimilarFromCard(item) } : {})} onPress={()=>setSelectedSimilar(similarResult)} recommendationReason={similarResult.similarity_reason} result={item}/>
+                variant={galleryLayout.variant} areActionsDisabled={actionState.wishlistDisabled} isActionPending={actionState.isPending} libraryItems={libraryItemsByExternalKey.get(createExternalKey(item))??[]} onAddToWishlist={()=>addResult(item,"wishlist")} onMarkCompleted={()=>addResult(item,"completed")} {...(SEARCH_RECOMMENDATIONS_ENABLED ? { onFindSimilar: ()=>findSimilarFromCard(item) } : {})} onPress={()=>setSelectedSimilar(similarResult)} recommendationReason={similarResult.similarity_reason} result={item}/>
               ) : (
                 <SearchResultItem areActionsDisabled={actionState.wishlistDisabled} isActionPending={actionState.isPending} libraryItems={libraryItemsByExternalKey.get(createExternalKey(item))??[]} onAddToWishlist={()=>addResult(item,"wishlist")} onMarkCompleted={()=>addResult(item,"completed")} {...(SEARCH_RECOMMENDATIONS_ENABLED ? { onFindSimilar: ()=>findSimilarFromCard(item) } : {})} onPress={()=>setSelectedSimilar(similarResult)} recommendationReason={similarResult.similarity_reason} result={item}/>
               );
@@ -1384,7 +1430,7 @@ export default function SearchScreen() {
               const canReduceTheme = (recommendation.themes ?? []).some(isUserActionableTheme);
               return displayedAsGallery ? (
                 <PersonalizedRecommendationGalleryCard
-                  expanded={expandedGallery}
+                  variant={galleryLayout.variant}
                   addLabel={addState.addLabel}
                   completeLabel={addState.completeLabel}
                   isAddDisabled={addState.disabled}
@@ -1417,7 +1463,7 @@ export default function SearchScreen() {
             const actionState = getSearchAddState(item);
             return displayedAsGallery ? (
               <SearchResultGalleryCard
-                expanded={expandedGallery}
+                variant={galleryLayout.variant}
                 areActionsDisabled={actionState.wishlistDisabled}
                 isActionPending={actionState.isPending}
                 libraryItems={libraryItemsByExternalKey.get(createExternalKey(item)) ?? []}
@@ -1551,6 +1597,7 @@ const styles = StyleSheet.create({
   compactRecommendationHeader: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
   compactRecommendationHeading: { alignItems: "center", flex: 1, minWidth: 280 },
   compactRecommendationText: { minWidth: 0 },
+  tabletHeaderNote: { width: "100%" },
   searchTools: {
     marginHorizontal: -spacing.lg,
     zIndex: 1000
@@ -1729,6 +1776,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm
   },
   discoverySummary: {
+    maxWidth: "100%",
     alignItems: "center",
     flexDirection: "row",
     gap: spacing.sm,
@@ -1871,6 +1919,7 @@ const styles = StyleSheet.create({
   listContainer: {
     flex: 1
   },
+  filterStatusContent: { flexGrow: 1 },
   resultsList: {
     paddingBottom: spacing.xxl
   },

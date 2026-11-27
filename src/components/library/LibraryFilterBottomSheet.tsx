@@ -8,31 +8,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { YearSelect } from "@/components/common/YearSelect";
 import { WATCH_STATUS_LABEL } from "@/constants/status";
-import { colors, radius, spacing } from "@/constants/theme";
-import type { LibraryStatusFilter } from "@/types/library";
-import type { DateSortOrder } from "@/utils/contentSort";
+import { colors, radius, spacing, typography } from "@/constants/theme";
 import { ALL_GENRE_FILTER, createGenreFilterOptions } from "@/utils/genre";
+import { LIBRARY_RECENT_WATCHED_HELP, LIBRARY_SORT_OPTIONS } from "@/utils/librarySort";
 import { selectionAriaProps } from "@/utils/selectionAria";
 import {
   CONTENT_TYPE_FILTERS,
   CONTENT_TYPE_LABELS,
+  DEFAULT_LIBRARY_SHEET_FILTERS,
   RATING_FILTERS,
   STATUS_FILTERS,
   parseGenreFilters,
   serializeGenreFilters,
-  type ContentTypeFilter,
   type LibraryFilterState,
-  type RatingFilter
+  type LibrarySheetFilterState
 } from "@/utils/libraryFilters";
-
-export interface LibrarySheetFilterState {
-  statusFilter: LibraryStatusFilter;
-  contentTypeFilter: ContentTypeFilter;
-  genreFilter: string;
-  ratingFilter: RatingFilter;
-  year: string;
-  sortOrder: DateSortOrder;
-}
 
 interface LibraryFilterBottomSheetProps {
   visible: boolean;
@@ -42,7 +32,6 @@ interface LibraryFilterBottomSheetProps {
   onClose: () => void;
   onClosed?: () => void;
   onOpenImport: () => void;
-  onReset: () => void;
 }
 
 export function LibraryFilterBottomSheet({
@@ -52,8 +41,7 @@ export function LibraryFilterBottomSheet({
   onApply,
   onClose,
   onClosed,
-  onOpenImport,
-  onReset
+  onOpenImport
 }: LibraryFilterBottomSheetProps) {
   const modalFocus = useModalFocus(visible);
   const { height } = useWindowDimensions();
@@ -77,7 +65,7 @@ export function LibraryFilterBottomSheet({
   return (
     <Modal animationType="slide" onShow={modalFocus.focusFirst} onDismiss={onClosed} onRequestClose={onClose} transparent visible={visible}>
       <View style={styles.backdrop}>
-        <Pressable accessibilityLabel="필터 닫기" accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFill} />
+        <Pressable accessible={false} focusable={false} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View
           ref={modalFocus.panelRef}
           accessibilityLabel="라이브러리 필터"
@@ -152,15 +140,16 @@ export function LibraryFilterBottomSheet({
             <FilterSection title="연도와 정렬">
               <View style={styles.sortRow}>
                 <YearSelect value={draft.year} onChange={(year) => setDraft((current) => ({ ...current, year }))} />
-                {(["latest", "oldest"] as const).map((item) => (
+                {LIBRARY_SORT_OPTIONS.map((item) => (
                   <FilterChip
-                    key={item}
-                    label={item === "latest" ? "최신순" : "오래된순"}
-                    selected={draft.sortOrder === item}
-                    onPress={() => setDraft((current) => ({ ...current, sortOrder: item }))}
+                    key={item.value}
+                    label={item.label}
+                    selected={draft.sortOrder === item.value}
+                    onPress={() => setDraft((current) => ({ ...current, sortOrder: item.value }))}
                   />
                 ))}
               </View>
+              {draft.sortOrder === "recently_watched" ? <Text style={styles.sortHelp}>{LIBRARY_RECENT_WATCHED_HELP}</Text> : null}
             </FilterSection>
 
             <FilterSection title="추천점수">
@@ -194,9 +183,9 @@ export function LibraryFilterBottomSheet({
           </ScrollView>
 
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-            <Pressable accessibilityRole="button" onPress={onReset} style={styles.resetButton}>
+            <Pressable accessibilityLabel="선택 초기화" accessibilityRole="button" onPress={() => setDraft(DEFAULT_LIBRARY_SHEET_FILTERS)} style={styles.resetButton}>
               <Ionicons color={colors.text} name="refresh-outline" size={18} />
-              <Text style={styles.resetText}>초기화</Text>
+              <Text style={styles.resetText}>선택 초기화</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={() => onApply(draft)} style={styles.applyButton}>
               <Text style={styles.applyText}>적용</Text>
@@ -231,6 +220,7 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
 function FilterChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
     <Pressable
+      accessibilityLabel={label}
       accessibilityRole="button"
       {...selectionAriaProps("button", selected, Platform.OS)}
       onPress={onPress}
@@ -304,6 +294,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: spacing.sm
+  },
+  sortHelp: {
+    color: colors.textMuted,
+    ...typography.caption
   },
   sortRow: {
     alignItems: "center",

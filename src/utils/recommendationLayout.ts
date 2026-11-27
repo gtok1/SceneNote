@@ -1,24 +1,23 @@
 import { getHomeLayout } from "./homeLayout";
 
-export function getResponsiveRecommendationColumns(availableWidth: number, fontScale = 1): number {
-  const width = availableWidth / Math.max(1, fontScale);
-  if (width >= 1280) return 6;
-  if (width >= 1024) return 5;
-  if (width >= 800) return 4;
-  if (width >= 600) return 3;
-  if (width >= 360) return 2;
-  return 1;
-}
+export type SearchGalleryVariant = "compact" | "tablet" | "expanded";
 
-export function getSearchGalleryLayout(availableWidth: number, fontScale = 1, isWeb = false): {
+// Wider split panes have room for a full synopsis even when they fit just one card.
+const MIN_INFO_VIEWPORT_WIDTH = 480;
+const MIN_INFO_CARD_WIDTH = 320;
+
+export function getSearchGalleryLayout(availableWidth: number, fontScale = 1): {
   columns: number;
-  expanded: boolean;
+  variant: SearchGalleryVariant;
 } {
   const width = Number.isFinite(availableWidth) && availableWidth > 0 ? availableWidth : 375;
   const scale = Number.isFinite(fontScale) && fontScale > 0 ? Math.max(1, fontScale) : 1;
-  const expanded = isWeb && getHomeLayout(width / scale).posterColumns >= 5;
-  return {
-    columns: expanded ? 3 : getResponsiveRecommendationColumns(Math.min(width, 1280), scale),
-    expanded
-  };
+  if (width < MIN_INFO_VIEWPORT_WIDTH) {
+    return { columns: width / scale >= 360 ? 2 : 1, variant: "compact" };
+  }
+
+  const { contentWidth, posterGap } = getHomeLayout(width);
+  const columnsThatFit = Math.floor((contentWidth + posterGap) / (MIN_INFO_CARD_WIDTH * scale + posterGap));
+  const columns = Math.max(1, Math.min(3, columnsThatFit));
+  return { columns, variant: columns === 3 ? "expanded" : "tablet" };
 }

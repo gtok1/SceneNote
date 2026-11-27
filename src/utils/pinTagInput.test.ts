@@ -75,7 +75,7 @@ it("94 T-5: the tag field keeps the keyboard and uses the shared parser", () => 
   const memo = inputs.find((input) => input.includes('accessibilityLabel="메모"'));
   assert.ok(tag && memo);
   for (const marker of ['submitBehavior="submit"', "blurOnSubmit={false}", 'autoCapitalize="none"',
-    "autoCorrect={false}", 'returnKeyType="done"', "PIN_TAG_COPY.placeholder", "editable={!isSaving}"]) {
+    "autoCorrect={false}", 'returnKeyType="done"', "PIN_TAG_COPY.placeholder", "editable={!formLocked}"]) {
     assert.ok(tag.includes(marker), marker);
   }
   for (const input of [memo, tag]) assert.ok(input.includes("placeholderTextColor={colors.textSubtle}"));
@@ -83,9 +83,10 @@ it("94 T-5: the tag field keeps the keyboard and uses the shared parser", () => 
   assert.ok(!composer.includes('.replace(/,$/, "")'));
   assert.match(composer, /<Text\b[^>]*accessibilityLiveRegion="polite"[^>]*>\{error\}<\/Text>/);
   const suggestion = (composer.match(/<TagChip\b[\s\S]*?\/>/g) ?? []).find((chip) => chip.includes("onPress="));
-  assert.ok(suggestion?.includes("disabled={isSaving}"));
+  assert.match(composer, /const formLocked = isSaving \|\| recovery\.locked;/);
+  assert.ok(suggestion?.includes("disabled={formLocked}"));
   const group = composer.match(/<View\b[^>]*accessibilityLabel="내 태그 후보"[^>]*>/)?.[0];
-  assert.ok(group?.includes('role="group"') && group.includes("aria-disabled={isSaving}"));
+  assert.ok(group?.includes('role="group"') && group.includes("aria-disabled={formLocked}"));
 });
 
 it("94 T-6: save merges a pending tag before validation", () => {

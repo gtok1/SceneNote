@@ -123,3 +123,18 @@ it("86 T-6: the review editor wires the leave guard", () => {
   }
   assert.equal(source.includes("useState<WatchDateParts>"), false);
 });
+
+it("the review editor retries an unread record and only submits a known review or confirmed empty result", () => {
+  const editor = readFileSync(fileURLToPath(new URL("../components/content/ContentReviewEditor.tsx", import.meta.url).href), "utf8");
+  assert.match(editor, /if \(review\.isLoadingError\) \{\s*return \([\s\S]*?<ErrorState[\s\S]*?onRetry=\{\(\) => review\.refetch\(\)\}/);
+  assert.match(editor, /const submit = async \(\) => \{\s*if \(saveLock\.current \|\| review\.data === undefined\) return/);
+});
+
+it("rating and watch year lock with the other review fields during load and save", () => {
+  const editor = readFileSync(fileURLToPath(new URL("../components/content/ContentReviewEditor.tsx", import.meta.url).href), "utf8");
+  const rating = readFileSync(fileURLToPath(new URL("../components/form/RatingInput.tsx", import.meta.url).href), "utf8");
+  assert.match(editor, /const pending = review\.isPending \|\| saving/);
+  assert.match(editor, /<RatingInput\b[^>]*disabled=\{pending\}/);
+  assert.match(editor, /<YearSelect\b[^>]*disabled=\{disabled\}/);
+  assert.match(rating, /<Pressable\b[\s\S]*?disabled=\{disabled\}/);
+});

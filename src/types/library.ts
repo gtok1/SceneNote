@@ -28,6 +28,13 @@ export interface LibraryItem {
   content: Content | null;
 }
 
+export interface LastWatchedEpisode {
+  episode_id: string;
+  season_number: number;
+  episode_number: number;
+  watched_at: string;
+}
+
 export interface LibraryListItem {
   library_item_id: string;
   status: WatchStatus;
@@ -54,6 +61,10 @@ export interface LibraryListItem {
   episode_count: number | null;
   watched_episode_count: number;
   derived_watched_through: number | null;
+  /** Latest actual episode record by watched_at; never inferred from cumulative progress. */
+  last_watched_episode?: LastWatchedEpisode | null;
+  /** Last actual scoped episode-check instant, independent of whether its episode label is known. */
+  last_watched_event_at?: string | null;
   next_episode_number: number | null;
   manual_watched_season_number: number | null;
   manual_watched_episode_number: number | null;

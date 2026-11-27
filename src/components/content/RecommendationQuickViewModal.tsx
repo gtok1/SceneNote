@@ -7,12 +7,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { GenreBadgeList } from "@/components/GenreBadge";
 import { AppImage as Image } from "@/components/common/AppImage";
 import { colors, radius, spacing, typography } from "@/constants/theme";
-import { createCrewSummary, CREW_SECTION_TITLE } from "@/utils/contentCrew";
+import { CREW_SECTION_TITLE } from "@/utils/contentCrew";
 import { useExternalContentDetail } from "@/hooks/useContentSearch";
 import type { PersonalizedRecommendation } from "@/services/personalizedRecommendations";
 import { chooseRecommendationOverview, mapRecommendationToCardViewModel, type RecommendationPresentation } from "@/utils/recommendationPresentation";
 
 import { RECOMMENDATION_ADD_HINT, RECOMMENDATION_COMPLETE_HINT } from "@/utils/recommendationAddFlow";
+import { quickViewCredits } from "@/utils/recommendationCast";
 
 interface RecommendationQuickViewModalProps {
   item: PersonalizedRecommendation | null;
@@ -55,7 +56,7 @@ export function RecommendationQuickViewModal({
 
   const resolvedPresentation = presentation ?? mapRecommendationToCardViewModel(item);
   const content = detail.data?.content;
-  const crew = createCrewSummary(content?.crew);
+  const { castLabel, castNames, participants, crewText } = quickViewCredits(item, content);
   const overview = chooseRecommendationOverview(
     item.content_type,
     content?.localized_overview,
@@ -63,8 +64,6 @@ export function RecommendationQuickViewModal({
     resolvedPresentation.fullOverview
   );
   const genres = content?.genres?.length ? content.genres : item.genres;
-  const cast = content?.cast?.slice(0, 6) ?? [];
-  const people = Array.from(new Set([...(item.people ?? []), ...cast.map((member) => member.name)])).slice(0, 6);
   const studios = Array.from(new Set(item.studios ?? [])).slice(0, 4);
   const tags = Array.from(new Set(item.keywords ?? [])).slice(0, 6);
   const seasonCount = detail.data?.seasons.length ?? 0;
@@ -127,14 +126,15 @@ export function RecommendationQuickViewModal({
             ) : null}
 
             {overview ? <InfoSection title="작품 소개"><Text style={styles.overview}>{overview}</Text></InfoSection> : null}
-            {crew.text ? <InfoSection title={CREW_SECTION_TITLE}><Text style={styles.value}>{crew.text}</Text></InfoSection> : null}
+            {crewText ? <InfoSection title={CREW_SECTION_TITLE}><Text style={styles.value}>{crewText}</Text></InfoSection> : null}
             {resolvedPresentation.personalizedReason ? (
               <InfoSection icon="sparkles-outline" title={resolvedPresentation.reasonLabel ?? "추천 이유"}>
                 <Text style={styles.overview}>{resolvedPresentation.personalizedReason}</Text>
               </InfoSection>
             ) : null}
             {tags.length > 0 ? <InfoSection title="주요 태그"><Text style={styles.value}>{tags.join(" · ")}</Text></InfoSection> : null}
-            {people.length > 0 ? <InfoSection title={item.content_type === "anime" ? "주요 참여진" : "주요 출연진"}><Text style={styles.value}>{people.join(", ")}</Text></InfoSection> : null}
+            {castNames.length > 0 ? <InfoSection title={castLabel}><Text style={styles.value}>{castNames.join(", ")}</Text></InfoSection> : null}
+            {participants.length > 0 ? <InfoSection title="참여진"><Text style={styles.value}>{participants.join(", ")}</Text></InfoSection> : null}
             {studios.length > 0 ? <InfoSection title="제작사 · 스튜디오"><Text style={styles.value}>{studios.join(", ")}</Text></InfoSection> : null}
             {item.trailer_url ? (
               <Pressable accessibilityLabel={`${item.title_primary} 예고편 열기`} accessibilityRole="link" onPress={() => void Linking.openURL(item.trailer_url ?? "")} style={styles.trailerButton}>

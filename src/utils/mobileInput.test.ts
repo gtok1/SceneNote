@@ -45,7 +45,7 @@ test("MU-17 dirty covers every field and pending tag but ignores display-only no
 test("MU-13/15 context distinguishes missing runtime from invalid episode ownership", () => {
   const content = { id: "a", title_primary: "긴 한국어 작품 제목", content_type: "drama" };
   const episode = { id: "e", content_id: "a", episode_number: 3, duration_seconds: 3600, seasons: {season_number: 2} };
-  assert.deepEqual(resolvePinContext(content,"e",episode), {title: content.title_primary,label:"시즌 2 · 3화",duration:3600});
+  assert.deepEqual(resolvePinContext(content,"e",episode), {title: content.title_primary,label:"시즌 2 · 3화",duration:3600,seasonId:null});
   for (const duration_seconds of [null,0,-1]) assert.equal(resolvePinContext(content,"e",{...episode,duration_seconds}).duration,null);
   assert.throws(() => resolvePinContext(content,null,null));
   assert.throws(() => resolvePinContext(content,"e",null));

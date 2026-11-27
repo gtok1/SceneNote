@@ -11,6 +11,7 @@ import { createAirDateLabel, createEpisodeCountLabel, createLibraryWatchStateLab
 import { matchLibraryItemForSeason } from "@/utils/seasonLibraryMatch";
 import { formatSearchResultTitle, searchResultReleaseLabel } from "@/utils/searchResultTitle";
 import { getGenreDisplayName } from "@/utils/genre";
+import type { SearchGalleryVariant } from "@/utils/recommendationLayout";
 
 interface SearchResultGalleryCardProps {
   result: SearchResult;
@@ -22,7 +23,7 @@ interface SearchResultGalleryCardProps {
   libraryItems?: readonly LibraryListItem[];
   recommendationReason?: string | null;
   onFindSimilar?: () => void;
-  expanded?: boolean;
+  variant?: SearchGalleryVariant;
 }
 
 export const SearchResultGalleryCard = memo(function SearchResultGalleryCard({
@@ -35,15 +36,21 @@ export const SearchResultGalleryCard = memo(function SearchResultGalleryCard({
   libraryItems = [],
   recommendationReason,
   onFindSimilar,
-  expanded = false
+  variant = "compact"
 }: SearchResultGalleryCardProps) {
+  const expanded = variant !== "compact";
+  const tablet = variant === "tablet";
   const episodeLabel = createEpisodeCountLabel(result.episode_count);
   const displayTitle = formatSearchResultTitle(result);
+  const title = <Text numberOfLines={2} style={[styles.title, tablet && typography.title]}>{displayTitle}</Text>;
   const airDateLabel = createAirDateLabel(result.air_date, result.air_year);
   const watchCountLabel = createLibraryWatchStateLabel(
     matchLibraryItemForSeason(libraryItems, result.season_number)
   );
   const overview = result.localized_overview ?? result.overview;
+  const overviewText = expanded && overview ? (
+    <Text numberOfLines={2} style={[styles.overview, tablet && typography.body]}>{overview}</Text>
+  ) : null;
   const cast = (
     <ContentCast
       compact
@@ -61,8 +68,9 @@ export const SearchResultGalleryCard = memo(function SearchResultGalleryCard({
           accessibilityLabel={`${displayTitle} 상세 보기`}
           accessibilityRole="button"
           onPress={onPress}
-          style={({ pressed }) => [styles.mainButton, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.mainButton, tablet && styles.tabletMain, pressed && styles.pressed]}
         >
+          {!expanded ? title : null}
           <View style={styles.summary}>
             <Image
               accessibilityLabel={`${displayTitle} 포스터`}
@@ -71,26 +79,27 @@ export const SearchResultGalleryCard = memo(function SearchResultGalleryCard({
               style={[styles.poster, expanded && styles.expandedPoster]}
             />
             <View style={styles.body}>
-              <Text numberOfLines={2} style={styles.title}>{displayTitle}</Text>
-              <Text numberOfLines={2} style={styles.meta}>
+              {expanded ? title : null}
+              <Text numberOfLines={2} style={[styles.meta, tablet && typography.body]}>
                 {[searchResultReleaseLabel(result), airDateLabel, episodeLabel, watchCountLabel].filter(Boolean).join(" · ")}
               </Text>
-              <Text numberOfLines={1} style={styles.source}>{result.external_source.toUpperCase()}</Text>
+              <Text numberOfLines={1} style={[styles.source, tablet && typography.caption]}>{result.external_source.toUpperCase()}</Text>
               {expanded ? cast : null}
-              {expanded && overview ? <Text numberOfLines={2} style={styles.overview}>{overview}</Text> : null}
+              {!tablet ? overviewText : null}
             </View>
           </View>
           {!expanded ? cast : null}
+          {tablet ? overviewText : null}
           {expanded && result.genres?.length ? (
-            <Text numberOfLines={1} style={styles.genres}>{result.genres.map(getGenreDisplayName).join(" · ")}</Text>
+            <Text numberOfLines={1} style={[styles.genres, tablet && typography.label]}>{result.genres.map(getGenreDisplayName).join(" · ")}</Text>
           ) : null}
           {recommendationReason !== undefined ? (
-            <Text numberOfLines={1} style={styles.recommendationReason}>
+            <Text numberOfLines={tablet ? 2 : 1} style={[styles.recommendationReason, tablet && typography.body]}>
               {recommendationReason?.trim() || "\u00A0"}
             </Text>
           ) : null}
           {result.matched_people?.length ? (
-            <Text numberOfLines={1} style={styles.matchedPeople}>{result.matched_people.join(", ")}</Text>
+            <Text numberOfLines={1} style={[styles.matchedPeople, tablet && typography.label]}>{result.matched_people.join(", ")}</Text>
           ) : null}
         </Pressable>
 
@@ -149,6 +158,7 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   mainButton: { flex: 1, gap: spacing.xs, padding: spacing.sm },
+  tabletMain: { gap: spacing.sm, padding: spacing.md },
   summary: { flexDirection: "row", gap: spacing.sm, minWidth: 0 },
   poster: { backgroundColor: colors.surfaceMuted, borderRadius: radius.sm, height: 96, width: 64 },
   expandedPoster: { height: 144, width: 96 },

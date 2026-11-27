@@ -1,4 +1,6 @@
 export const HOME_CONTENT_MAX_WIDTH = 1200;
+export const TABLET_MIN_WIDTH = 600;
+export const LARGE_DESKTOP_MIN_WIDTH = 1280;
 
 export interface HomeLayout {
   gutter: number;
@@ -14,10 +16,10 @@ export interface HomeLayout {
 
 export function getHomeLayout(width: number): HomeLayout {
   const w = Number.isFinite(width) && width > 0 ? width : 375;
-  const mobile = w < 600;
+  const mobile = w < TABLET_MIN_WIDTH;
   const gutter = mobile ? 16 : 24;
   const posterGap = mobile ? 12 : 16;
-  const posterColumns = mobile ? 3 : w < 960 ? 4 : w < 1280 ? 5 : 6;
+  const posterColumns = mobile ? 3 : w < 960 ? 4 : w < LARGE_DESKTOP_MIN_WIDTH ? 5 : 6;
   const pinColumns = mobile ? 1 : w < 960 ? 2 : 3;
   const contentWidth = Math.min(w, HOME_CONTENT_MAX_WIDTH) - gutter * 2;
 

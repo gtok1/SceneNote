@@ -474,7 +474,7 @@ async function enrichLibraryMetadata(items: LibraryListItem[]): Promise<LibraryL
       .range(from, to)),
     readBatchedRows(contentIds, (ids, from, to) => supabase
       .from("user_episode_progress")
-      .select("content_id,episode_id,episodes(season_id,episode_number)")
+      .select("content_id,episode_id,watched_at,episodes(season_id,episode_number)")
       .in("content_id", ids)
       .order("id")
       .range(from, to)),

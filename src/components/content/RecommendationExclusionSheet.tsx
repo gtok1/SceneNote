@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 
 import { Ionicons } from "@expo/vector-icons";
 
-import { colors, radius, spacing } from "@/constants/theme";
+import { colors, radius, sheetPanel, spacing } from "@/constants/theme";
 import { useModalFocus } from "@/hooks/useModalFocus";
 
 interface FilterOption {
@@ -90,12 +90,7 @@ export function RecommendationExclusionSheet({
         >
           <View style={styles.handle} />
           <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title}>추천 제외 설정</Text>
-              <Text style={styles.description}>
-                선택한 테마와 장르는 이 계정의 추천에서 계속 제외돼요. 직접 검색한 작품과 라이브러리는 그대로 볼 수 있어요.
-              </Text>
-            </View>
+            <Text style={styles.title}>추천 제외 설정</Text>
             <Pressable
               accessibilityLabel="추천 제외 설정 닫기"
               accessibilityRole="button"
@@ -108,6 +103,9 @@ export function RecommendationExclusionSheet({
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
+            <Text style={styles.description}>
+              선택한 테마와 장르는 이 계정의 추천에서 계속 제외돼요. 직접 검색한 작품과 라이브러리는 그대로 볼 수 있어요.
+            </Text>
             <View style={styles.group}>
               <Text style={styles.groupTitle}>관계 테마</Text>
               <View style={styles.options}>
@@ -176,11 +174,13 @@ function FilterChip({
 
 const styles = StyleSheet.create({
   backdrop: {
-    backgroundColor: "rgba(15, 23, 42, 0.52)",
+    backgroundColor: colors.overlay,
     flex: 1,
-    justifyContent: "flex-end"
+    justifyContent: "flex-end",
+    paddingHorizontal: spacing.lg
   },
   sheet: {
+    ...sheetPanel,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
@@ -196,12 +196,11 @@ const styles = StyleSheet.create({
     height: 4,
     width: 40
   },
-  header: { flexDirection: "row", gap: spacing.md },
-  headerText: { flex: 1, gap: spacing.xs },
-  title: { color: colors.text, fontSize: 20, fontWeight: "800" },
+  header: { alignItems: "center", flexDirection: "row", gap: spacing.md },
+  title: { color: colors.text, flex: 1, fontSize: 20, fontWeight: "800" },
   description: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
   closeButton: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 },
-  scroll: { flexShrink: 1 },
+  scroll: { flexShrink: 1, minHeight: 0 },
   content: { gap: spacing.lg, paddingBottom: spacing.md },
   group: { gap: spacing.sm },
   groupTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
@@ -213,10 +212,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: "row",
     gap: spacing.xs,
+    maxWidth: "100%",
     minHeight: 44,
     paddingHorizontal: spacing.md
   },
   optionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  optionText: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  optionText: { color: colors.text, flexShrink: 1, fontSize: 13, fontWeight: "700" },
   optionTextSelected: { color: colors.surface }
 });

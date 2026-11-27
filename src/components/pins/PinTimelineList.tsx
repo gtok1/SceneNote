@@ -1,6 +1,7 @@
 import { View } from "react-native";
+import type { RefObject } from "react";
 
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListProps, type FlashListRef } from "@shopify/flash-list";
 import { useAtom } from "jotai";
 
 import { revealedSpoilerPinIdsAtom } from "@/atoms/spoilerAtom";
@@ -10,6 +11,12 @@ import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import type { TimelinePin } from "@/types/pins";
 import { PinTimelineItem } from "./PinTimelineItem";
 
+export interface PinTimelinePosition extends Pick<FlashListProps<TimelinePin>, "onLoad" | "onLayout" | "onContentSizeChange" | "onScroll" | "onScrollBeginDrag" | "onCommitLayoutEffect"> {
+  listRef: RefObject<FlashListRef<TimelinePin> | null>;
+  itemNativeID: (id: string) => string;
+  itemRef: (id: string, node: View | null) => void;
+}
+
 interface PinTimelineListProps {
   pins: TimelinePin[];
   isLoading?: boolean;
@@ -18,6 +25,7 @@ interface PinTimelineListProps {
   emptyDescription?: string;
   onRetry?: () => void;
   onPinPress: (pin: TimelinePin) => void;
+  position?: PinTimelinePosition;
 }
 
 export function PinTimelineList({
@@ -27,15 +35,20 @@ export function PinTimelineList({
   emptyTitle = "아직 핀이 없어요",
   emptyDescription = "첫 장면 기록을 남겨보세요.",
   onRetry,
-  onPinPress
+  onPinPress,
+  position
 }: PinTimelineListProps) {
   const [revealedSpoilers, setRevealedSpoilers] = useAtom(revealedSpoilerPinIdsAtom);
+  const { listRef, itemNativeID, itemRef, ...positionEvents } = position ?? {};
 
   if (isLoading && !pins.length) return <LoadingSkeleton variant="pin-item" count={4} />;
   if (hasError && !pins.length) return onRetry ? <ErrorState onRetry={onRetry} /> : <ErrorState />;
 
   return (
     <FlashList
+      ref={listRef ?? null}
+      {...positionEvents}
+      {...(position ? { scrollEventThrottle: 16 } : {})}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={hasError && onRetry ? <ErrorState message="저장된 핀을 표시합니다. 다시 불러와 주세요." onRetry={onRetry} /> : null}
       ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
@@ -45,6 +58,7 @@ export function PinTimelineList({
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => (
         <PinTimelineItem
+          {...(itemNativeID && itemRef ? { nativeID: itemNativeID(item.id), itemRef: (node: View | null) => itemRef(item.id, node) } : {})}
           isSpoilerRevealed={revealedSpoilers.has(item.id)}
           onPress={() => onPinPress(item)}
           onRevealSpoiler={() =>

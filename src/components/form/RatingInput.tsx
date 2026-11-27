@@ -1,14 +1,16 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colors, radius, spacing } from "@/constants/theme";
+import { selectionAriaProps } from "@/utils/selectionAria";
 
 interface RatingInputProps {
   value: number | null;
   onChange: (value: number | null) => void;
+  disabled?: boolean;
   max?: number;
 }
 
-export function RatingInput({ value, onChange, max = 10 }: RatingInputProps) {
+export function RatingInput({ value, onChange, disabled = false, max = 10 }: RatingInputProps) {
   return (
     <View style={styles.row}>
       {Array.from({ length: max }).map((_, index) => {
@@ -17,6 +19,8 @@ export function RatingInput({ value, onChange, max = 10 }: RatingInputProps) {
         return (
           <Pressable
             accessibilityRole="button"
+            {...selectionAriaProps("button", selected, Platform.OS)}
+            disabled={disabled}
             key={rating}
             onPress={() => onChange(selected ? null : rating)}
             style={[styles.item, selected && styles.selected]}
@@ -40,9 +44,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
-    height: 32,
+    minHeight: 44,
     justifyContent: "center",
-    width: 32
+    minWidth: 44
   },
   selected: {
     backgroundColor: colors.primary,

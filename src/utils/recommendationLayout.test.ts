@@ -1,44 +1,52 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getResponsiveRecommendationColumns, getSearchGalleryLayout } from "./recommendationLayout";
+import { getHomeLayout } from "./homeLayout";
+import { getSearchGalleryLayout } from "./recommendationLayout";
 
-test("recommendation grid uses six desktop columns and reduces columns on narrow screens", () => {
-  assert.equal(getResponsiveRecommendationColumns(1440), 6);
-  assert.equal(getResponsiveRecommendationColumns(1100), 5);
-  assert.equal(getResponsiveRecommendationColumns(900), 4);
-  assert.equal(getResponsiveRecommendationColumns(700), 3);
-  assert.equal(getResponsiveRecommendationColumns(390), 2);
-  assert.equal(getResponsiveRecommendationColumns(320), 1);
-});
-
-
-test("web search gallery shows three information cards per desktop row", () => {
-  for (const width of [960, 1024, 1280, 1440, 1496, 2000]) {
-    assert.deepEqual(getSearchGalleryLayout(width, 1, true), { columns: 3, expanded: true });
+test("folded phones retain compact cards and wider split panes show a full synopsis", () => {
+  for (const width of [320, 359]) {
+    assert.deepEqual(getSearchGalleryLayout(width), { columns: 1, variant: "compact" });
+  }
+  for (const width of [360, 375, 390, 430, 479]) {
+    assert.deepEqual(getSearchGalleryLayout(width), { columns: 2, variant: "compact" });
+  }
+  for (const width of [480, 507, 599, 600, 674, 703]) {
+    assert.deepEqual(getSearchGalleryLayout(width), { columns: 1, variant: "tablet" });
   }
 });
 
-test("search gallery keeps compact responsive columns on narrow web and native", () => {
-  for (const width of [375, 599, 600, 768, 959]) {
-    assert.deepEqual(getSearchGalleryLayout(width, 1, true), {
-      columns: getResponsiveRecommendationColumns(width), expanded: false
-    });
+test("folds, landscape tablets and desktop rows fit as many information cards as the content can hold", () => {
+  for (const width of [704, 720, 740, 768, 800, 844, 884, 912, 959, 960, 1024, 1039]) {
+    assert.deepEqual(getSearchGalleryLayout(width), { columns: 2, variant: "tablet" });
   }
-  assert.deepEqual(getSearchGalleryLayout(1440, 1, false), { columns: 6, expanded: false });
+  for (const width of [1040, 1105, 1180, 1279, 1280, 1366, 1440, 2000]) {
+    assert.deepEqual(getSearchGalleryLayout(width), { columns: 3, variant: "expanded" });
+  }
 });
 
-test("search gallery reduces density for enlarged text", () => {
-  assert.deepEqual(getSearchGalleryLayout(1440, 1.3, true), { columns: 3, expanded: true });
-  assert.deepEqual(getSearchGalleryLayout(960, 1.3, true), { columns: 3, expanded: false });
-  assert.deepEqual(getSearchGalleryLayout(375, 1.3, true), { columns: 1, expanded: false });
+test("enlarged text reduces density using the actual capped content width", () => {
+  assert.deepEqual(getSearchGalleryLayout(375, 1.3), { columns: 1, variant: "compact" });
+  assert.deepEqual(getSearchGalleryLayout(895, 1.3), { columns: 1, variant: "tablet" });
+  assert.deepEqual(getSearchGalleryLayout(896, 1.3), { columns: 2, variant: "tablet" });
+  assert.deepEqual(getSearchGalleryLayout(2000, 1.3), { columns: 2, variant: "tablet" });
+  assert.deepEqual(getSearchGalleryLayout(1440, 2), { columns: 1, variant: "tablet" });
 });
 
-test("search gallery normalizes invalid viewport and font scale", () => {
-  for (const width of [NaN, 0, -1, Infinity]) {
-    assert.deepEqual(getSearchGalleryLayout(width, 1, true), { columns: 2, expanded: false });
+test("every multi-column information grid leaves at least 320 scaled points per card", () => {
+  for (const scale of [1, 1.15, 1.3, 1.5, 2]) {
+    for (let width = 480; width <= 2000; width++) {
+      const { contentWidth, posterGap } = getHomeLayout(width);
+      const { columns } = getSearchGalleryLayout(width, scale);
+      const cardWidth = (contentWidth - (columns - 1) * posterGap) / columns;
+      assert.ok(columns === 1 || cardWidth >= 320 * scale, `width ${width}, scale ${scale}`);
+    }
   }
-  for (const scale of [NaN, 0, -1, Infinity]) {
-    assert.deepEqual(getSearchGalleryLayout(1440, scale, true), { columns: 3, expanded: true });
+});
+
+test("invalid dimensions use the phone fallback and invalid text scale uses the default", () => {
+  for (const invalid of [NaN, 0, -1, Infinity]) {
+    assert.deepEqual(getSearchGalleryLayout(invalid), getSearchGalleryLayout(375));
+    assert.deepEqual(getSearchGalleryLayout(1280, invalid), getSearchGalleryLayout(1280));
   }
 });

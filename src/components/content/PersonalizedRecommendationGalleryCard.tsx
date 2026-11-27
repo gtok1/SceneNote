@@ -9,11 +9,12 @@ import { colors, radius, spacing, typography } from "@/constants/theme";
 import type { PersonalizedRecommendation } from "@/services/personalizedRecommendations";
 import { createRecommendationPressGuard, RECOMMENDATION_ADD_HINT, RECOMMENDATION_COMPLETE_HINT } from "@/utils/recommendationAddFlow";
 import { createDisplayGenreNames } from "@/utils/genre";
+import type { SearchGalleryVariant } from "@/utils/recommendationLayout";
 import type { RecommendationPresentation } from "@/utils/recommendationPresentation";
 
 interface PersonalizedRecommendationGalleryCardProps {
   result: PersonalizedRecommendation;
-  expanded?: boolean;
+  variant?: SearchGalleryVariant;
   presentation: RecommendationPresentation;
   onOpenQuickView: () => void;
   onAddToLibrary: () => void;
@@ -29,7 +30,7 @@ interface PersonalizedRecommendationGalleryCardProps {
 export const PersonalizedRecommendationGalleryCard = memo(
   function PersonalizedRecommendationGalleryCard({
     result,
-    expanded = false,
+    variant = "compact",
     presentation,
     onOpenQuickView,
     onAddToLibrary,
@@ -42,10 +43,16 @@ export const PersonalizedRecommendationGalleryCard = memo(
     onReduceTheme
   }: PersonalizedRecommendationGalleryCardProps) {
     const addPressGuard = useRef(createRecommendationPressGuard());
+    const expanded = variant !== "compact";
+    const tablet = variant === "tablet";
     const fullReactionLabel = presentation.ratingLabel ?? presentation.popularityLabel;
     const reactionLabel = fullReactionLabel?.split(" · ")[0]?.replace(/^평점\s*/, "");
     const genreLabel = expanded ? createDisplayGenreNames(result.genres ?? []).join(" · ") : "";
     const reasonLabel = presentation.reasonLabel ?? "추천 이유";
+    const title = <Text numberOfLines={2} style={tablet ? styles.tabletTitle : styles.title}>{result.title_primary}</Text>;
+    const overview = expanded && presentation.hook ? (
+      <Text numberOfLines={2} style={[styles.overview, tablet && typography.body]}>{presentation.hook}</Text>
+    ) : null;
 
     return (
       <View style={[styles.cell, expanded && styles.expandedCell]}>
@@ -55,8 +62,9 @@ export const PersonalizedRecommendationGalleryCard = memo(
             accessibilityHint="줄거리와 추천 이유, 출연진을 볼 수 있어요"
             accessibilityLabel={`${result.title_primary} 빠른 보기`}
             onPress={onOpenQuickView}
-            style={({ pressed }) => [styles.mainButton, expanded && styles.expandedMain, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.mainButton, tablet && styles.tabletMain, pressed && styles.pressed]}
           >
+            {!expanded ? title : null}
             <View style={styles.summary}>
               <View style={[styles.posterArea, expanded && styles.expandedPosterArea]}>
                 <Image
@@ -71,26 +79,29 @@ export const PersonalizedRecommendationGalleryCard = memo(
                 {reactionLabel ? <Text accessibilityLabel={fullReactionLabel ?? undefined} numberOfLines={1} style={styles.reactionBadge}>{reactionLabel}</Text> : null}
               </View>
               <View style={styles.body}>
-                <Text numberOfLines={2} style={styles.title}>{result.title_primary}</Text>
+                {expanded ? title : null}
                 {presentation.metadataLabel ? (
-                  <Text numberOfLines={expanded ? 1 : 2} style={styles.meta}>{presentation.metadataLabel}</Text>
+                  <Text numberOfLines={variant === "expanded" ? 1 : 2} style={[styles.meta, tablet && typography.body]}>
+                    {presentation.metadataLabel}
+                  </Text>
                 ) : null}
                 {presentation.watchProviderLabel ? (
                   <View accessibilityLabel={`시청 가능: ${presentation.watchProviderLabel}`} style={styles.watchProviderRow}>
                     <Ionicons name="tv-outline" size={12} color={colors.primary} />
-                    <Text numberOfLines={1} style={styles.watchProviderText}>{presentation.watchProviderLabel}</Text>
+                    <Text numberOfLines={1} style={[styles.watchProviderText, tablet && typography.label]}>{presentation.watchProviderLabel}</Text>
                   </View>
                 ) : null}
                 {expanded ? <RecommendationCast compact result={result} /> : null}
-                {expanded && presentation.hook ? <Text numberOfLines={2} style={styles.overview}>{presentation.hook}</Text> : null}
+                {!tablet ? overview : null}
               </View>
             </View>
             {expanded ? (
               <>
-                {genreLabel ? <Text numberOfLines={1} accessibilityLabel={`장르 ${genreLabel}`} style={styles.genres}>{genreLabel}</Text> : null}
+                {tablet ? overview : null}
+                {genreLabel ? <Text numberOfLines={1} accessibilityLabel={`장르 ${genreLabel}`} style={[styles.genres, tablet && typography.label]}>{genreLabel}</Text> : null}
                 {presentation.personalizedReason ? (
-                  <Text numberOfLines={1} accessibilityLabel={`${reasonLabel} ${presentation.personalizedReason}`} style={styles.reason}>
-                    <Text style={styles.reasonLabel}>{reasonLabel} </Text>{presentation.personalizedReason}
+                  <Text numberOfLines={tablet ? 2 : 1} accessibilityLabel={`${reasonLabel} ${presentation.personalizedReason}`} style={[styles.reason, tablet && typography.body]}>
+                    <Text style={[styles.reasonLabel, tablet && typography.label]}>{reasonLabel} </Text>{presentation.personalizedReason}
                   </Text>
                 ) : null}
               </>
@@ -165,9 +176,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     flex: 1
   },
-  mainButton: { flex: 1, minWidth: 0, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xs },
+  mainButton: { flex: 1, gap: spacing.xs, minWidth: 0, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xs },
   expandedCell: { paddingVertical: spacing.xs },
-  expandedMain: { gap: spacing.xs },
+  tabletMain: { gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.md },
   expandedPosterArea: { width: 96 },
   expandedPoster: { width: 96, height: 144 },
   expandedFooter: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
@@ -203,6 +214,7 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1, gap: spacing.xs, minWidth: 0 },
   title: { ...typography.headline, color: colors.text, minHeight: typography.headline.lineHeight * 2 },
+  tabletTitle: { ...typography.title, color: colors.text },
   watchProviderRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs, minWidth: 0 },
   watchProviderText: { ...typography.caption, flexShrink: 1, color: colors.primary },
   meta: { ...typography.micro, color: colors.textMuted, fontVariant: ["tabular-nums"] },

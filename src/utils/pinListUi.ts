@@ -40,6 +40,9 @@ export const PINS_SCREEN_COPY = {
   genreGroup: "장르",
   tagGroup: "태그",
   noTags: "아직 태그가 없어요. 핀을 남길 때 태그를 붙여 보세요.",
+  tagsLoading: "태그를 불러오는 중이에요.",
+  tagsError: "태그를 불러오지 못했어요.",
+  retryTags: "태그 다시 시도",
   emotionGroupLabel: "감정 필터",
   allOption: "전체",
   showAll: "전체 보기",
@@ -130,7 +133,7 @@ export function filterPins<T extends TimelinePin>(pins: readonly T[], filters: P
     return [
       pin.content_title, formatPinEpisodeLabel(pin), getPinTimeLabel(pin), pin.memo,
       pin.emotion ? EMOTION_LABELS[pin.emotion] : null,
-      ...createDisplayGenreNames(pin.genres), ...(pin.tags ?? []).map((tag) => tag.name)
+      ...createDisplayGenreNames(pin.genres), ...(pin.tags ?? []).map((tag) => `#${tag.name}`)
     ].some((field) => field?.toLocaleLowerCase().includes(q));
   });
 }

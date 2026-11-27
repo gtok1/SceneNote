@@ -1,5 +1,5 @@
 import { EXTENDED_FEATURES_ENABLED, SHARE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -74,7 +74,7 @@ export default function ProfileScreen() {
   );
   const [previewVisible, setPreviewVisible] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
-  const [displayNameDraft, setDisplayNameDraft] = useState("");
+  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
   const [shareFeedback, setShareFeedback] = useState<{
     status: "error" | "loading" | "success";
     message: string;
@@ -130,10 +130,6 @@ export default function ProfileScreen() {
   );
   const genreRanking = useMemo(() => createGenreRanking(libraryItems), [libraryItems]);
 
-  useEffect(() => {
-    setDisplayNameDraft(displayName);
-  }, [displayName]);
-
   const handleDeleteAccount = () => {
     if (deleteAccount.isPending) return;
     confirmDestructive({
@@ -159,12 +155,16 @@ export default function ProfileScreen() {
   };
 
   const startEditingName = () => {
-    setDisplayNameDraft(displayName);
+    setDisplayNameDraft(null);
     setIsEditingName(true);
   };
 
   const saveDisplayName = () => {
     if (!user?.id || updateDisplayName.isPending) return;
+    if (displayNameDraft === null) {
+      setIsEditingName(false);
+      return;
+    }
     updateDisplayName.mutate(displayNameDraft);
   };
 
@@ -244,13 +244,10 @@ export default function ProfileScreen() {
           <ProfileHeaderCard
             accessory={EXTENDED_FEATURES_ENABLED ? shareButton : undefined}
             displayName={displayName}
-            draft={displayNameDraft}
+            draft={displayNameDraft ?? displayName}
             email={user?.email ?? null}
             isEditing={isEditingName}
-            onCancel={() => {
-              setDisplayNameDraft(displayName);
-              setIsEditingName(false);
-            }}
+            onCancel={() => setIsEditingName(false)}
             onChangeDraft={setDisplayNameDraft}
             onSave={saveDisplayName}
             onStartEdit={startEditingName}
@@ -310,7 +307,12 @@ export default function ProfileScreen() {
             onOpenExclusions={
               EXTENDED_FEATURES_ENABLED ? () => router.push("/settings/excluded-recommendations") : undefined
             }
-            onSignOut={() => signOut.mutate()}
+            onSignOut={() => signOut.mutate(undefined, {
+              onError: (error) => addToast(
+                userFacingErrorMessage(error, "로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요."),
+                "error"
+              )
+            })}
             signingOut={signOut.isPending}
             width={layout.panelWidth}
           />

@@ -4,7 +4,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 
 import { Ionicons } from "@expo/vector-icons";
 
-import { colors, radius, spacing } from "@/constants/theme";
+import { colors, radius, sheetPanel, spacing } from "@/constants/theme";
 import type { ContentTheme } from "../../../supabase/functions/_shared/recommendationThemes";
 
 export interface ThemeReductionSheetProps {
@@ -48,14 +48,11 @@ export function ThemeReductionSheet({
           aria-modal
           role="dialog"
           ref={panelRef}
-          style={[styles.sheet, { maxHeight: "85%", paddingBottom: Math.max(insets.bottom, 24) }]}
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
         >
           <View style={styles.handle} />
           <View style={styles.header}>
-            <View style={styles.heading}>
-              <Text style={styles.title}>이런 요소 줄이기</Text>
-              <Text style={styles.description}>추천에서 덜 보고 싶은 작품 요소를 선택하세요.</Text>
-            </View>
+            <Text style={styles.title}>이런 요소 줄이기</Text>
             <Pressable
               accessibilityLabel="테마 선택 닫기"
               disabled={isSubmitting}
@@ -69,7 +66,8 @@ export function ThemeReductionSheet({
             </Pressable>
           </View>
 
-          <ScrollView style={{flexShrink: 1}} contentContainerStyle={styles.options}>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.options}>
+            <Text style={styles.description}>추천에서 덜 보고 싶은 작품 요소를 선택하세요.</Text>
             {themes.map((theme) => {
               const themeKey = `${theme.family}:${theme.key}`;
               const isCurrentTheme = submittingThemeKey === themeKey;
@@ -106,16 +104,18 @@ export function ThemeReductionSheet({
 
 const styles = StyleSheet.create({
   backdrop: {
-    backgroundColor: "rgba(15, 23, 42, 0.52)",
+    backgroundColor: colors.overlay,
     flex: 1,
-    justifyContent: "flex-end"
+    justifyContent: "flex-end",
+    paddingHorizontal: spacing.lg
   },
   sheet: {
+    ...sheetPanel,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     gap: spacing.lg,
-    paddingBottom: spacing.xl,
+    maxHeight: "85%",
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm
   },
@@ -127,17 +127,14 @@ const styles = StyleSheet.create({
     width: 40
   },
   header: {
-    alignItems: "flex-start",
+    alignItems: "center",
     flexDirection: "row",
     gap: spacing.md,
     justifyContent: "space-between"
   },
-  heading: {
-    flex: 1,
-    gap: spacing.xs
-  },
   title: {
     color: colors.text,
+    flex: 1,
     fontSize: 18,
     fontWeight: "900"
   },
@@ -152,6 +149,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 44
   },
+  scroll: { flexShrink: 1, minHeight: 0 },
   options: {
     gap: spacing.sm
   },

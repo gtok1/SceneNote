@@ -20,6 +20,7 @@ import { PinShareCard } from "@/components/pins/PinShareCard";
 import { PinViewToggle } from "@/components/pins/PinViewToggle";
 import { EXTENDED_FEATURES_ENABLED } from "@/constants/features";
 import { colors, radius, spacing, typography } from "@/constants/theme";
+import { useHydrated } from "@/hooks/useHydrated";
 import { useTags } from "@/hooks/useTags";
 import { useAllPins, usePinsByTag } from "@/hooks/useTimelinePins";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -40,7 +41,9 @@ import { userFacingErrorMessage } from "@/utils/profileDashboard";
 export default function PinsScreen() {
   const addToast = useAppUIStore((state) => state.addToast);
   const insets = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const hydrated = useHydrated();
+  const width = hydrated ? windowWidth : 0;
   const layout = getPinsLayout(width);
   const viewMode = usePinsUiStore((state) => state.viewMode);
   const setViewMode = usePinsUiStore((state) => state.setViewMode);
@@ -210,15 +213,16 @@ export default function PinsScreen() {
         {layout.stackTools ? (
           <View style={styles.secondaryTools}>
             <View style={styles.sortFlex}>{sortControl}</View>
-            {viewToggle}
-            {filterButton}
+            <View style={styles.viewAndFilter}>{viewToggle}{filterButton}</View>
           </View>
         ) : <>{sortControl}{viewToggle}{filterButton}</>}
       </View>
       {filtersOpen ? (
         <PinFilterPanel
           genreOptions={genreOptions} selectedGenre={genreFilter} onSelectGenre={setGenreFilter}
-          tags={tags.data ?? []} selectedTagId={selectedTagId} onSelectTag={setSelectedTagId}
+          tags={tags.data ?? []} tagStatus={tags.status}
+          onRetryTags={() => void tags.refetch({ cancelRefetch: false })}
+          selectedTagId={selectedTagId} onSelectTag={setSelectedTagId}
           showReset={filterSummary.panelCount > 0} onReset={resetPanelFilters}
         />
       ) : null}
@@ -356,8 +360,9 @@ const styles = StyleSheet.create({
   subtitle: { ...typography.body, color: colors.textMuted },
   tools: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   stackTools: { flexDirection: "column", alignItems: "stretch" },
-  secondaryTools: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  sortFlex: { flex: 1, minWidth: 0 },
+  secondaryTools: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
+  sortFlex: { flexGrow: 1 },
+  viewAndFilter: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginLeft: "auto" },
   searchBox: {
     alignItems: "center", backgroundColor: colors.surface, borderColor: colors.border,
     borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.pill, flexDirection: "row",

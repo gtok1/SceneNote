@@ -44,6 +44,17 @@ describe("library route params", () => {
     assert.equal(parseLibraryRouteParams({ libraryType: "foreign_drama" }).contentTypeFilter, "foreign_drama");
   });
 
+  it("keeps literal percent escapes and URL delimiters when reopening a library query", () => {
+    for (const q of ["100%", "%25", "%20", "작품%2F + /?#"]) {
+      const state = parseLibraryRouteParams({ q, status: "completed", view: "gallery" });
+      const encoded = new URLSearchParams(createLibraryRouteParams(state, state.viewMode));
+      const reopened = parseLibraryRouteParams(Object.fromEntries(new URLSearchParams(encoded.toString())));
+      assert.equal(reopened.searchQuery, q);
+      assert.equal(reopened.statusFilter, "completed");
+      assert.equal(reopened.viewMode, "gallery");
+    }
+  });
+
   it("falls back to defaults for invalid params", () => {
     assert.deepEqual(
       parseLibraryRouteParams({

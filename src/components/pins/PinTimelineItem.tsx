@@ -14,6 +14,8 @@ interface PinTimelineItemProps {
   onPress: () => void;
   onRevealSpoiler: () => void;
   compact?: boolean;
+  nativeID?: string;
+  itemRef?: (node: View | null) => void;
 }
 
 export const PinTimelineItem = memo(function PinTimelineItem({
@@ -21,7 +23,9 @@ export const PinTimelineItem = memo(function PinTimelineItem({
   isSpoilerRevealed,
   onPress,
   onRevealSpoiler,
-  compact = false
+  compact = false,
+  nativeID,
+  itemRef
 }: PinTimelineItemProps) {
   const shouldHideMemo = pin.is_spoiler && !isSpoilerRevealed;
   const timeLabel =
@@ -34,7 +38,7 @@ export const PinTimelineItem = memo(function PinTimelineItem({
   const contextLabel = [pin.content_title, episodeLabel].filter(Boolean).join(" · ");
 
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.card, compact ? styles.cardCompact : null]}>
+    <Pressable ref={itemRef} nativeID={nativeID} accessibilityRole="button" onPress={onPress} style={[styles.card, compact ? styles.cardCompact : null]}>
       <View style={[styles.timeline, compact ? styles.timelineCompact : null]}>
         <PinMarker active />
         <View style={styles.line} />

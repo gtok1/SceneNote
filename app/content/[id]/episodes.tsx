@@ -64,14 +64,26 @@ export default function EpisodesScreen() {
     );
   }
 
+  let listNotice = null;
+  if (episodes.isPending) {
+    listNotice = <LoadingSkeleton variant="episode-row" accessibilityLabel="회차 목록을 불러오는 중입니다" />;
+  } else if (episodes.isError) {
+    listNotice = <ErrorState message={userFacingErrorMessage(episodes.error, ERROR_COPY.episodesLoad)} onRetry={() => void episodes.refetch({ cancelRefetch: false })} />;
+  } else if (!episodes.data.length) {
+    listNotice = <EmptyState title="이 시즌에는 등록된 회차가 없어요." />;
+  } else if (progress.isError) {
+    listNotice = <ErrorState message={userFacingErrorMessage(progress.error, "시청 기록을 불러오지 못했어요.")} onRetry={() => void progress.refetch({ cancelRefetch: false })} />;
+  } else if (progress.isPending) {
+    listNotice = <Text accessibilityLiveRegion="polite" style={styles.notice}>시청 기록을 불러오는 중이에요.</Text>;
+  }
+
   return (
     <View style={[styles.container, { paddingBottom: spacing.xl + insets.bottom, paddingLeft: Math.max(gutter, insets.left) - spacing.lg, paddingRight: Math.max(gutter, insets.right) - spacing.lg }]}>
       <Text style={styles.notice}>{libraryItem?.title_primary ?? "에피소드"} · {selectedSeason ? `시즌 ${selectedSeason.season_number}` : "시즌 선택"}</Text>
       <SeasonSelector seasons={selectableSeasons} selectedSeasonId={selectedSeasonId} onSelect={setSeason} />
-      {episodes.isLoading ? <LoadingSkeleton variant="episode-row" /> : null}
-      {episodes.isError ? <ErrorState message={userFacingErrorMessage(episodes.error, ERROR_COPY.episodesLoad)} onRetry={() => episodes.refetch()} /> : null}
       <EpisodeSelector
         episodes={episodes.data ?? []}
+        listNotice={listNotice}
         {...(libraryItem ? { libraryItem } : {})}
         onAddPin={(episode) =>
           router.push({
@@ -114,11 +126,15 @@ export default function EpisodesScreen() {
             onError: () => addToast(MANUAL_PROGRESS_COPY.saveFailed, "error")
           });
         }}
-        onToggleProgress={(episode, watched) => {
-          if (!selectedSeason || episode.season_id !== selectedSeason.id) return;
-          toggleProgress.mutate({ episode, watched, ...(libraryItem ? { libraryItem } : {}) });
+        onToggleProgress={async (episode, watched) => {
+          if (progress.data === undefined || !selectedSeason || episode.season_id !== selectedSeason.id) return;
+          try {
+            await toggleProgress.mutateAsync({ episode, watched, ...(libraryItem ? { libraryItem } : {}) });
+          } catch {
+            addToast("시청 기록을 저장하지 못했어요. 다시 시도해 주세요.", "error");
+          }
         }}
-        progress={progress.data ?? []}
+        progress={progress.data}
       />
     </View>
   );

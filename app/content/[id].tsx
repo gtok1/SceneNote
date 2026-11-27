@@ -1,3 +1,5 @@
+import { getLibraryReturnTarget } from "@/stores/librarySearchReturnStore";
+import { useAuthStore } from "@/stores/authStore";
 import { PEOPLE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
 import { KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, ScrollView, View } from "react-native";
 import { useHeaderHeight } from "@react-navigation/elements";
@@ -21,6 +23,7 @@ import { resolveWatchProviderMediaType, supportsWatchProviderLookup } from "@/ut
 import { normalizeWatchStatuses } from "@/constants/status";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useExternalContentDetail } from "@/hooks/useContentSearch";
+import { useHydrated } from "@/hooks/useHydrated";
 import {
   useAddToLibrary,
   useContent,
@@ -41,7 +44,6 @@ import type { WatchStatus } from "@/types/library";
 import { resolveCastMemberPerson } from "@/utils/peopleScreen";
 import { createCrewSummary } from "@/utils/contentCrew";
 import { createAirDateLabel, createEpisodeCountLabel } from "@/utils/contentMetaDisplay";
-import { createLibraryRouteParams, parseLibraryRouteParams } from "@/utils/libraryRouteParams";
 import { resolveContentLibraryItem } from "@/utils/seasonLibraryMatch";
 import { getProgressStatusSuggestion } from "@/utils/progressStatusSuggestion";
 import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
@@ -70,6 +72,7 @@ export default function ContentDetailScreen() {
   const params = useLocalSearchParams<{
     id: string;
     libraryItemId?: string;
+    libraryReturn?: string;
     season?: string;
     source?: SearchResult["external_source"];
     externalId?: string;
@@ -94,6 +97,7 @@ export default function ContentDetailScreen() {
     focus?: string;
   }>();
   const router = useRouter();
+  const hydrated = useHydrated();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -105,8 +109,7 @@ export default function ContentDetailScreen() {
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [progressHighlighted, setProgressHighlighted] = useState(false);
   const networkState = useNetworkState();
-  const libraryRouteState = parseLibraryRouteParams(params);
-  const libraryReturnParams = createLibraryRouteParams(libraryRouteState, libraryRouteState.viewMode);
+  const userId = useAuthStore(state => state.user?.id);
   const isExternal = Boolean(params.source && params.externalId);
   const content = useContent(isExternal ? undefined : params.id);
   const library = useLibrary("all");
@@ -173,7 +176,7 @@ export default function ContentDetailScreen() {
   const updateWatchCount = useUpdateLibraryWatchCount();
   const updateManualProgress = useUpdateLibraryManualProgress();
   const openLibraryList = () => {
-    router.replace({ pathname: "/library", params: libraryReturnParams });
+    router.replace(getLibraryReturnTarget(userId, params.libraryReturn, params.id));
   };
 
   useEffect(() => () => {
@@ -314,7 +317,7 @@ export default function ContentDetailScreen() {
     if (columnsY !== null && progressY !== null) focusProgressCard(columnsY + progressY);
   }, [columnsY, progressY, focusProgressCard]);
 
-  if (content.isLoading) return <ScreenStateFrame><LoadingSkeleton /></ScreenStateFrame>;
+  if (!hydrated || content.isLoading) return <ScreenStateFrame><LoadingSkeleton /></ScreenStateFrame>;
   if (content.isError) return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(content.error, ERROR_COPY.contentLoad)} onRetry={() => content.refetch()} /></ScreenStateFrame>;
   if (!view) return <ScreenStateFrame><EmptyState title="콘텐츠를 찾을 수 없습니다" /></ScreenStateFrame>;
 
@@ -378,7 +381,11 @@ export default function ContentDetailScreen() {
           if (suggestion === "mark_completed") {
             addToast("모든 화를 봤어요. 완료로 표시할까요?", "info", { actionLabel: "완료로 표시", onAction: () => toggleStatus("completed"), durationMs: 8000 });
           } else if (suggestion === "mark_watching") {
-            toggleStatus("watching");
+            addToast("시청을 시작했어요. 보는 중으로 바꿀까요?", "info", {
+              actionLabel: "보는 중으로 변경",
+              onAction: () => toggleStatus("watching"),
+              durationMs: 8000
+            });
           }
         },
         onError: () => addToast("시청 진행을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.", "error"),

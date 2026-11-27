@@ -7,6 +7,7 @@ import {
   PEOPLE_CATEGORY_OPTIONS,
   PERSON_SEARCH_DEBOUNCE_MS,
   PERSON_SEARCH_MIN_LENGTH,
+  allPersonSearchSourcesFailed,
   createPersonCardModel,
   favoriteAddCopy,
   favoriteEmptyCopy,
@@ -227,6 +228,21 @@ describe("peopleScreen helpers", () => {
     assert.equal(getPeopleSearchState("박"), "too_short");
     assert.equal(getPeopleSearchState(" 박 "), "too_short");
     assert.equal(getPeopleSearchState("박신"), "search");
+  });
+
+  it("distinguishes empty results from failure of every provider for the selected category", () => {
+    const empty = { people: [], results: [], failedSources: [], query: "actor" };
+    const tmdbDown = { ...empty, failedSources: ["tmdb"] };
+    const anilistDown = { ...empty, failedSources: ["anilist"] };
+    const bothDown = { ...empty, failedSources: ["tmdb", "anilist"] };
+    assert.equal(allPersonSearchSourcesFailed(undefined, "all"), false);
+    assert.equal(allPersonSearchSourcesFailed(empty, "all"), false);
+    assert.equal(allPersonSearchSourcesFailed(tmdbDown, "all"), false);
+    assert.equal(allPersonSearchSourcesFailed(tmdbDown, "actor"), true);
+    assert.equal(allPersonSearchSourcesFailed(tmdbDown, "voice_actor"), false);
+    assert.equal(allPersonSearchSourcesFailed(anilistDown, "voice_actor"), true);
+    assert.equal(allPersonSearchSourcesFailed(bothDown, "all"), true);
+    assert.equal(allPersonSearchSourcesFailed({ ...bothDown, people: [person()] }, "all"), false);
   });
 
   it("P-15 shouldShowPersonSearchSkeleton", () => {

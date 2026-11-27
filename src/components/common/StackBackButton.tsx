@@ -2,9 +2,14 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
+import { useAuthStore } from "@/stores/authStore";
+import { getLibraryReturnTarget } from "@/stores/librarySearchReturnStore";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 
-export function StackBackButton() {
+export function StackBackButton({ contentReturn }: {
+  contentReturn?: { contentId: unknown; token: unknown } | undefined;
+}) {
+  const userId = useAuthStore(state => state.user?.id);
   const router = useRouter();
   const path = usePathname();
   const [focused, setFocused] = useState(false);
@@ -17,7 +22,8 @@ export function StackBackButton() {
       onBlur={() => setFocused(false)}
       onPress={() => {
         if (router.canGoBack()) router.back();
-        else router.replace(path.startsWith("/pins") ? "/pins" : "/library");
+        else router.replace(path.startsWith("/pins") ? "/pins" : contentReturn
+          ? getLibraryReturnTarget(userId, contentReturn.token, contentReturn.contentId) : "/library");
       }}
       style={({ hovered, pressed }) => [
         styles.button,

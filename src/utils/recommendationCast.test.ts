@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { CastMember } from "../types/content";
-import { recommendationCastLabel, recommendationCastNames, recommendationCastMediaType } from "./recommendationCast";
+import type { CastMember, CrewMember } from "../types/content";
+import { quickViewCredits, recommendationCastLabel, recommendationCastNames, recommendationCastMediaType } from "./recommendationCast";
 
 const member = (id: number, name: string, order: number, source: CastMember["source"] = "tmdb"): CastMember => ({
   id, name, order, source, original_name: null, character: null, profile_url: null
@@ -62,4 +62,47 @@ it("labels animated movie cast as voice actors using Korean or provider genre na
   }
   assert.equal(recommendationCastLabel("movie", ["드라마", "다큐멘터리"]), "출연배우");
   assert.equal(recommendationCastLabel("movie", []), "출연배우");
+});
+
+it("keeps six credited actors in billing order even when feed people fill their own section", () => {
+  const cast = Array.from({ length: 7 }, (_, index) => member(index, `배우 ${index}`, index)).reverse();
+  const people = Array.from({ length: 8 }, (_, index) => `참여자 ${index}`);
+  const item = { content_type: "movie", external_source: "tmdb", people } as const;
+  const credits = quickViewCredits(item, { cast: [member(9, " ", 0), ...cast, cast[1]!] });
+  assert.deepEqual(credits.castNames, ["배우 0", "배우 1", "배우 2", "배우 3", "배우 4", "배우 5"]);
+  assert.deepEqual(credits.participants, people.slice(0, 6));
+  assert.equal(credits.castLabel, "출연배우");
+});
+
+it("uses the same localized cast as the card and removes equivalent names from participants", () => {
+  const cast = [{ ...member(1, "伊藤美来", 0), original_name: "Miku Itou" }];
+  delete cast[0]!.source;
+  const item = {
+    content_type: "anime", external_source: "anilist",
+    people: ["", "伊藤美来", "  miku  itou", "이토 미쿠", " Staff A ", "STAFF A"]
+  } as const;
+  assert.deepEqual(quickViewCredits(item, { cast }), {
+    castLabel: "성우", castNames: ["이토 미쿠"], participants: ["Staff A"], crewText: ""
+  });
+});
+
+it("retains feed-only credits without assigning roles and finds actors without a feed people list", () => {
+  const movie = { content_type: "movie", external_source: "tmdb" } as const;
+  assert.deepEqual(quickViewCredits({ ...movie, people: ["참여자"] }), {
+    castLabel: "출연배우", castNames: [], participants: ["참여자"], crewText: ""
+  });
+  const cast = [member(11, "목소리 출연", 1)];
+  const expected = { castLabel: "성우", castNames: ["목소리 출연"], participants: [], crewText: "" };
+  assert.deepEqual(quickViewCredits(movie, { genres: ["Animation"], cast }), expected);
+  assert.deepEqual(quickViewCredits({ ...movie, genres: ["애니메이션"] }, { genres: [], cast }), expected);
+});
+
+it("deduplicates visible crew names and their aliases but keeps undepicted contributors", () => {
+  const crew: CrewMember[] = ["가", "나", "다"].map((name, id) => ({
+    id, name, original_name: `Staff ${id}`, role: "writer", job: "Writer", profile_url: null
+  }));
+  const item = { content_type: "other", external_source: "tmdb", people: ["가", " Staff 1", "다", "참여자"] } as const;
+  assert.deepEqual(quickViewCredits(item, { crew }), {
+    castLabel: "출연배우", castNames: [], participants: ["다", "참여자"], crewText: "작가 가, 나 외 1명"
+  });
 });

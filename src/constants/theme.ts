@@ -32,6 +32,12 @@ export const spacing = {
   xxl: 32
 } as const;
 
+export const sheetPanel = {
+  alignSelf: "center",
+  width: "100%",
+  maxWidth: 560
+} as const;
+
 export const radius = {
   sm: 8,
   md: 12,

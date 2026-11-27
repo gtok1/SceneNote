@@ -31,6 +31,7 @@ import {
   useUpdateLibraryStatus
 } from "@/hooks/useLibrary";
 import { useAddFavoritePerson, useFavoritePeople, usePersonDetail, useSetFavoriteKoreanName } from "@/hooks/usePeople";
+import { useHydrated } from "@/hooks/useHydrated";
 import { useAppUIStore } from "@/stores/appUIStore";
 import { useAuthStore } from "@/stores/authStore";
 import type { LibraryListItem } from "@/types/library";
@@ -75,6 +76,7 @@ const STATUS_OPTIONS: {
 
 function PersonDetailScreen() {
   const router = useRouter();
+  const hydrated = useHydrated();
   const { width } = useWindowDimensions();
   const { gutter } = getHomeLayout(width);
   const insets = useSafeAreaInsets();
@@ -319,10 +321,10 @@ function PersonDetailScreen() {
       : "인물 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "error"));
   };
 
+  if (!hydrated || detail.isLoading) return <ScreenStateFrame><LoadingSkeleton count={4} /></ScreenStateFrame>;
   if (!parsed.source || !parsed.externalId || !parsed.category) {
     return <ScreenStateFrame><EmptyState actionLabel="뒤로 가기" onAction={() => router.back()} title="인물 정보를 찾을 수 없습니다" /></ScreenStateFrame>;
   }
-  if (detail.isLoading) return <ScreenStateFrame><LoadingSkeleton count={4} /></ScreenStateFrame>;
   if (detail.isError && !detail.data)
     return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(detail.error, ERROR_COPY.personLoad)} onRetry={refreshPersonInformation} /></ScreenStateFrame>;
   if (!detail.data) return <ScreenStateFrame><EmptyState actionLabel="뒤로 가기" onAction={() => router.back()} title="인물 정보를 찾을 수 없습니다" /></ScreenStateFrame>;

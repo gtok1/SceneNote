@@ -3,7 +3,7 @@ import test, { it } from "node:test";
 import * as recommendationPolicyContract from "./searchRecommendationPolicy";
 import { EXTENDED_FEATURES_ENABLED, SEARCH_RECOMMENDATIONS_ENABLED } from "../constants/features";
 import { canRunSearchRecommendations, createRecommendationRequestScope, recommendationProviderError, searchSeasonIdentity } from "./searchRecommendationPolicy";
-import { getResponsiveRecommendationColumns } from "./recommendationLayout";
+import { getSearchGalleryLayout } from "./recommendationLayout";
 import { parseSearchIntent, SIMILAR_SEARCH_EXAMPLES } from "./similarSearchIntent";
 
 const ready = { enabled: SEARCH_RECOMMENDATIONS_ENABLED, signedIn: true, focused: true, online: true, libraryReady: true, query: "", similarityMode: false };
@@ -44,8 +44,8 @@ test("SRR-13·15: 공급자 전체 실패와 실제 0건/부분 결과를 구분
   assert.equal(recommendationProviderError(true,7),null);
 });
 test("SRR-18: 스마트폰 기본 열 수와 큰 글자 열 축소", () => {
-  assert.deepEqual([320,360,390,430].map(width => getResponsiveRecommendationColumns(width)),[1,2,2,2]);
-  for(const width of [320,360,390,430]) assert.equal(getResponsiveRecommendationColumns(width,1.5),1);
+  assert.deepEqual([320, 360, 390, 430].map(width => getSearchGalleryLayout(width).columns), [1, 2, 2, 2]);
+  for (const width of [320, 360, 390, 430]) assert.equal(getSearchGalleryLayout(width, 1.5).columns, 1);
 });
 test("SRR-22: 검색 추천만 활성화하고 확장 기능을 켜지 않는다", () => {
   assert.equal(SEARCH_RECOMMENDATIONS_ENABLED,true);

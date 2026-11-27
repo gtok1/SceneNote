@@ -25,6 +25,7 @@ import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import {
   PEOPLE_CATEGORY_OPTIONS,
   PERSON_SEARCH_DEBOUNCE_MS,
+  allPersonSearchSourcesFailed,
   favoriteEmptyCopy,
   favoriteRemoveCopy,
   filterFavoritePeople,
@@ -127,6 +128,8 @@ function PeopleScreen() {
     query,
     debouncedQuery
   });
+  const showSearchError = !search.data?.people.length && (search.isError || allPersonSearchSourcesFailed(search.data, category));
+  const showPartialNotice = !showSearchSkeleton && !showSearchError && (search.isError || Boolean(search.data?.failedSources.length));
 
   return (
     <ScrollView
@@ -184,33 +187,31 @@ function PeopleScreen() {
         {searchState === "search" ? (
           <View>
             <SectionHeader count={search.data?.people.length} title="검색 결과" />
+            {showPartialNotice ? (
+              <Text accessibilityLiveRegion="polite" style={styles.notice}>일부 검색 결과를 불러오지 못했어요. 빠진 결과가 있을 수 있어요.</Text>
+            ) : null}
             {showSearchSkeleton ? (
               skeletons
-            ) : search.isError ? (
-              <ErrorState message={userFacingErrorMessage(search.error, ERROR_COPY.peopleSearch)} onRetry={() => search.refetch()} />
+            ) : showSearchError ? (
+              <ErrorState message={userFacingErrorMessage(search.error, ERROR_COPY.peopleSearch)} onRetry={() => void search.refetch({ cancelRefetch: false })} />
             ) : search.data && search.data.people.length === 0 ? (
               <EmptyState {...personSearchEmptyCopy(search.data.query || debouncedQuery)} />
             ) : search.data ? (
-              <>
-                {search.data.failedSources.length > 0 ? (
-                  <Text style={styles.notice}>일부 검색 결과를 불러오지 못했어요. 빠진 결과가 있을 수 있어요.</Text>
-                ) : null}
-                <View style={gridStyle}>
-                  {search.data.people.map((person) => (
-                    <PersonCard
-                      action={{
-                        kind: "add",
-                        state: getFavoriteActionState(personKey(person), favoriteKeys, pendingAddKeys),
-                        onPress: () => void add(person)
-                      }}
-                      key={personKey(person)}
-                      onOpen={() => openPerson(person)}
-                      person={person}
-                      width={layout.cardWidth}
-                    />
-                  ))}
-                </View>
-              </>
+              <View style={gridStyle}>
+                {search.data.people.map((person) => (
+                  <PersonCard
+                    action={{
+                      kind: "add",
+                      state: getFavoriteActionState(personKey(person), favoriteKeys, pendingAddKeys),
+                      onPress: () => void add(person)
+                    }}
+                    key={personKey(person)}
+                    onOpen={() => openPerson(person)}
+                    person={person}
+                    width={layout.cardWidth}
+                  />
+                ))}
+              </View>
             ) : null}
           </View>
         ) : null}

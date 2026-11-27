@@ -38,13 +38,13 @@ export function usePinsByContent(contentId: string | undefined) {
   });
 }
 
-export function usePinsByEpisode(episodeId: string | undefined) {
+export function usePinsByEpisode(contentId: string | undefined, episodeId: string | undefined) {
   const user = useAuthStore((state) => state.user);
 
   return useQuery({
-    queryKey: queryKeys.pins.byEpisode(user?.id ?? "anonymous", episodeId ?? ""),
-    queryFn: () => getPinsByEpisode(episodeId ?? ""),
-    enabled: Boolean(user && episodeId),
+    queryKey: queryKeys.pins.byEpisode(user?.id ?? "anonymous", contentId ?? "", episodeId ?? ""),
+    queryFn: () => getPinsByEpisode(contentId ?? "", episodeId ?? ""),
+    enabled: Boolean(user && contentId && episodeId),
     staleTime: 30_000
   });
 }
@@ -60,11 +60,11 @@ export function usePinsByTag(tagId: string | undefined) {
   });
 }
 
-export function usePin(pinId: string | undefined) {
+export function usePin(userId: string | undefined, pinId: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.pins.single(pinId ?? ""),
+    queryKey: queryKeys.pins.single(userId ?? "anonymous", pinId ?? ""),
     queryFn: () => getPin(pinId ?? ""),
-    enabled: Boolean(pinId),
+    enabled: Boolean(userId && pinId),
     staleTime: 30_000
   });
 }
@@ -89,7 +89,7 @@ export function useCreatePin() {
       queryClient.invalidateQueries({ queryKey: queryKeys.pins.all(user.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.pins.byContent(user.id, pin.content_id) });
       if (pin.episode_id) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.pins.byEpisode(user.id, pin.episode_id) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.pins.byEpisode(user.id, pin.content_id, pin.episode_id) });
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.tags.all(user.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.stats(user.id) });
@@ -106,11 +106,10 @@ export function useUpdatePin(pinId: string | undefined) {
       updatePin(pinId ?? "", input),
     onSuccess: (pin) => {
       if (!user) return;
-      queryClient.invalidateQueries({ queryKey: queryKeys.pins.single(pin.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.pins.all(user.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.pins.byContent(user.id, pin.content_id) });
       if (pin.episode_id) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.pins.byEpisode(user.id, pin.episode_id) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.pins.byEpisode(user.id, pin.content_id, pin.episode_id) });
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.tags.all(user.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.stats(user.id) });

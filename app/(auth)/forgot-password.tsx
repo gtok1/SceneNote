@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { colors, radius, spacing } from "@/constants/theme";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthFormSubmit } from "@/hooks/useAuthFormSubmit";
 import { passwordResetRequestSchema } from "@/utils/validation";
 
 type PasswordResetRequestFormValues = z.infer<typeof passwordResetRequestSchema>;
@@ -19,8 +20,8 @@ export default function ForgotPasswordScreen() {
     defaultValues: { email: "" }
   });
 
-  const submit = handleSubmit((values) => {
-    requestPasswordReset.mutate(values);
+  const submit = useAuthFormSubmit(handleSubmit, (values, onSettled) => {
+    requestPasswordReset.mutate(values, { onSettled });
   });
 
   return (

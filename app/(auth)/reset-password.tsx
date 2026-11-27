@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { colors, radius, spacing } from "@/constants/theme";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthFormSubmit } from "@/hooks/useAuthFormSubmit";
 import { passwordUpdateSchema } from "@/utils/validation";
 
 type PasswordUpdateFormValues = z.infer<typeof passwordUpdateSchema>;
@@ -22,10 +23,11 @@ export default function ResetPasswordScreen() {
     defaultValues: { password: "", confirmPassword: "" }
   });
 
-  const submit = handleSubmit((values) => {
+  const submit = useAuthFormSubmit(handleSubmit, (values, onSettled) => {
     updatePassword.mutate(
       { password: values.password },
       {
+        onSettled,
         onSuccess: () => router.replace("/")
       }
     );

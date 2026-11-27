@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { colors, radius, spacing } from "@/constants/theme";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthFormSubmit } from "@/hooks/useAuthFormSubmit";
 import { authSchema } from "@/utils/validation";
 
 type AuthFormValues = z.infer<typeof authSchema>;
@@ -22,8 +23,9 @@ export default function SignInScreen() {
     defaultValues: { email: "", password: "" }
   });
 
-  const submit = handleSubmit((values) => {
+  const submit = useAuthFormSubmit(handleSubmit, (values, onSettled) => {
     signIn.mutate(values, {
+      onSettled,
       onSuccess: () => router.replace("/")
     });
   });

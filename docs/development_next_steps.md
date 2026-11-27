@@ -2,6 +2,161 @@
 
 검사 선택은 [변경 종류별 검증](../README.md#변경-종류별-검증)을 따른다. 작업 기록은 저장소 루트에서 `rg -n "^## .*docs/86" docs/development_next_steps.md`처럼 명세 번호나 기능명으로 찾는다.
 
+## 출시 전 정리·묶음 커밋 (docs/110, 2026-11-27)
+
+시작 HEAD는 `2fe1470b2a1c7c20a96b38f5a3cd8f841724505e`, `git status --short`는127항목(인덱스0)이다. 명세 작성 시126항목과 달랐지만 허용 경로로 전부 분류했다. 첨부 폴더는 열지 않았고, `.gitignore` 한 줄과 `mobileIntegratedJourney.cjs:611`의 파일 끝 빈 줄1개만 고친 뒤 스냅샷을 고정했다.
+
+스냅샷 S와 C5(`8a61ab9e065fea233ea232569f291535b4b0ba19`) 트리는 모두 `e9e71320c4a5e5470dd7c6f20dc3eefa9bc8fa14`로 일치한다. C5 직후 작업트리·인덱스는 비어 있었다. C1~C5는140경로를 중복·누락 없이 파일 단위로 보존했다. 커밋 훅은 건너뛰지 않았다.
+
+| 묶음 | 커밋 | 제목 | 파일 수 | 실제 검사 | 합친 묶음 |
+| --- | --- | --- | --- | --- | --- |
+| C1 | `6b9442e918c5` | test: discover nested test files | 3 | 임시 worktree: 1,966/1,966, 타입·린트 종료0 | 없음 |
+| C2 | `3e311ea6bc1b` | chore: update agent guidance and ignore codex attachments | 4 | 불필요(명세 6.2) | 없음 |
+| C3a | `91d17bf20073` | fix: prevent duplicate authentication form submissions | 6 | 임시 worktree: 1,967/1,967, 타입·린트 종료0 | 없음 |
+| C3 | `1dcc7b1bb2f4` | feat: improve watch records, pin recovery, and list return | 90 | 임시 worktree: 2,124/2,124, 타입·린트 종료0 | 없음 |
+| C4 | `cce2c3355c52` | test: add headless QA journeys | 14 | 불필요(명세 6.2) | 없음 |
+| C5 | `8a61ab9e065f` | docs: add specs 95-110 and predeploy review | 23 | 불필요(명세 6.2) | 없음 |
+| C6 | 본 커밋(최종 SHA는 증거·최종 보고) | docs: reorder work log and clarify status labels | 5 | 커밋 전2,129/2,129·타입·린트 종료0, 커밋 후 임시 worktree 결과는 증거에 기록 | 없음 |
+
+C6는 기존 기록7절을109→108→상세 조회 실패 후속→107→106→105→104 순으로 옮기고, 목차 용어·5행의 상태·110행 결과, docs/08의4곳, 작성 패턴의2문단 및 문서 회귀 테스트5개만 정리한다. 이동 전후 기존 줄의 정렬 해시가 같고 각 절 본문은 그대로다(이 새 절 제외).
+
+기준선은 `npm test` **2,124/2,124**, 타입·린트 종료0이다. 새5개를 먼저 추가한 STEP4는 **2,125/2,129**, T-1·T-2·T-3·T-5만 실패하고 T-4는 통과했다(종료1, skip0). C6 정리 후 커밋 전 검사는 **2,129/2,129**, 타입·린트 종료0, fail·skip·cancel0이다. 커밋 후 임시 worktree 게이트의 실제 SHA와 결과는 증거·최종 보고에 별도로 기록한다. 기존 EpisodeProgressCard exhaustive-deps 경고1개는 보존한다.
+
+C1 사전 실험에서 의존성 심볼릭 링크까지 임시 인덱스에 잡힌 계산 오류를 발견해, 임시 worktree의 트리 계산만 명시 경로로 정정했다. 원본에는 그 링크를 stage하거나 커밋하지 않았고 S는 변하지 않았다. C1 메시지 파일 누락으로 실패한 커밋 시도1회도 기록했으며, 동일한 정상 훅을 거친 다음 시도만 실제 커밋을 만들었다. E-2·E-3 합침, E-4 실패, E-6 대용량/바이너리, E-7 추가 절, E-8 트리 불일치, E-9 생성 타입 누락은 발생하지 않았다.
+
+로컬 커밋과 터미널 검사만 수행했다. 이 정리는 새 웹 빌드·실기기·운영 DB·Edge·호스팅의 재검증이 아니며, 사용자 Mac GUI·기존 서버·운영 서비스·push·태그·PR·배포를 사용하지 않았다. D-1~D-6의 변경이나 계약 충돌은 없다. 아래 사람 작업은 명세8장 원문이며 원격 현황을 이번 작업에서 재조회한 결과는 아니다.
+
+증거 폴더: `/Users/youngilkim/SceneNote-candidates/SCN110-release-prep-e9e71320c4a5-20261127T124816Z`.
+
+**출시 전 사람이 할 일**
+1. **출시 경로 결정.**
+   - 앱이면 EAS를 설정하고 내부 테스트 빌드(TestFlight·Play 내부 테스트)를 만든다.
+   - 웹이면 Vercel을 연결하고 정식 주소를 정한다.
+   - 정식 HTTPS 주소를 `app.config.ts`의 `publicWebOrigin`에 넣으면 앱 공유 버튼이 다시 나타난다(docs/90).
+   - 저장소에는 `eas.json`, EAS projectId, Vercel 연결이 없다.
+2. **Edge Function 재배포.**
+   - 2026-11-27 `npm run edge:drift` 기준으로 16개 모두 운영보다 코드가 새롭다. 최근 배포는 2026-11-16이다.
+   - `delete-account`는 한 번도 배포되지 않아 회원 탈퇴가 실패한다. 앱 안 계정 삭제는 앱스토어·플레이 심사 요건이다.
+   - 배포 뒤 공유 링크의 스포일러 가림(docs/91)을 비로그인 창에서 확인한다.
+3. **실기기 확인.**
+   - 이 Mac에는 Xcode가 없다(Command Line Tools만). 11-26 기록 기준으로 연결된 Android 기기도 없다.
+   - Android 폰의 Expo Go나 Xcode 설치 뒤, docs/95~109의 "실기기 미확인" 항목을 한 번에 확인한다. 대상은 키보드, 안전 영역, 큰 글자, 핀 저장 흐름이다.
+   - 핀 초안 복구(docs/105)는 웹 전용이다.
+4. **운영 DB 확인(대시보드, 읽기만).**
+   - `library_shares`의 `library_shares_delete_own`·`library_shares_select_own` 정책(docs/90)
+   - `reviews.is_spoiler` 컬럼(docs/91)
+5. **데이터 정리 여부 결정.**
+   - 방영일과 같은 날짜로 저장된 본 시기(docs/92 D-5)
+   - `#`가 붙은 기존 태그(docs/94)
+6. **다음 작업 제안.** 출시 경로가 정해질 때까지 새 개선 명세를 늘리지 않는다. 그 뒤에는 실제 사용에서 겪은 불편만 고른다.
+
+## 라이브러리 최근 시청순 (docs/109, 2026-11-27)
+
+사용자 승인으로 108번 카드 개선 위에 **최근 시청순**을 추가했다. 모바일 필터 시트와 태블릿/데스크톱 상세 필터에 표시하고, 선택하면 회차 시청 완료 체크 시각 기준이며 시각이 없는 작품은 뒤에 표시한다는 안내를 제공한다. 기존 최신순/오래된순의 공개 연월 의미와 기본값 latest는 유지한다.
+
+정렬 키는 기존 batch가 이미 읽던 `user_episode_progress.watched_at`에서 별도 파생한 `last_watched_event_at`이다. `last_watched_episode`의 확정 여부와 분리해 whole-work의 실제 시각은 유효하지만 회차 join/동률 때문에 문구를 확정할 수 없는 경우도 정렬한다. 시즌은 실제 소유 범위가 확인된 기록만 쓴다. 미확정 시즌 후보가 더 최신이면 시각도 추정하지 않지만, 정확히 같은 최신 시각의 확정 시즌 기록이 있으면 그 시각은 확인된다. 입력 순서와 다른 작품의 시즌 연결에 의존하지 않도록 보완했다. 관련 후보의 시각 누락/잘못된 값은 대체하지 않는다.
+
+공용 DateSortOrder/contentSort는 수정하지 않았다. 비교는 시간대와 PostgreSQL microseconds를 보존하고, 시각 내림차순→시각 없음→불변 library_item_id 순이다. 수정일·등록일·수동 진도 변경·완료 상태·연도만 입력해도1/1이 되는 `last_watched_at` DATE를 시청 시각으로 만들지 않는다. 기존 저장·Query 키/배치·계정·회차 카드 문구를 유지하고 새 서비스 SELECT/RPC/SQL/RLS/설정이나 쓰기를 추가하지 않았다. 현재 비활성인 공유의 서버 타입은 기존 두 모드뿐이라 새 모드는 서버로 잘못 보내거나 자동 변환하지 않고 지원 안내로 막는다. 기존 두 모드의 공유는 보존했다.
+
+| 검증 | 실제 결과 |
+| --- | --- |
+| 수정 전 | 원본 URL parser는 recently_watched를 latest로 반환해 기대 검사 exit1. 기존108 합성 export의390px 실제 필터 dialog에는 최신/오래된순만 있고 최근 시청순 버튼0, baseline390-01 exit1. 이미 raw1032행의 두 페이지와1030작품/11batch를 소비한 상태에서 재현했으며 fixture/페이지/하이드레이션/합성 밖 오류0. |
+| 순수 T-1~T-3 | 새 librarySort.test.ts **31/31**. 시간대·1µs·epoch0·달력/날짜만/invalid·시각 없음·동률의 ID/입력순서/수정일 독립성·whole/season/AniList·unknownjoin/시각·1100행 전체 정렬→slice·검색/필터·URL·계정별 snapshot. 첫 실행29/31에서 시즌 동률 unknown-first의 시각/null 변화와 다른 작품의 시즌 귀속2건을 재현한 뒤 격리 최소 수정, 최종31/31. 기존 lastWatchedEpisode.test.ts도 수정 없이22/22·기존 파일 해시 동일. |
+| 실제 4폭 T-4~T-5 | 최종 원본 `node --test scripts/qa/libraryRecentWatched.cjs` **7/7, exit0**(37.77초). 기존 headless Chromium151.0.7922.34, 320×640·390×844·768×1024·1440×900. 각 폭의 실제 필터에서 최근/최신/오래된순 선택, 모바일 취소→재열기→적용,320px 키보드 Enter, 목록/갤러리·검색·상태·유형 조합·문구/선택 상태·가로 넘침0. OS 키보드/실기기 검증은 아니다. |
+| 전체 페이지 정렬 T-5 | 각4폭에서 서버 library range0의1000행에는 최신 작품이 없고 range1000의32행에 있었다. 전체1032행·1030고유작품을 소비한 뒤 최근순 선택 직후 실제 첫 카드가 후반 최신 작품1029. 기존100-ID batch11건(100×10+30), ID합집합1030·중복/누락0, 전체progress GET11=11batch·개별 eq/no-in GET0. 이후 UI slice하는 현재 파이프라인을 보존했다. |
+| 복귀·필터 T-6 | 새 sort의 URL/검색어와 실제 상세 헤더 이전·브라우저 Back/Forward·상세 새로고침 후 복귀를 확인. 검색 중 정렬 변경 뒤 해제 시 새 정렬의 결과를 유지하고 이전 정렬의 검색 원점을 강제하지 않았다. 모든 기존 깊은 목록 픽셀 복원·직접 진입 조합을 전면 재검증한 것은 아니다. |
+| 편집·시청·계정 T-7 | 합성 raw updated_at·리뷰·본 시기 DATE만 바꾼 뒤 reload에서는 최근 순위 불변. raw watched_at 새 이벤트 뒤 reload에서는 실제 새 순위로 변경하고 시즌 범위를 유지했다. 실제 DB mutation/롤백 즉시 갱신을 검증했다고 주장하지 않는다. SDK B세션 뒤 실제 B authorized GET을 관찰하고 늦은 A응답에도 이전 계정 작품/순위가 다시 노출되지 않았다. |
+| 버튼 보완 T-4 | 첫 후보7건 중4통과·3실패는 같은 desktop sort target 높이 미달이었다. 768px에서 최근칩90.015625×35px를 진단한 뒤 sortButton 전용 min44만 적용(일반 필터 불변). 최종768/1440 최근90.015625×44px, 기존 최신/오래된순도44px. 모바일 recent89.90625×44px·overflow0. 수정 후 실패3건3/3와 원본 최종7/7을 별도로 보존했다. |
+| 요청·쓰기 T-8 | 모든 최종7건의 writes/realBackendRequests/blocked/fixtureErrors/pageErrors/hydration 각각0. 계산된 last_watched_event_at/회차 객체를 fixture나 app cache에 주입하지 않고 실제 클라이언트 서비스가 raw watched_at을 소비했다. 카드별 추가 요청·새 표시/정렬 쓰기0, 서버/운영에 요청하지 않았다. |
+| 원본 필수 검사 T-8 | `verify.py --node-bin /opt/homebrew/opt/node@24/bin --only test typecheck lint`: **2,124/2,124**(직전2,093+31), 타입·린트 exit0. 기존 EpisodeProgressCard.tsx:71 exhaustive-deps 경고1만 보존. 최종 합성 public env·offline/no-dotenv/no-telemetry·별도 HOME/TMPDIR의 격리 Expo export exit0. 실제 운영 산출물/배포/네이티브 빌드 검증은 아니다. |
+| 원본 반영·N-1 | 제품7·단위 테스트1·QA1·문서5의14경로만 시작 해시를 확인해 충돌 없이 원본 로컬에 반영했다. 원본 인덱스/HEAD·비대상 변경·기존108 카드·서버/SCNINT 보존 후보를 지켰다. 실iOS/Android/Safari·낭독기/OS 입력/글자 확대·운영 DB/RLS/실제 사용 기록·호스팅·공유 숨김 UI는 미검증이다. |
+
+증거는 임시 `scenenote-recentwatch112-e7mug439/{original-baseline.json,applied-source.json,logs/,verification/}`에 보존했다. 원본 QA와 최종 실행본 SHA256은 `70a76c8f847f7b0280b15bd8cce82f6e6cb27190eb64e3b8342eefc66609b6d7`, 최종 실행은 `verification/final-original/report.json`, `logs/final-original-ui-result.json`이다. 격리 빌드 소스와 반영한 제품/단위 테스트의 바이트 일치를 확인하고 합성 빌드·데이터·환경 파일을 제품 소스나 기존 후보에 복사하지 않았다.
+
+Mac 화면·창·탭·마우스/키보드·캡처/CUA, 운영 Supabase/DB/외부 API·유료 호출·호스트/계정 설정·기존 서버와 병행 프로젝트 리소스에 접근하거나 변경하지 않았다. QA는 자신이 만든 loopback port0 서버와 headless 브라우저만 종료했다. 이전 핀 저장 재시도 실험은 재개하지 않았고 stage/commit/push/배포0이다.
+
+## 라이브러리 카드의 마지막 시청 시즌·회차 (docs/108, 2026-11-27)
+
+사용자 승인으로 목록·갤러리에 `시즌 1 · 2화까지 시청`을 추가했다. 최고 번호나 누적 진도가 아니라 실제 `user_episode_progress.watched_at`이 가장 최근인 현재 회차 기록을 사용한다. 회차와 해당 작품의 실제 시즌 연결이 확정될 때만 표시하며, 최신 연결/시각 미확정·서로 다른 회차의 시각 동률·영화·시청 기록 없음·수동만 있는 누적 기록은 추정하지 않는다. 시즌별 등록 범위와 AniList 실제 시즌 번호를 유지하고, 완료 상태가 시청 기록을 만들어 내지 않는다. 수동 포인터의 갱신 시각은 회차 체크 후 동기화에도 바뀌므로 최신 시청 시각으로 사용하지 않았다. 기존 시청 이력 테이블을 신설하거나 운영 기록을 해석·이관하지 않았다.
+
+기존 진행 배치 SELECT에 `watched_at`만 추가하고 `last_watched_episode`를 별도로 파생한다. 기존 누적 최대·다음 회차·수동 진도·상태·쓰기 payload·Query 키는 그대로다. 두 카드에는 줄바꿈 가능한 기존 micro 토큰과 숫자 고정폭, `마지막 시청: …` 접근성 이름을 사용했다. 전체 라이브러리 라우트나 복귀 훅은 수정하지 않았다. `ContentCard`의 compact=true는 현재 제품 진입점이 없어 별도 화면 검증을 했다고 주장하지 않는다.
+
+| 검증 | 실제 결과 |
+| --- | --- |
+| 수정 전 | 보존 SCNINT의 실제390px 라이브러리 카드에서 기존 다음20화·19/20화는 표시되나 새 마지막 시청 라벨은0. 기존 배치2건의 watched_at projection=false, 기대 라벨 검사 exit1. 원본 순수 매핑도 expected S1E2 대신 undefined로 실패했다. 가상 목록 준비 locator/ESM 로더의 초기 하네스 오류는 제품 실패와 분리했다. |
+| 순수 회귀 | 새 `lastWatchedEpisode.test.ts` 22/22. 역순 시즌·시간대·동률·최신 미확정·누락 시각·다른 작품/시즌·실제 단일 시즌·영화/수동/완료·입력 불변·기존 최대/개수/다음 진도. 격리 구현 중 최신 unknown season ID를 무조건 타 시즌으로 제외해 옛 회차를 표시하던 경계가21/22에서 발견돼 최소 수정 후22/22. 기존 테스트 view helper는 표시용3필드만 받도록 타입을 좁혔다. |
+| 실제 UI 기본7건 | 합성 raw PostgREST 응답을 사용한 headless Chromium151.0.7922.34에서7/7, exit0. 320×640·390×844·768×1024·1440×900 각각 목록/갤러리, 총80개 표시/미표시 관찰. 실제 label·접근성 이름·자동 줄바꿈·가로 넘침0·카드 클릭을 확인했다. 계산된 last_watched_episode를 fixture로 주입하지 않았고 실제 SELECT에 watched_at이 있을 때만 원시 시각을 응답했다. |
+| 갱신·계정·복귀 | 새 합성 시청 기록 이후 새로고침→마지막4화 반영→실제 작품 상세→헤더 이전에서 같은 검색어/보기·카드 유지. SDK 이벤트로 B계정 전환 뒤 B의 실제 합성 batch GET을 관찰하고 늦게 반환한 A응답에도 A회차 노출0. 긴 목록의 모든 픽셀 복원 조합을 이번에 재실행한 것은 아니다. |
+| 실제 회차 체크 추가1건 | 같은 빌드에서 실제 카드의 계속 보기→회차 화면의6화 체크→기존 synthetic upsert1회→라이브러리 batch2 재조회→헤더 이전으로 마지막 시즌1·6화 반영. 최초 진입 후 문서 탐색/새로고침0, 기존 최대19/20 보존. 기본7의 표시/탐색 쓰기0과 기존 기록 기능의 합성 쓰기1을 구분한다. 고유 UI 검증 총8건. 실제 DB/RLS가 아닌 메모리 fixture이다. |
+| 조회·쓰기 | 고유 작품109개는 기존100-ID 한도에 따른 batch2건을 사용했다. 검색/보기 전환으로 추가 진행 조회0·카드별 새 쿼리0. 기본7의 쓰기/합성 밖 요청/fixture 오류/페이지 오류/하이드레이션 오류 각각0. 추가1건도 운영 요청0·새 표시 때문에 추가된 쓰기0이며 명시 회차 체크만1회. |
+| 원본 필수 검사 | `verify.py --node-bin /opt/homebrew/opt/node@24/bin --only test typecheck lint`: npm test **2,093/2,093**(기존2,071+22)·타입·린트 exit0. 기존 EpisodeProgressCard.tsx:71 exhaustive-deps 경고1만 유지. 격리 합성 env·별도 HOME/TMPDIR·offline/no-dotenv/no-telemetry의 최종 Expo web export exit0. 실제 배포용 산출물이나 실기기 빌드가 아니다. |
+| 원본 반영 | 시작 파일 해시를 다시 확인한 뒤 제품6·단위 테스트2개만 충돌 없이 원본 로컬에 반영. QA 하네스1·108 명세·목차·08 데이터 흐름·11 화면 계약·이 기록을 별도 추가/보완했다. 기존 변경을 되돌리거나 Git stage하지 않았다. SCNINT 보존 소스325개는 수정하지 않았다. |
+| 미검증 | 실제 iOS/Android·Safari·OS 키보드/글자 확대·낭독기·운영 DB/RLS·실데이터·실제 호스팅/배포·시청 체크 후 원격 저장의 원자성. 실제 시청 영상/전체 재시청 이력을 추적하는 기능은 아니다. |
+
+이번 검증은 별도 loopback 임시 포트(port0)와 headless context로 진행했다. 사용자 Mac 화면·창·탭·OS 입력·캡처/CUA와 기존 서버/프로세스, 병행 Underbar 리소스에 접근하거나 종료하지 않았다. QA가 만든 서버/브라우저만 종료했다. 운영 Supabase·외부 API·유료 호출·설치/호스트 설정 변경·커밋·푸시·배포는0이다.
+
+이전 핀 커밋 후 응답 유실 실검증은 사용자 우선순위 변경으로 **DB 실험 전 중단**했다. SCNINT-9fb27fdbc5f3 product325개가 manifest와 일치하고 원자 RPC/RLS/마이그레이션 계약은 읽기로 확인했으나 실제 Supabase/DB/Auth/RPC 호출·새 서비스·다운로드·실험 브라우저는0이다. 기본 CLI wrapper의 Node26 의존성 오류와 Docker/socket 부재를 확인했고 호스트를 바꾸지 않았다. 따라서 실제 커밋 확인·응답 유실·동일 UUID 재시도·최종 행 수/핀 링크는 여전히 미검증이며 이번 카드 합성 검증으로 대신하지 않는다.
+
+재현 근거는 임시 `scenenote-lastwatched111-0izho5ck/`의 `original-baseline.json`, `applied-source.json`, `previous-real-db-status.json`, `logs/`, `verification/`에 있다. 새 제품/테스트와 계약은 원본 저장소에 남았고 `scripts/qa/libraryLastWatched.cjs`를 사용해 동일 합성 시나리오를 다시 실행할 수 있다. 생성 로그/합성 빌드는 제품 소스나 기존 SCNINT 후보에 복사하지 않았다.
+
+최종 원본 QA 진입점도 `node --test scripts/qa/libraryLastWatched.cjs`로 동일 격리 빌드에 대해 **8/8, exit0**을 확인했다. 영구 경로의 산출물 경계와 새 하네스 린트(`__dirname` 환경 선언·동등한 HEAD 응답 분기·미사용 변수 제거) 반영 후의 확인이다. 최초 기본 sandbox 실행은 loopback listen EPERM으로 setup에서 중단됐으며 제품 실패로 세지 않았다. 승인된 loopback/headless 범위의 실행 권한으로 재실행해 통과했다. 최종 증거는 `verification/final-root-permitted/report.json`, `logs/final-root-permitted-ui-result.json`, `final-scope-audit.json`이다. 최종 변경은14경로(제품6·단위 테스트2·QA1·문서5)이고 시작 해시 대비 비대상 변경0·HEAD/인덱스 불변·보존 후보325파일 불변을 확인했다. 새 Markdown 링크5개·명세14절·QA 구문/대상 린트·diff 검사를 확인했다.
+
+
+## 성공 저장 핀의 일시적 상세 조회 실패 후속 (docs/106·107, 2026-11-27)
+
+기준선390px에서 전체503 GET8회 소진 후 오류/수동 재시도는 정상이며 같은 ID의9번째200과 저장1회를 확인했다. 반면 격리 브라우저 실제 offline에서는 GET0인 Query pause를 skeleton으로 표시하고 재시도 안내가 없어120RAF 관측에서 불편이 재현됐다. 저장 유실이 아님은 재연결 후 같은 핀을 읽어 구분했다. 제품 수정은 app/pins/[id].tsx의 데이터 없는 isPaused 안내1줄뿐이다. 기존 저장·조회 재시도·캐시/편집·106 receipt·107 목록 복원 정책을 바꾸지 않았다.
+
+최종 SCN106R-68542b683dcf에서 신규 고유15(핵심10·후속5)와 기존106 기본12·107 core6·105 편집5의23, 합계 headless38/38이 통과했다. 신규 각case 저장 RPC/레코드1개이며 재조회·복귀가 쓰기를 늘리지 않았다. 320/390/1440의503/오프라인, 온라인 transport 실패,404 오류/빈 응답, SDK 계정·회차 SPA 뒤 늦은 읽기, 스포일러, cached offline 편집과 깊은 목록 위치/초점 복귀를 확인했다. 관련 순수34·타입/린트·격리 export는 exit0이고 영구 수동 QA는 scripts/qa/pinReadRecoveryJourney.cjs다. 후보·실행 SHA·하네스 조건·장부는 docs/106의13.5, 상세 실패와 목록 Query 실패의 구분은 docs/107의13.4를 따른다.
+
+원본 완료:6파일(제품1줄·신규 QA1·문서4)만 반영했고 비대상 기존771파일·HEAD·인덱스/cached diff를 보존했다. 원본 제품은 후보1과 동일하며 전체2,071/2,071·typecheck·lint가 모두 exit0이다. 기존 EpisodeProgressCard:71 경고1개를 유지했고 로그는 scenenote-verify-_2cj4v78에 있다. 자체8081은 종료했고 문서·해시·diff 공백을 확인했다.
+
+실기기/Safari·OS 연결/키보드·운영 DB/RLS/호스팅·다른 작품 SPA·직접 주소의 조회 실패는 이번 추가 QA에서 미검증이다. GET의 즉시 취소 정책을 새로 구현한 것이 아니며 현재 화면/초점 오염 방지를 검증한 범위다. 사용자 맥 GUI/캡처·기존 서버·운영/외부 서비스·Git stage/commit/push·배포는 사용하지 않았다.
+
+
+## 핀 목록 상세 왕복 위치·초점 (docs/107, 2026-11-27)
+
+가변 높이의 긴 회차 핀 목록에서 상세를 열고 돌아오면 320·390·1440px 모두 원래 핀이 사라지고 scroll0으로 돌아가는 고유 결함1개를6경로에서 재현했다. ContentPins만 opt-in하여 owner epoch·작품/회차·실제 출발/상세 history identity에 ID/상대 위치를 묶었다. 삭제 시 원래 순서의 가까운 생존 ID, 모두 없으면 안전한 기본 목록을 사용한다. 데이터와 레이아웃 준비 뒤 보정·행 초점을 완료하며 사용자 조작은 이전 job을 취소한다. 105 초안/생성 UUID·106 성공 receipt·저장 서비스/Query 키·스키마·스포일러 공개 정책은 유지했다.
+
+중간 후보에서 실제 history commit보다 React 경로 통지가 앞서는 관찰 누락과, 반복 Forward/Back의 새 Root에서 SDK 인증 재확인이 job을 취소하는 원인을 구분했다. 107 Root 관측의 bounded 대기/document popstate bridge, 같은 세션 인증 대기 후 재개로 해결했다. 실제 계정/epoch 변경과 명시 사용자 취소 후에는 과거 복원을 재생성하지 않는다.
+
+최종 SCN107-5b795c312e72의 신규 headless14·별도 키보드1·기존104대표6/105복구14·편집5/106기본12 합계52건이 통과했다. 세 폭의 기본/반복 복귀는 같은 ID·행 초점과 상대 위치 오차0.4px 미만이며, 삭제·prepend/재정렬·지연 중 wheel 취소·최신 수동 viewport·신규 저장/빠른 CTA·SDK 계정 순환·직접 진입을 구분했다. 순수 신규15 포함 전체2,071·타입/린트·격리 export는 exit0, 기존 EpisodeProgressCard:71 경고1개는 보존했다. 영구 QA는 scripts/qa/pinListReturnJourney.cjs이며 후보·SHA·명령·테스트별 장부와 원본 반영 검사는 docs/107의13장을 따른다.
+
+실제 Safari/iOS/Android·OS 키보드/낭독·운영 DB/호스팅은 미검증이다. 전체삭제/리사이즈·목록 조회 실패 복귀 재시도·touch/drag/키보드 취소·다른 작품/회차 SPA 조합은 이번 웹 사례에 없으며 순수/코드 근거와 구분했다. 맥 GUI·화면 캡처·기존 서버·운영·유료 API·Git stage/commit/push·배포를 사용하지 않았다.
+
+원본 완료:14파일(기존8·신규6)만 반영했고 비대상 기존762파일·HEAD·인덱스/cached diff는 보존했다. 제품8파일은 최종 후보8과 같은 바이트다. 반영 후 원본의 npm test2,071/2,071·typecheck·lint가 모두 exit0이며 로그는 scenenote-verify-iucun15c에 있다. 문서 경로/색인·diff 공백과 자체8081 종료를 확인했다.
+
+## 방금 저장한 핀 보기 (docs/106, 2026-11-27)
+
+원본 완료: 이번13파일(기존7·신규6)만 반영했고 비대상 기존757파일·HEAD·인덱스/cached diff는 보존했다. 최종 후보3 제품7파일과 원본은 같은 바이트다. 반영 후 원본 정상 npm test2,056/2,056·typecheck·lint가 모두 exit0이며, 후보3에서도 새 흐름14·기존 회귀25의합계39건을 전부 재검증했다. 생성/복구/보기의 기록 쓰기를 분리한 근거와 미검증 범위는 docs/106의13장을 따른다.
+
+생성 성공 응답의 pin ID·owner·content·episode를 현재 폼/인증 epoch와 대조하고 기존 컨텍스트 목록으로 돌아간다. 목록 상단의 명시 버튼은 새 행이 없거나 조회 중이어도 그 ID의 상세를 연다. 시간·정렬로 추측하거나 자동 스크롤/재저장하지 않는다. 메모리 receipt는 계정·새 생성·다른 문맥/무관 경로에서 정리하고 같은 목록/상세/Back에서는 유지한다. 실제 단건 데이터와 일치한 뒤만 heading에 초점을 준다.
+
+후보1에서 임시 null 상세의 캐시 때문에 재선택이 GET을 하지 않는 것을 재현해, 명시 재선택 때 해당 null/error 단건만 무효화하고 데이터 없는 refetch를 로딩으로 표시하도록 보완했다. 원래 105 복구·생성 UUID·핀 저장 서비스/Query key·스키마는 보존했다.
+
+최종 후보 SCN106-a935a02e9b37의 신규 12개·다른 작품/삭제 2개와 기존 105 복구 14개/편집 5개·104 대표 복귀 6개의 합계 39건이 통과했다. 대표 320·390·1440 CSS px, 실제 SDK 계정 순환·늦은 이전 계정 응답·조회 실패 재시도·영화 시간 없음·스포일러 가림과 키보드 초점을 확인했다. 후보 export는 exit0이며 신규 순수 14개를 포함한 전체 2,056개·타입·린트 완료 결과와 원본 반영은 docs/106의13장에 구분한다. 영구 수동 QA는 scripts/qa/savedPinReturnJourney.cjs다.
+
+실제 Safari·iOS/Android·VoiceOver/TalkBack·OS 키보드·운영 DB/RLS/API·호스팅은 미검증이다. SDK GET503의 최종 오류 대기는 하네스 시간을 초과해 terminal400→명시200으로 조회 실패를 확인했으며 같은 실환경 결과로 간주하지 않는다. Mac 화면/OS 입력/캡처·기존 서버·인덱스·원격은 보존했고 커밋·푸시·배포하지 않았다.
+
+## 웹 핀 초안 선택 복구 (docs/105, 2026-11-27)
+
+105번 후속 승인으로 웹 같은 탭의 미저장 핀 초안을 sessionStorage에 best effort 보관하고 `이어서 작성`을 눌러야 원문을 반영한다. owner·작품·실제 season/episode·create/edit·편집 pin/baseline을 분리하며 자동 서버 저장은 없다. Provider 수명과 비동기 복구 scope를 분리해 계정/회차 전환과 조회 갱신의 atom 초기화 경쟁을 막았다. 저장/삭제 성공·명시 버림은 보관을 정리하고, 실패 뒤 현재 입력과 같은 생성 UUID를 유지한다. 쓰기 거부 때문에 버린 초안이 부활하는 것을 합성 브라우저에서 재현해 key 삭제 fallback을 추가했다. 쓰기·삭제 모두 거부되면 메모리만 정리 가능한 한계가 있다.
+
+수정 전 3폭 초안 유실 재현 뒤 최종 SCN105-1cb31fc9aae2에서 복구/실패·응답유실/계정·저장소/선택 UI14건, 독립 edit5건(3+1+1 실행), 영화/실회차 분리2건·편집 pending 잠금1건을 확인했다. 기존104 탐색21건과 핀 저장·이탈3건도 동일 후보에서 통과했다. 전체 순수2,042건·타입·린트·합성 export exit0이며 기존 EpisodeProgressCard 경고1개는 보존했다. 영구 QA는 scripts/qa/pinDraftRecoveryJourney.cjs다. 파일 범위·수용 행별 근거·원본 완료 확인은 docs/105의13장을 따른다.
+
+실제 Safari·iOS/Android·OS 키보드·운영 DB/API·호스팅은 미검증이다. 사용자 Mac GUI/캡처·기존 서버·원본 환경 설정을 사용하지 않았고, Git stage/commit/push·Vercel·배포는 하지 않았다. 탭 복제/브라우저 세션 복원과 다중 시즌 화면 왕복은 이번 실제 브라우저 검증에서 제외했으며 순수 identity 검사와 구분한다.
+
+원본 로컬 완료 확인: 이번16파일(기존10·신규6)만 반영하고 비대상 기존748파일·HEAD·Git 인덱스를 보존했다. 반영 후 원본 정상 npm test2,042/2,042·typecheck·lint가 모두 exit0이다. 마지막 편집 pending의 save/delete 잠금까지 포함한 브라우저 검증은 새 기능22·기존 회귀24의합계46건이며 edit5건은3+1+1의독립실행근거다. 제품8파일은 격리 최종 후보와 같은 바이트이고 실제 배포는 하지 않았다.
+
+## 탐색 복귀와 검색 전 목록 위치 (docs/104, 2026-11-27)
+
+사용자 후속 승인으로 같은 탭 라이브러리→작품 상세→새로고침→헤더 복귀의 q/필터/가시 항목을 복원했다. 출발 token·계정·작품·활성 탐색을 확인하고 출발 없는 직접 주소·무관한 화면을 거친 옛 주소·다른 계정은 기본 라이브러리로 보낸다. 현재 검색 결과 위치와 검색 전 원점은 별도로 보존한다. 인증·주소·보기 동기화 전 FlashList 복원 경쟁을 막고, 실제 history 이벤트는 루트 화면 재생성에 제거되지 않는 문서 수명 관찰자로 처리한다. 기존 초안·핀 API/서비스/Query 키와 103번 무효화/취소는 보존했다.
+
+합성 headless Chromium: 핵심 320·390·1440px 21/21, 추가390px 상태·계정 경계3/3, 핀 저장503→동일UUID재시도·reload·이탈취소/버림3/3, 기존103번 FlashList22/22 통과. 새 순수 회귀22건 포함 전체2,028/2,028(수정 전2,006), typecheck/lint/export exit0. 기존 EpisodeProgressCard effect 경고1건은 별도다. 새 QA는 scripts/qa/libraryNavigationJourney.cjs에 보존했고 이식 후 두 핵심 경로6건도 통과했다. 원본 14파일(기존10·추가4)에 검증한 바이트만 반영했고 인덱스/HEAD와 비대상 기존744파일이 동일함을 확인했다. 원본 정상 진입점의 전체2,028건·타입·린트도 exit0이다.
+
+실제 Safari·iOS/Android·OS 키보드·운영 저장/호스팅은 미검증이다. 전면 sessionStorage 차단의 앱 기동은 합성 환경에서 막혀 caller를 확정하지 못했으며, 새 navigation key의 접근 거부 처리 통과와 구분한다. 운영/외부 API·DB·Git stage/commit/push·배포·사용자 화면 접근·기존 서버 재시작은 수행하지 않았다. 계약·파일별 범위·검사 대응과 임시 근거 위치는 docs/104의13.1절을 따른다.
+
+
+
 ## 배포 전 통합 검증·변경 범위 정리 (⑮, 2026-11-26 KST)
 
 제품 동작을 새로 수정하지 않는 승인 범위로 점검했다. 시작 HEAD `2fe1470`, tracked 변경61경로·미추적 코드/테스트/문서27경로·내용 미확인 첨부2개를 확인하고 소스697파일과 Git index를 기록했다. 이번 작성물은 [배포 전 범위·검증 보고서](predeploy_review_2026-11-26.md)와 목차/이 기록뿐이다. 제품·원본 QA·Git index·사용자 변경은 보존했다.
@@ -2983,110 +3138,3 @@ npm run smoke:edge -- "Inception" movie
 - 관련 순수 조합 테스트 **62/62** 통과(신규 AB-1~AB-6 포함). 전체 기준선 **993/994** → 수정 후 **999/1000**; 기존 `recommendationEngine.test.ts`의 `uses latest-popular fallback ordering with an empty library` 1개 실패만 동일. typecheck·lint·diff 공백 검사 통과. 로그: `/tmp/scenenote-action-batch-{before,after,typecheck,lint}.log`.
 - 웹 Chrome에서 실제 추천 훅·React/TanStack Query에 모의 인증/추천 응답을 연결한 격리 화면을 실행했다. 단일 완료 표시12→24, 첫 응답5개 후 부족분7개 요청으로24 도달, 연속 완료3건 표시36→48(추가 요청1회), 조회 중 완료 표시48→60 후 예약된 묶음으로72 도달을 확인했다. 실패는 표시72·목표72로 복원되고 추가 요청이 없었다. 예약 대기 중 필터 변경은 이전 예약을 취소하고 새 초기12개 요청만 실행했다. 진전한 빈 응답3회는 목표24에서 중단, 다음 완료 성공으로24까지 복구했다.
 - 격리 검증 소스/HTML/증빙은 `/tmp/scenenote-action-batch-qa/`에 보관하고 임시 `public` 페이지는 정리했다. 최종 증빙 `result.png`는 표시24·목표24 및 요청12→7(응답5+7)을 보여준다. 실제 라이브러리 서버 저장을 모의 성공으로 대체한 검증이며 사용자 기록을 변경하지 않았다. 실제 계정의 완료 저장과 함께 재현하는 QA, iOS/Android 실기기 터치·네트워크 검증은 미실행(실기기 없음; 사용자 감상 기록에 테스트 작품을 임의 등록하지 않음). 관심 없음/테마 줄이기 legacy 보충은 이 추가·완료 후속 수정의 범위 밖이다. 서버·DB·배포·커밋 없음.
-
-
-## 탐색 복귀와 검색 전 목록 위치 (docs/104, 2026-11-27)
-
-사용자 후속 승인으로 같은 탭 라이브러리→작품 상세→새로고침→헤더 복귀의 q/필터/가시 항목을 복원했다. 출발 token·계정·작품·활성 탐색을 확인하고 출발 없는 직접 주소·무관한 화면을 거친 옛 주소·다른 계정은 기본 라이브러리로 보낸다. 현재 검색 결과 위치와 검색 전 원점은 별도로 보존한다. 인증·주소·보기 동기화 전 FlashList 복원 경쟁을 막고, 실제 history 이벤트는 루트 화면 재생성에 제거되지 않는 문서 수명 관찰자로 처리한다. 기존 초안·핀 API/서비스/Query 키와 103번 무효화/취소는 보존했다.
-
-합성 headless Chromium: 핵심 320·390·1440px 21/21, 추가390px 상태·계정 경계3/3, 핀 저장503→동일UUID재시도·reload·이탈취소/버림3/3, 기존103번 FlashList22/22 통과. 새 순수 회귀22건 포함 전체2,028/2,028(수정 전2,006), typecheck/lint/export exit0. 기존 EpisodeProgressCard effect 경고1건은 별도다. 새 QA는 scripts/qa/libraryNavigationJourney.cjs에 보존했고 이식 후 두 핵심 경로6건도 통과했다. 원본 14파일(기존10·추가4)에 검증한 바이트만 반영했고 인덱스/HEAD와 비대상 기존744파일이 동일함을 확인했다. 원본 정상 진입점의 전체2,028건·타입·린트도 exit0이다.
-
-실제 Safari·iOS/Android·OS 키보드·운영 저장/호스팅은 미검증이다. 전면 sessionStorage 차단의 앱 기동은 합성 환경에서 막혀 caller를 확정하지 못했으며, 새 navigation key의 접근 거부 처리 통과와 구분한다. 운영/외부 API·DB·Git stage/commit/push·배포·사용자 화면 접근·기존 서버 재시작은 수행하지 않았다. 계약·파일별 범위·검사 대응과 임시 근거 위치는 docs/104의13.1절을 따른다.
-
-
-## 웹 핀 초안 선택 복구 (docs/105, 2026-11-27)
-
-105번 후속 승인으로 웹 같은 탭의 미저장 핀 초안을 sessionStorage에 best effort 보관하고 `이어서 작성`을 눌러야 원문을 반영한다. owner·작품·실제 season/episode·create/edit·편집 pin/baseline을 분리하며 자동 서버 저장은 없다. Provider 수명과 비동기 복구 scope를 분리해 계정/회차 전환과 조회 갱신의 atom 초기화 경쟁을 막았다. 저장/삭제 성공·명시 버림은 보관을 정리하고, 실패 뒤 현재 입력과 같은 생성 UUID를 유지한다. 쓰기 거부 때문에 버린 초안이 부활하는 것을 합성 브라우저에서 재현해 key 삭제 fallback을 추가했다. 쓰기·삭제 모두 거부되면 메모리만 정리 가능한 한계가 있다.
-
-수정 전 3폭 초안 유실 재현 뒤 최종 SCN105-1cb31fc9aae2에서 복구/실패·응답유실/계정·저장소/선택 UI14건, 독립 edit5건(3+1+1 실행), 영화/실회차 분리2건·편집 pending 잠금1건을 확인했다. 기존104 탐색21건과 핀 저장·이탈3건도 동일 후보에서 통과했다. 전체 순수2,042건·타입·린트·합성 export exit0이며 기존 EpisodeProgressCard 경고1개는 보존했다. 영구 QA는 scripts/qa/pinDraftRecoveryJourney.cjs다. 파일 범위·수용 행별 근거·원본 완료 확인은 docs/105의13장을 따른다.
-
-실제 Safari·iOS/Android·OS 키보드·운영 DB/API·호스팅은 미검증이다. 사용자 Mac GUI/캡처·기존 서버·원본 환경 설정을 사용하지 않았고, Git stage/commit/push·Vercel·배포는 하지 않았다. 탭 복제/브라우저 세션 복원과 다중 시즌 화면 왕복은 이번 실제 브라우저 검증에서 제외했으며 순수 identity 검사와 구분한다.
-
-원본 로컬 완료 확인: 이번16파일(기존10·신규6)만 반영하고 비대상 기존748파일·HEAD·Git 인덱스를 보존했다. 반영 후 원본 정상 npm test2,042/2,042·typecheck·lint가 모두 exit0이다. 마지막 편집 pending의 save/delete 잠금까지 포함한 브라우저 검증은 새 기능22·기존 회귀24의합계46건이며 edit5건은3+1+1의독립실행근거다. 제품8파일은 격리 최종 후보와 같은 바이트이고 실제 배포는 하지 않았다.
-
-## 방금 저장한 핀 보기 (docs/106, 2026-11-27)
-
-원본 완료: 이번13파일(기존7·신규6)만 반영했고 비대상 기존757파일·HEAD·인덱스/cached diff는 보존했다. 최종 후보3 제품7파일과 원본은 같은 바이트다. 반영 후 원본 정상 npm test2,056/2,056·typecheck·lint가 모두 exit0이며, 후보3에서도 새 흐름14·기존 회귀25의합계39건을 전부 재검증했다. 생성/복구/보기의 기록 쓰기를 분리한 근거와 미검증 범위는 docs/106의13장을 따른다.
-
-생성 성공 응답의 pin ID·owner·content·episode를 현재 폼/인증 epoch와 대조하고 기존 컨텍스트 목록으로 돌아간다. 목록 상단의 명시 버튼은 새 행이 없거나 조회 중이어도 그 ID의 상세를 연다. 시간·정렬로 추측하거나 자동 스크롤/재저장하지 않는다. 메모리 receipt는 계정·새 생성·다른 문맥/무관 경로에서 정리하고 같은 목록/상세/Back에서는 유지한다. 실제 단건 데이터와 일치한 뒤만 heading에 초점을 준다.
-
-후보1에서 임시 null 상세의 캐시 때문에 재선택이 GET을 하지 않는 것을 재현해, 명시 재선택 때 해당 null/error 단건만 무효화하고 데이터 없는 refetch를 로딩으로 표시하도록 보완했다. 원래 105 복구·생성 UUID·핀 저장 서비스/Query key·스키마는 보존했다.
-
-최종 후보 SCN106-a935a02e9b37의 신규 12개·다른 작품/삭제 2개와 기존 105 복구 14개/편집 5개·104 대표 복귀 6개의 합계 39건이 통과했다. 대표 320·390·1440 CSS px, 실제 SDK 계정 순환·늦은 이전 계정 응답·조회 실패 재시도·영화 시간 없음·스포일러 가림과 키보드 초점을 확인했다. 후보 export는 exit0이며 신규 순수 14개를 포함한 전체 2,056개·타입·린트 완료 결과와 원본 반영은 docs/106의13장에 구분한다. 영구 수동 QA는 scripts/qa/savedPinReturnJourney.cjs다.
-
-실제 Safari·iOS/Android·VoiceOver/TalkBack·OS 키보드·운영 DB/RLS/API·호스팅은 미검증이다. SDK GET503의 최종 오류 대기는 하네스 시간을 초과해 terminal400→명시200으로 조회 실패를 확인했으며 같은 실환경 결과로 간주하지 않는다. Mac 화면/OS 입력/캡처·기존 서버·인덱스·원격은 보존했고 커밋·푸시·배포하지 않았다.
-
-## 핀 목록 상세 왕복 위치·초점 (docs/107, 2026-11-27)
-
-가변 높이의 긴 회차 핀 목록에서 상세를 열고 돌아오면 320·390·1440px 모두 원래 핀이 사라지고 scroll0으로 돌아가는 고유 결함1개를6경로에서 재현했다. ContentPins만 opt-in하여 owner epoch·작품/회차·실제 출발/상세 history identity에 ID/상대 위치를 묶었다. 삭제 시 원래 순서의 가까운 생존 ID, 모두 없으면 안전한 기본 목록을 사용한다. 데이터와 레이아웃 준비 뒤 보정·행 초점을 완료하며 사용자 조작은 이전 job을 취소한다. 105 초안/생성 UUID·106 성공 receipt·저장 서비스/Query 키·스키마·스포일러 공개 정책은 유지했다.
-
-중간 후보에서 실제 history commit보다 React 경로 통지가 앞서는 관찰 누락과, 반복 Forward/Back의 새 Root에서 SDK 인증 재확인이 job을 취소하는 원인을 구분했다. 107 Root 관측의 bounded 대기/document popstate bridge, 같은 세션 인증 대기 후 재개로 해결했다. 실제 계정/epoch 변경과 명시 사용자 취소 후에는 과거 복원을 재생성하지 않는다.
-
-최종 SCN107-5b795c312e72의 신규 headless14·별도 키보드1·기존104대표6/105복구14·편집5/106기본12 합계52건이 통과했다. 세 폭의 기본/반복 복귀는 같은 ID·행 초점과 상대 위치 오차0.4px 미만이며, 삭제·prepend/재정렬·지연 중 wheel 취소·최신 수동 viewport·신규 저장/빠른 CTA·SDK 계정 순환·직접 진입을 구분했다. 순수 신규15 포함 전체2,071·타입/린트·격리 export는 exit0, 기존 EpisodeProgressCard:71 경고1개는 보존했다. 영구 QA는 scripts/qa/pinListReturnJourney.cjs이며 후보·SHA·명령·테스트별 장부와 원본 반영 검사는 docs/107의13장을 따른다.
-
-실제 Safari/iOS/Android·OS 키보드/낭독·운영 DB/호스팅은 미검증이다. 전체삭제/리사이즈·목록 조회 실패 복귀 재시도·touch/drag/키보드 취소·다른 작품/회차 SPA 조합은 이번 웹 사례에 없으며 순수/코드 근거와 구분했다. 맥 GUI·화면 캡처·기존 서버·운영·유료 API·Git stage/commit/push·배포를 사용하지 않았다.
-
-원본 완료:14파일(기존8·신규6)만 반영했고 비대상 기존762파일·HEAD·인덱스/cached diff는 보존했다. 제품8파일은 최종 후보8과 같은 바이트다. 반영 후 원본의 npm test2,071/2,071·typecheck·lint가 모두 exit0이며 로그는 scenenote-verify-iucun15c에 있다. 문서 경로/색인·diff 공백과 자체8081 종료를 확인했다.
-
-## 성공 저장 핀의 일시적 상세 조회 실패 후속 (docs/106·107, 2026-11-27)
-
-기준선390px에서 전체503 GET8회 소진 후 오류/수동 재시도는 정상이며 같은 ID의9번째200과 저장1회를 확인했다. 반면 격리 브라우저 실제 offline에서는 GET0인 Query pause를 skeleton으로 표시하고 재시도 안내가 없어120RAF 관측에서 불편이 재현됐다. 저장 유실이 아님은 재연결 후 같은 핀을 읽어 구분했다. 제품 수정은 app/pins/[id].tsx의 데이터 없는 isPaused 안내1줄뿐이다. 기존 저장·조회 재시도·캐시/편집·106 receipt·107 목록 복원 정책을 바꾸지 않았다.
-
-최종 SCN106R-68542b683dcf에서 신규 고유15(핵심10·후속5)와 기존106 기본12·107 core6·105 편집5의23, 합계 headless38/38이 통과했다. 신규 각case 저장 RPC/레코드1개이며 재조회·복귀가 쓰기를 늘리지 않았다. 320/390/1440의503/오프라인, 온라인 transport 실패,404 오류/빈 응답, SDK 계정·회차 SPA 뒤 늦은 읽기, 스포일러, cached offline 편집과 깊은 목록 위치/초점 복귀를 확인했다. 관련 순수34·타입/린트·격리 export는 exit0이고 영구 수동 QA는 scripts/qa/pinReadRecoveryJourney.cjs다. 후보·실행 SHA·하네스 조건·장부는 docs/106의13.5, 상세 실패와 목록 Query 실패의 구분은 docs/107의13.4를 따른다.
-
-원본 완료:6파일(제품1줄·신규 QA1·문서4)만 반영했고 비대상 기존771파일·HEAD·인덱스/cached diff를 보존했다. 원본 제품은 후보1과 동일하며 전체2,071/2,071·typecheck·lint가 모두 exit0이다. 기존 EpisodeProgressCard:71 경고1개를 유지했고 로그는 scenenote-verify-_2cj4v78에 있다. 자체8081은 종료했고 문서·해시·diff 공백을 확인했다.
-
-실기기/Safari·OS 연결/키보드·운영 DB/RLS/호스팅·다른 작품 SPA·직접 주소의 조회 실패는 이번 추가 QA에서 미검증이다. GET의 즉시 취소 정책을 새로 구현한 것이 아니며 현재 화면/초점 오염 방지를 검증한 범위다. 사용자 맥 GUI/캡처·기존 서버·운영/외부 서비스·Git stage/commit/push·배포는 사용하지 않았다.
-
-
-## 라이브러리 카드의 마지막 시청 시즌·회차 (docs/108, 2026-11-27)
-
-사용자 승인으로 목록·갤러리에 `시즌 1 · 2화까지 시청`을 추가했다. 최고 번호나 누적 진도가 아니라 실제 `user_episode_progress.watched_at`이 가장 최근인 현재 회차 기록을 사용한다. 회차와 해당 작품의 실제 시즌 연결이 확정될 때만 표시하며, 최신 연결/시각 미확정·서로 다른 회차의 시각 동률·영화·시청 기록 없음·수동만 있는 누적 기록은 추정하지 않는다. 시즌별 등록 범위와 AniList 실제 시즌 번호를 유지하고, 완료 상태가 시청 기록을 만들어 내지 않는다. 수동 포인터의 갱신 시각은 회차 체크 후 동기화에도 바뀌므로 최신 시청 시각으로 사용하지 않았다. 기존 시청 이력 테이블을 신설하거나 운영 기록을 해석·이관하지 않았다.
-
-기존 진행 배치 SELECT에 `watched_at`만 추가하고 `last_watched_episode`를 별도로 파생한다. 기존 누적 최대·다음 회차·수동 진도·상태·쓰기 payload·Query 키는 그대로다. 두 카드에는 줄바꿈 가능한 기존 micro 토큰과 숫자 고정폭, `마지막 시청: …` 접근성 이름을 사용했다. 전체 라이브러리 라우트나 복귀 훅은 수정하지 않았다. `ContentCard`의 compact=true는 현재 제품 진입점이 없어 별도 화면 검증을 했다고 주장하지 않는다.
-
-| 검증 | 실제 결과 |
-| --- | --- |
-| 수정 전 | 보존 SCNINT의 실제390px 라이브러리 카드에서 기존 다음20화·19/20화는 표시되나 새 마지막 시청 라벨은0. 기존 배치2건의 watched_at projection=false, 기대 라벨 검사 exit1. 원본 순수 매핑도 expected S1E2 대신 undefined로 실패했다. 가상 목록 준비 locator/ESM 로더의 초기 하네스 오류는 제품 실패와 분리했다. |
-| 순수 회귀 | 새 `lastWatchedEpisode.test.ts` 22/22. 역순 시즌·시간대·동률·최신 미확정·누락 시각·다른 작품/시즌·실제 단일 시즌·영화/수동/완료·입력 불변·기존 최대/개수/다음 진도. 격리 구현 중 최신 unknown season ID를 무조건 타 시즌으로 제외해 옛 회차를 표시하던 경계가21/22에서 발견돼 최소 수정 후22/22. 기존 테스트 view helper는 표시용3필드만 받도록 타입을 좁혔다. |
-| 실제 UI 기본7건 | 합성 raw PostgREST 응답을 사용한 headless Chromium151.0.7922.34에서7/7, exit0. 320×640·390×844·768×1024·1440×900 각각 목록/갤러리, 총80개 표시/미표시 관찰. 실제 label·접근성 이름·자동 줄바꿈·가로 넘침0·카드 클릭을 확인했다. 계산된 last_watched_episode를 fixture로 주입하지 않았고 실제 SELECT에 watched_at이 있을 때만 원시 시각을 응답했다. |
-| 갱신·계정·복귀 | 새 합성 시청 기록 이후 새로고침→마지막4화 반영→실제 작품 상세→헤더 이전에서 같은 검색어/보기·카드 유지. SDK 이벤트로 B계정 전환 뒤 B의 실제 합성 batch GET을 관찰하고 늦게 반환한 A응답에도 A회차 노출0. 긴 목록의 모든 픽셀 복원 조합을 이번에 재실행한 것은 아니다. |
-| 실제 회차 체크 추가1건 | 같은 빌드에서 실제 카드의 계속 보기→회차 화면의6화 체크→기존 synthetic upsert1회→라이브러리 batch2 재조회→헤더 이전으로 마지막 시즌1·6화 반영. 최초 진입 후 문서 탐색/새로고침0, 기존 최대19/20 보존. 기본7의 표시/탐색 쓰기0과 기존 기록 기능의 합성 쓰기1을 구분한다. 고유 UI 검증 총8건. 실제 DB/RLS가 아닌 메모리 fixture이다. |
-| 조회·쓰기 | 고유 작품109개는 기존100-ID 한도에 따른 batch2건을 사용했다. 검색/보기 전환으로 추가 진행 조회0·카드별 새 쿼리0. 기본7의 쓰기/합성 밖 요청/fixture 오류/페이지 오류/하이드레이션 오류 각각0. 추가1건도 운영 요청0·새 표시 때문에 추가된 쓰기0이며 명시 회차 체크만1회. |
-| 원본 필수 검사 | `verify.py --node-bin /opt/homebrew/opt/node@24/bin --only test typecheck lint`: npm test **2,093/2,093**(기존2,071+22)·타입·린트 exit0. 기존 EpisodeProgressCard.tsx:71 exhaustive-deps 경고1만 유지. 격리 합성 env·별도 HOME/TMPDIR·offline/no-dotenv/no-telemetry의 최종 Expo web export exit0. 실제 배포용 산출물이나 실기기 빌드가 아니다. |
-| 원본 반영 | 시작 파일 해시를 다시 확인한 뒤 제품6·단위 테스트2개만 충돌 없이 원본 로컬에 반영. QA 하네스1·108 명세·목차·08 데이터 흐름·11 화면 계약·이 기록을 별도 추가/보완했다. 기존 변경을 되돌리거나 Git stage하지 않았다. SCNINT 보존 소스325개는 수정하지 않았다. |
-| 미검증 | 실제 iOS/Android·Safari·OS 키보드/글자 확대·낭독기·운영 DB/RLS·실데이터·실제 호스팅/배포·시청 체크 후 원격 저장의 원자성. 실제 시청 영상/전체 재시청 이력을 추적하는 기능은 아니다. |
-
-이번 검증은 별도 loopback 임시 포트(port0)와 headless context로 진행했다. 사용자 Mac 화면·창·탭·OS 입력·캡처/CUA와 기존 서버/프로세스, 병행 Underbar 리소스에 접근하거나 종료하지 않았다. QA가 만든 서버/브라우저만 종료했다. 운영 Supabase·외부 API·유료 호출·설치/호스트 설정 변경·커밋·푸시·배포는0이다.
-
-이전 핀 커밋 후 응답 유실 실검증은 사용자 우선순위 변경으로 **DB 실험 전 중단**했다. SCNINT-9fb27fdbc5f3 product325개가 manifest와 일치하고 원자 RPC/RLS/마이그레이션 계약은 읽기로 확인했으나 실제 Supabase/DB/Auth/RPC 호출·새 서비스·다운로드·실험 브라우저는0이다. 기본 CLI wrapper의 Node26 의존성 오류와 Docker/socket 부재를 확인했고 호스트를 바꾸지 않았다. 따라서 실제 커밋 확인·응답 유실·동일 UUID 재시도·최종 행 수/핀 링크는 여전히 미검증이며 이번 카드 합성 검증으로 대신하지 않는다.
-
-재현 근거는 임시 `scenenote-lastwatched111-0izho5ck/`의 `original-baseline.json`, `applied-source.json`, `previous-real-db-status.json`, `logs/`, `verification/`에 있다. 새 제품/테스트와 계약은 원본 저장소에 남았고 `scripts/qa/libraryLastWatched.cjs`를 사용해 동일 합성 시나리오를 다시 실행할 수 있다. 생성 로그/합성 빌드는 제품 소스나 기존 SCNINT 후보에 복사하지 않았다.
-
-최종 원본 QA 진입점도 `node --test scripts/qa/libraryLastWatched.cjs`로 동일 격리 빌드에 대해 **8/8, exit0**을 확인했다. 영구 경로의 산출물 경계와 새 하네스 린트(`__dirname` 환경 선언·동등한 HEAD 응답 분기·미사용 변수 제거) 반영 후의 확인이다. 최초 기본 sandbox 실행은 loopback listen EPERM으로 setup에서 중단됐으며 제품 실패로 세지 않았다. 승인된 loopback/headless 범위의 실행 권한으로 재실행해 통과했다. 최종 증거는 `verification/final-root-permitted/report.json`, `logs/final-root-permitted-ui-result.json`, `final-scope-audit.json`이다. 최종 변경은14경로(제품6·단위 테스트2·QA1·문서5)이고 시작 해시 대비 비대상 변경0·HEAD/인덱스 불변·보존 후보325파일 불변을 확인했다. 새 Markdown 링크5개·명세14절·QA 구문/대상 린트·diff 검사를 확인했다.
-
-
-## 라이브러리 최근 시청순 (docs/109, 2026-11-27)
-
-사용자 승인으로 108번 카드 개선 위에 **최근 시청순**을 추가했다. 모바일 필터 시트와 태블릿/데스크톱 상세 필터에 표시하고, 선택하면 회차 시청 완료 체크 시각 기준이며 시각이 없는 작품은 뒤에 표시한다는 안내를 제공한다. 기존 최신순/오래된순의 공개 연월 의미와 기본값 latest는 유지한다.
-
-정렬 키는 기존 batch가 이미 읽던 `user_episode_progress.watched_at`에서 별도 파생한 `last_watched_event_at`이다. `last_watched_episode`의 확정 여부와 분리해 whole-work의 실제 시각은 유효하지만 회차 join/동률 때문에 문구를 확정할 수 없는 경우도 정렬한다. 시즌은 실제 소유 범위가 확인된 기록만 쓴다. 미확정 시즌 후보가 더 최신이면 시각도 추정하지 않지만, 정확히 같은 최신 시각의 확정 시즌 기록이 있으면 그 시각은 확인된다. 입력 순서와 다른 작품의 시즌 연결에 의존하지 않도록 보완했다. 관련 후보의 시각 누락/잘못된 값은 대체하지 않는다.
-
-공용 DateSortOrder/contentSort는 수정하지 않았다. 비교는 시간대와 PostgreSQL microseconds를 보존하고, 시각 내림차순→시각 없음→불변 library_item_id 순이다. 수정일·등록일·수동 진도 변경·완료 상태·연도만 입력해도1/1이 되는 `last_watched_at` DATE를 시청 시각으로 만들지 않는다. 기존 저장·Query 키/배치·계정·회차 카드 문구를 유지하고 새 서비스 SELECT/RPC/SQL/RLS/설정이나 쓰기를 추가하지 않았다. 현재 비활성인 공유의 서버 타입은 기존 두 모드뿐이라 새 모드는 서버로 잘못 보내거나 자동 변환하지 않고 지원 안내로 막는다. 기존 두 모드의 공유는 보존했다.
-
-| 검증 | 실제 결과 |
-| --- | --- |
-| 수정 전 | 원본 URL parser는 recently_watched를 latest로 반환해 기대 검사 exit1. 기존108 합성 export의390px 실제 필터 dialog에는 최신/오래된순만 있고 최근 시청순 버튼0, baseline390-01 exit1. 이미 raw1032행의 두 페이지와1030작품/11batch를 소비한 상태에서 재현했으며 fixture/페이지/하이드레이션/합성 밖 오류0. |
-| 순수 T-1~T-3 | 새 librarySort.test.ts **31/31**. 시간대·1µs·epoch0·달력/날짜만/invalid·시각 없음·동률의 ID/입력순서/수정일 독립성·whole/season/AniList·unknownjoin/시각·1100행 전체 정렬→slice·검색/필터·URL·계정별 snapshot. 첫 실행29/31에서 시즌 동률 unknown-first의 시각/null 변화와 다른 작품의 시즌 귀속2건을 재현한 뒤 격리 최소 수정, 최종31/31. 기존 lastWatchedEpisode.test.ts도 수정 없이22/22·기존 파일 해시 동일. |
-| 실제 4폭 T-4~T-5 | 최종 원본 `node --test scripts/qa/libraryRecentWatched.cjs` **7/7, exit0**(37.77초). 기존 headless Chromium151.0.7922.34, 320×640·390×844·768×1024·1440×900. 각 폭의 실제 필터에서 최근/최신/오래된순 선택, 모바일 취소→재열기→적용,320px 키보드 Enter, 목록/갤러리·검색·상태·유형 조합·문구/선택 상태·가로 넘침0. OS 키보드/실기기 검증은 아니다. |
-| 전체 페이지 정렬 T-5 | 각4폭에서 서버 library range0의1000행에는 최신 작품이 없고 range1000의32행에 있었다. 전체1032행·1030고유작품을 소비한 뒤 최근순 선택 직후 실제 첫 카드가 후반 최신 작품1029. 기존100-ID batch11건(100×10+30), ID합집합1030·중복/누락0, 전체progress GET11=11batch·개별 eq/no-in GET0. 이후 UI slice하는 현재 파이프라인을 보존했다. |
-| 복귀·필터 T-6 | 새 sort의 URL/검색어와 실제 상세 헤더 이전·브라우저 Back/Forward·상세 새로고침 후 복귀를 확인. 검색 중 정렬 변경 뒤 해제 시 새 정렬의 결과를 유지하고 이전 정렬의 검색 원점을 강제하지 않았다. 모든 기존 깊은 목록 픽셀 복원·직접 진입 조합을 전면 재검증한 것은 아니다. |
-| 편집·시청·계정 T-7 | 합성 raw updated_at·리뷰·본 시기 DATE만 바꾼 뒤 reload에서는 최근 순위 불변. raw watched_at 새 이벤트 뒤 reload에서는 실제 새 순위로 변경하고 시즌 범위를 유지했다. 실제 DB mutation/롤백 즉시 갱신을 검증했다고 주장하지 않는다. SDK B세션 뒤 실제 B authorized GET을 관찰하고 늦은 A응답에도 이전 계정 작품/순위가 다시 노출되지 않았다. |
-| 버튼 보완 T-4 | 첫 후보7건 중4통과·3실패는 같은 desktop sort target 높이 미달이었다. 768px에서 최근칩90.015625×35px를 진단한 뒤 sortButton 전용 min44만 적용(일반 필터 불변). 최종768/1440 최근90.015625×44px, 기존 최신/오래된순도44px. 모바일 recent89.90625×44px·overflow0. 수정 후 실패3건3/3와 원본 최종7/7을 별도로 보존했다. |
-| 요청·쓰기 T-8 | 모든 최종7건의 writes/realBackendRequests/blocked/fixtureErrors/pageErrors/hydration 각각0. 계산된 last_watched_event_at/회차 객체를 fixture나 app cache에 주입하지 않고 실제 클라이언트 서비스가 raw watched_at을 소비했다. 카드별 추가 요청·새 표시/정렬 쓰기0, 서버/운영에 요청하지 않았다. |
-| 원본 필수 검사 T-8 | `verify.py --node-bin /opt/homebrew/opt/node@24/bin --only test typecheck lint`: **2,124/2,124**(직전2,093+31), 타입·린트 exit0. 기존 EpisodeProgressCard.tsx:71 exhaustive-deps 경고1만 보존. 최종 합성 public env·offline/no-dotenv/no-telemetry·별도 HOME/TMPDIR의 격리 Expo export exit0. 실제 운영 산출물/배포/네이티브 빌드 검증은 아니다. |
-| 원본 반영·N-1 | 제품7·단위 테스트1·QA1·문서5의14경로만 시작 해시를 확인해 충돌 없이 원본 로컬에 반영했다. 원본 인덱스/HEAD·비대상 변경·기존108 카드·서버/SCNINT 보존 후보를 지켰다. 실iOS/Android/Safari·낭독기/OS 입력/글자 확대·운영 DB/RLS/실제 사용 기록·호스팅·공유 숨김 UI는 미검증이다. |
-
-증거는 임시 `scenenote-recentwatch112-e7mug439/{original-baseline.json,applied-source.json,logs/,verification/}`에 보존했다. 원본 QA와 최종 실행본 SHA256은 `70a76c8f847f7b0280b15bd8cce82f6e6cb27190eb64e3b8342eefc66609b6d7`, 최종 실행은 `verification/final-original/report.json`, `logs/final-original-ui-result.json`이다. 격리 빌드 소스와 반영한 제품/단위 테스트의 바이트 일치를 확인하고 합성 빌드·데이터·환경 파일을 제품 소스나 기존 후보에 복사하지 않았다.
-
-Mac 화면·창·탭·마우스/키보드·캡처/CUA, 운영 Supabase/DB/외부 API·유료 호출·호스트/계정 설정·기존 서버와 병행 프로젝트 리소스에 접근하거나 변경하지 않았다. QA는 자신이 만든 loopback port0 서버와 headless 브라우저만 종료했다. 이전 핀 저장 재시도 실험은 재개하지 않았고 stage/commit/push/배포0이다.

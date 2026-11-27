@@ -383,8 +383,8 @@ export const queryKeys = {
   pins: {
     byContent: (userId: string, contentId: string) =>
       ['pins', userId, 'content', contentId] as const,
-    byEpisode: (userId: string, episodeId: string) =>
-      ['pins', userId, 'episode', episodeId] as const,
+    byEpisode: (userId: string, contentId: string, episodeId: string) =>
+      ['pins', userId, 'episode', contentId, episodeId] as const,
     byTag: (userId: string, tagId: string) =>
       ['pins', userId, 'tag', tagId] as const,
     single: (pinId: string) =>
@@ -434,7 +434,7 @@ const invalidatePinCaches = (
   // 에피소드별 핀 목록 (가장 빈번한 뷰)
   if (episodeId) {
     queryClient.invalidateQueries({
-      queryKey: queryKeys.pins.byEpisode(userId, episodeId),
+      queryKey: queryKeys.pins.byEpisode(userId, contentId, episodeId),
     });
   }
   // 작품별 핀 목록
@@ -1764,7 +1764,7 @@ export function usePins({ contentId, episodeId, tagId }: UsePinsOptions) {
   const userId = user?.id ?? '';
 
   const queryKey = episodeId
-    ? queryKeys.pins.byEpisode(userId, episodeId)
+    ? queryKeys.pins.byEpisode(userId, contentId, episodeId)
     : queryKeys.pins.byContent(userId, contentId);
 
   return useQuery({
@@ -1904,7 +1904,7 @@ export function useCreatePin() {
       // 캐시 무효화
       if (pin.episode_id) {
         queryClient.invalidateQueries({
-          queryKey: queryKeys.pins.byEpisode(userId, pin.episode_id),
+          queryKey: queryKeys.pins.byEpisode(userId, pin.content_id, pin.episode_id),
         });
       }
       queryClient.invalidateQueries({

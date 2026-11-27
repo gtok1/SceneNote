@@ -93,13 +93,29 @@ SceneNote는 애니메이션·한국/일본 드라마·영화의 감상 기록�
 | `npm run build` | `expo export --platform web`으로 웹 정적 산출물 `dist/` 생성. 네이티브 배포 빌드나 호스팅 배포는 포함하지 않음 |
 | `npm run typecheck` | TypeScript 검사. `tsconfig.json`은 `supabase/functions`를 루트 검사 대상에서 제외하므로 Edge 전체 검사로 간주하지 않음 |
 | `npm run lint` | ESLint 검사. `eslint.config.js`에서 Edge Functions와 생성 디렉터리 제외 |
-| `npm test` | `tsx --test` 기반 `src`, `scripts`, Functions 공통 모듈·검색 어댑터의 지정된 `*.test.ts` 패턴 실행 |
+| `npm test` | `scripts/run-tests.cjs`가 `src`, `scripts`, `supabase/functions`의 모든 깊이에서 정규 `*.test.ts` 파일을 수집·정렬·중복 제거한 뒤 `node --import tsx --test`로 실행 |
 
 테스트는 `node:test`·`node:assert/strict`를 쓰며 React Native/Supabase 런타임이 필요한 모듈을 직접 import하지 않고 순수 함수를 검증한다. 전체 앱 E2E, DB의 실제 RLS, 외부 API, 플랫폼별 UI 검증을 대신하지 않는다. 검사 선택은 아래 [변경 종류별 검증](#변경-종류별-검증)을 따른다.
 
-AI 작업 중 관련 테스트만 반복하고 완료 시 필요한 전체 검사를 실행하려면 [scenenote-verify](.agents/skills/scenenote-verify/SKILL.md)를 사용한다. 결과는 검사별 한 줄, 전체 로그는 비공개 임시 폴더에 남는다. Git 커밋 전에는 [staged 경로 검사](.githooks/scenenote-staged-guard.py)를 사용할 수 있다. 새 체크아웃에서 `python3 .githooks/install.py`로 설치하고 `python3 .githooks/install.py --check`로 상태를 확인한다. 다른 pre-commit 훅·`core.hooksPath` 설정·hooks 디렉터리 심볼릭 링크가 있으면 설치가 중단된다. 설치한 훅은 linked worktree에도 적용되므로 각 체크아웃에 guard 파일이 필요하다. 커밋할 때 Git의 whitespace·attributes 설정에 따른 staged 공백·충돌 표시와 대표 민감 파일명을 검사한다.
+탐색은 셸 glob 확장에 의존하지 않는다. 위 세 루트가 없거나 발견한 테스트가 0개면 실패하며, `node_modules`·`.git`·심볼릭 링크는 따라가지 않는다. `app/`, `.tsx`, 수동 브라우저 QA `.cjs`는 이 명령의 대상이 아니다. `npm test -- --test-name-pattern=...` 같은 Node 테스트 옵션은 그대로 전달한다. 경로를 지정한 선택 검사는 아래 검증 도구의 `--tests`를 사용한다. 탐색 회귀는 [100번 명세](docs/100_recursive_test_discovery_fixes_spec.md)를 참고한다.
 
-기본 Node가 시작되지 않는 환경에서는 검증 도구에 `--node-bin <Node와 npm이 있는 디렉터리>`를 전달할 수 있다. 해당 실행의 하위 프로세스에만 적용하며 전역 PATH를 변경하지 않는다. 실제 명령·런타임 경로는 검사 로그 폴더의 `summary.json`에서 확인한다.
+### 로컬 검증 도구
+
+기능별 실행 예시는 [scenenote-verify](.agents/skills/scenenote-verify/SKILL.md)를 따른다. 인수 없이 실행하면 검사를 시작하지 않는다. `--plan`은 명령 미리보기이며 런타임 사전 검사나 테스트를 실행하지 않는다. `--build`는 웹 export가 필요할 때만 추가한다. 기본 제한은 검사당 900초이며 `--timeout`으로 바꿀 수 있다.
+
+기본 Node가 시작되지 않는 환경에서는 `--node-bin <디렉터리>`로 실행 환경을 고른다. npm 검사에는 같은 디렉터리의 npm도 필요하다. 해당 실행과 하위 프로세스에만 적용하며 전역 PATH 변경이나 자동 런타임 재시도는 하지 않는다. 실제 명령·런타임 경로는 `summary.json`에서 확인한다.
+
+결과는 검사별 한 줄, 전체 로그는 권한 700인 임시 폴더의 600 파일에 남는다. 정상 종료 시 `summary.json`을 기록한다. 실패 때는 해당 로그의 필요한 부분만 읽는다. `FAIL`(종료 1)은 검사 실패, `NOT RUN`(2)은 검사 전 환경 실패, `INCOMPLETE`(2)는 일부 실행 후 환경 실패, `CANCELLED`(130/143)는 취소다. POSIX에서 취소·시간 초과 시 해당 검사 프로세스 그룹을 정리한다. 다른 환경의 자손 정리는 미검증이며 중도 종료에는 요약이 없을 수 있다.
+
+### Git 커밋 검사
+
+[staged 경로 검사](.githooks/scenenote-staged-guard.py)는 커밋할 때 Git의 whitespace·attributes 설정에 따른 공백·충돌 표시와 대표 민감 파일명을 검사한다. 정상일 때 출력하지 않으며 파일 내용의 비밀값 전수검사는 아니다. 검사 실행 오류는 커밋을 막는다.
+
+새 체크아웃에서 `python3 .githooks/install.py`로 설치하고 `python3 .githooks/install.py --check`로 상태를 확인한다. 다른 pre-commit 훅·`core.hooksPath` 설정·hooks 디렉터리 심볼릭 링크가 있으면 설치가 중단된다. linked worktree에도 공통 훅이 적용되므로 각 체크아웃에 guard 파일이 필요하다.
+
+`--check`는 설치 상태 확인이다. `git hook run pre-commit`은 현재 인덱스에 대한 수동 실행이며 커밋을 만들지 않는다. 격리 커밋 테스트는 임시 저장소의 자동 호출 근거다. 이 결과를 실제 작업의 커밋 이벤트나 Codex·Claude의 동기 훅 이벤트를 관측한 결과와 구분한다. 스킬을 읽거나 스크립트를 직접 실행한 것도 앱의 자동 스킬 선택 증거는 아니다.
+
+### 서버·원격 명령
 
 아래 명령은 별도 대상·권한·부작용 확인이 필요한 작업이다. 일상적인 정적 검사에 묶지 않는다.
 
@@ -123,7 +139,7 @@ AI 작업 중 관련 테스트만 반복하고 완료 시 필요한 전체 검�
 | AI 스킬·Git 훅 | 바뀐 진입점에서 원본까지 링크를 확인한다. 검증 CLI는 `python3 .agents/skills/scenenote-verify/scripts/test_verify.py`, 커밋 훅은 `python3 .githooks/test_staged_guard.py`로 격리 검사한다 | 임시 환경에서 실행한 도구의 동작 |
 | 순수 로직·캐시·서비스 계약 | 회귀 입력을 기존 `.test.ts`에 연결하고 `npm test`, `npm run typecheck`, `npm run lint` | 테스트는 `node:test`+`node:assert/strict`. React Native/Expo/Supabase 런타임 import 없이 순수 함수 검사 |
 | 화면·라우팅·입력 | 위 검사 + 해당 명세의 실제 화면 수동 QA. 웹 export 영향이 있으면 `npm run build` | 웹·iOS·Android 결과를 따로 기록. 테스트 글롭은 `app/`와 `.tsx`를 실행하지 않음 |
-| Edge Function·외부 응답 | `_shared`·adapter 순수 함수 테스트, 요청/응답 계약과 오류/partial/auth 분기 검토 | `tsconfig.json`과 `eslint.config.js`는 `supabase/functions` 제외. `npm test`의 일부 서버 테스트도 Deno 핸들러·원격 API 동작을 보증하지 않음 |
+| Edge Function·외부 응답 | `_shared`·adapter 순수 함수 테스트와 변경 대상 Deno 검사, 요청/응답 계약·오류/partial/auth 분기 검토. 실행할 수 없는 검사는 이유를 기록 | `tsconfig.json`과 `eslint.config.js`는 `supabase/functions` 제외. `npm test`의 일부 서버 테스트도 Deno 핸들러·원격 API 동작을 보증하지 않음 |
 | DB·RLS | migration·타입·서비스 사용처 대조 후 별도로 준비한 테스트 DB에서 인증 전/소유자/다른 사용자 권한 QA | 새 schema는 새 migration으로. 실제 DB 검증 환경·명령·결과를 남겨야 완료 |
 
 정상 흐름 외에 세션 없음·만료, 빈 데이터/네트워크 실패, 같은 작품의 여러 시즌, 영화의 `episode_id = NULL`, 시간만/메모만/둘 다 빈 핀, 동일 시간 복수 핀, 스포일러, 저장·삭제 뒤 캐시와 이동을 해당 변경 범위에 맞게 확인한다. 수동 세부 항목은 [화면 QA 기준](docs/11_screen_implementation_spec.md)과 [기능별 후속 명세](docs/README.md#요구사항과-설계-문서)를 참고한다.

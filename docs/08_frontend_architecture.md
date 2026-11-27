@@ -52,7 +52,9 @@
 
 ### 검색 갤러리 밀도 (2026-11-15)
 
-검색의 갤러리 카드는 2:3 포스터와 제목·메타데이터를 나란히 배치한다. 후속 사용자 요청으로 넓은 웹은 `getSearchGalleryLayout`의 3열 정보형 표시를 사용하며 포스터96×144·줄거리·장르·추천 이유를 보여 준다. 좁은 웹과 앱은 compact 표시를 사용한다. `ContentCast compact`는 최대 2명의 라벨과 이름을 두 줄 안에 표시한다. 추천 본문은 빠른 보기, 제목 검색 본문은 작품 상세로 이동하며 행동 버튼은 본문과 형제다. 최근 검색어·예시는 갤러리에서 접을 수 있다. 추천 스켈레톤도 `LoadingSkeleton compact`로 같은 형태를 사용한다. 공용 인물/검색 입력/스켈레톤의 기본 표현은 옵션을 생략한 사용처에서 유지한다. 표시 계약은 [28 후속 변경](28_recommendation_scroll_pagination_fixes_spec.md#갤러리-밀도-후속-변경-2026-11-15)을 따른다.
+`app/search.tsx`는 창 너비·글자 배율을 `getSearchGalleryLayout`에 전달한다. 너비 480pt 미만에서는 간결한 카드, 그 이상에서는 본문에 들어가는 만큼 1~3열의 정보 카드를 사용한다. 추천·제목 검색·유사 작품과 갤러리 로딩 표시가 같은 열 수를 사용한다. 추천 카드를 누르면 빠른 보기, 제목 검색 카드를 누르면 작품 상세가 열린다. 두 화면 모두 본문과 추가·완료 버튼을 따로 누를 수 있다. [검색 갤러리 표시 계약](28_recommendation_scroll_pagination_fixes_spec.md#창-크기별-검색-갤러리)
+
+`getSearchHeaderLayout`은 안전 영역을 제외한 가시 높이로 검색 도구를 고정할지 목록 안에서 스크롤할지 정한다. 키보드가 가시 높이만 줄여도 검색 입력과 갤러리의 스크롤 복원 키는 유지된다. 추천·유사 작품 빠른 보기의 `quickViewCredits`는 기존 작품 상세 Query의 출연·제작진과 추천 응답의 참여진 이름을 함께 표시한다.
 
 ### 실제 라우트와 탐색 출발점
 
@@ -60,7 +62,7 @@
 |---|---|---|
 | 공통 레이아웃·인증 경계 | `app/_layout.tsx`: `RootLayout`, `AuthRedirect`, `AuthLinkHandler`, `GlobalBottomNav`; `src/providers/AppProviders.tsx`: `AppProviders`; `src/components/common/ScreenHeader.tsx` | Provider가 QueryClient와 Supabase 세션을 연결한다. `(tabs)/_layout.tsx`의 기본 헤더·탭 바는 숨기며 하단 메뉴는 `GlobalBottomNav`가 기능 플래그에 맞춰 표시한다. |
 | 이메일 인증 | `app/(auth)/onboarding.tsx`, `sign-in.tsx`, `sign-up.tsx`, `forgot-password.tsx`, `reset-password.tsx`; `src/hooks/useAuth.ts`: `useAuth` | 설계의 `login.tsx`는 없다. 소셜 로그인은 아래 우선순위 표에 있는 계획이며 현재 hook은 이메일 인증·비밀번호 재설정·로그아웃·탈퇴를 구현한다. |
-| 홈·라이브러리 | `app/(tabs)/index.tsx`, `app/(tabs)/library.tsx`; `src/hooks/useLibrary.ts`: `useLibrary` | 홈과 라이브러리가 별도 화면이다. `src/stores/libraryUiStore.ts`와 `src/utils/libraryRouteParams.ts`에서 필터·복귀 파라미터 확인 |
+| 홈·라이브러리 | `app/(tabs)/index.tsx`, `app/(tabs)/library.tsx`, `src/hooks/useLibrary.ts` | 라이브러리와 작품 상세는 `useLibraryRouteParams`로 라우터가 한 번 해석한 검색어와 필터를 읽는다. 목록 복귀 파라미터는 `src/utils/libraryRouteParams.ts`에서 구성한다. |
 | 검색·추천 | `app/search.tsx`: `SearchScreen`; `app/(tabs)/search.tsx`는 이를 재노출 | 검색 UI 수정 본체는 `app/search.tsx`. 일반 검색은 `useContentSearch`, 추천은 `usePersonalizedRecommendations`, 유사 검색은 `useSimilarContent`이며 각각 다른 캐시/추가 로딩 흐름을 갖는다. |
 | 작품 상세·회차·작품 핀 | `app/content/[id].tsx`, `app/content/[id]/episodes.tsx`, `app/content/[id]/pins.tsx` | 설계의 `app/content/[id]/index.tsx`는 없다. 상세는 내부 id와 검색의 `source`/`externalId` 진입을 모두 처리하고 `libraryItemId`/`season`으로 시즌 등록 항목을 구분한다. |
 | 전체 핀·작성·상세/편집 | `app/(tabs)/pins.tsx`, `app/pins/new.tsx`, `app/pins/[id].tsx`; `src/components/pins/PinComposer.tsx` | 태그 필터는 기존 핀 화면에서 처리하며 `app/tags/[tagId].tsx`는 없다. `contentId`는 작성 필수, `episodeId` 생략은 null로 전달하되 영화/회차 유효성은 `getPinContext`와 폼 저장 검증까지 확인한다. |
@@ -68,6 +70,36 @@
 | 보존된 확장 라우트 | `app/(tabs)/people.tsx`, `app/people/[id].tsx`, `app/library/import.tsx`, `app/library/photo-import.tsx`, `app/share/index.tsx`, `app/share/[id].tsx` | `src/constants/features.ts`의 플래그와 각 파일의 분기를 확인한다. `app/share/[id].tsx`에는 동일한 플래그 guard가 없으므로 전체 확장 경로가 차단됐다고 단정하지 않는다. |
 
 검색의 `ContentSearchBar` 필터 시트는 상단과 추천 헤더에서 공통으로 연다. 유형·장르·제작 국가를 텍스트 칩으로 여러 개 켜고 끄며, 배경·테두리·글자색으로 선택을 구분한다. 시각적인 체크 아이콘은 생략하고 접근성 `checked`는 유지한다. `useSearchFilterPreferences`가 현재 계정의 `profiles.search_filters` 저장에 성공한 뒤 `searchUiStore`에 반영한다. 서버 설정은 계정별 TanStack Query가 소유하고 시트의 미적용 선택은 로컬 draft다. 최초 설정 복원 전에는 제목 검색·추천을 막으며, 계정 전환과 늦은 응답을 구분한다. 선택 조건은 제목 검색과 빈 검색어 추천에 적용하고 유사 검색은 별도 조건을 유지한다. Query key·추천 요청 수명·FlashList key에는 정규화한 배열을 포함해 이전 조건의 페이지와 스크롤 위치를 섞지 않는다. 최근 검색어는 기기 저장소에서 계정별로 분리한다. 연도는 제목 검색과 추천에 함께 적용한다(41 D-9). 추천 요청·캐시·요청 수명·유지 슬롯·목록 key·표시/보충 개수에도 정규화한 연도를 포함하며, 목록 상태와 정렬은 제목 검색 전용이다.
+
+### 라이브러리 출발·복귀 수명 (104번 후속 승인)
+
+`library.tsx`의 실제 작품 카드 이동이 `libraryReturn` 식별자와 현재 조건·목록 앵커를 `librarySearchReturnStore`에 연결한다. 검색 전 원점은 현재 검색 결과의 위치와 별도 보관한다. Zustand가 계정별 UI 세션을 소유하며 웹은 같은 탭의 `sessionStorage`로 상세 새로고침을 견딘다. 감상/핀 초안·인증정보와 서버 응답은 저장하지 않는다.
+
+루트 헤더와 작품 내부 목록 이동은 활성 출발 기록의 계정·작품을 확인한 경우만 고정 `/library`로 복원한다. 실제 history back은 우선하며, 출발 없는 직접 URL·계정 변경·무관한 화면 이탈은 기본 경로로 간다. 복귀 완료와 실제 브라우저 popstate의 재개를 구분해 옛 URL 직접 재생과 정상 앞으로가기→새로고침을 다르게 처리한다. 라이브러리는 인증·주소 조건·보기 동기화 완료 후 목록을 연결하며, 비활성 화면의 callback은 원점/위치를 덮지 않는다. schema·숫자·레이아웃 범위 검증은 순수 `libraryNavigationReturn.ts`, 정책·회귀 근거는 [104번](104_navigation_return_and_draft_fixes_spec.md)을 따른다.
+
+### 웹 핀 초안의 선택 복구 (105번, 2026-11-27)
+
+`PinComposer`의 각 계정·작품·회차·create/edit·편집 핀 인스턴스는 별도 Jotai Provider를 사용한다. 현재 입력과 초기 저장값은 폼에 두고, `pinDraftRecoveryStore`의 Zustand 세션만 웹 `sessionStorage`의 별도 키에 보관한다. `usePinDraftRecovery`는 실제 작품/season/episode 확인과 소유자·편집 baseline·24시간 만료를 검사한 뒤 선택지를 제공한다. season 조회 완료나 같은 핀 재조회는 폼의 수명 키를 바꾸지 않으며, 복구 키가 일치하기 전에는 이전 입력을 새 문맥에 기록하지 않는다.
+
+`이어서 작성`을 눌러야 시간 원문·메모·태그/미확정 태그·감정·스포일러를 현재 폼에 적용한다. 선택 전 보관값은 입력/서버 기록을 덮지 않는다. 생성 초안은 기존 요청 UUID를 연결해 명시 저장 재시도의 중복 방지 계약을 유지한다. 성공·삭제·명시 버림은 보관을 지우고 재생성을 막으며, 실패·단순 unmount는 보존한다. 계정 전환은 전체 초안을 비우고, 보관소 거부는 일반 입력/저장을 막지 않는다. 네이티브 앱·감상·회차 진행 및 104번 탐색 저장소에는 복구 보관을 추가하지 않는다. 상세 계약과 실제 검증 범위는 [105번](105_pin_draft_recovery_spec.md)을 따른다.
+
+### 저장 응답의 핀 ID로 다시 열기 (106번, 2026-11-27)
+
+`NewPinScreen`은 생성 성공 응답의 id/owner/content/episode를 현재 폼·인증 epoch와 대조한 뒤 `savedPinReturnStore`에 메모리 receipt만 남기고 기존 컨텍스트 목록으로 돌아간다. 목록 행·시간·작성 시각으로 새 핀을 추정하지 않는다. `ContentPinsScreen`의 `SavedPinNotice`는 목록 Query의 loading/누락과 별개로 명시 버튼을 제공한다. 계정·새 생성·다른 문맥/무관 경로는 receipt를 정리하며, 같은 목록과 해당 상세의 왕복에서는 유지한다. 브라우저 새로고침 뒤에는 이 UI receipt를 복구하지 않는다.
+
+선택 시 현재 URL/owner/scope/epoch/token과 동기 클릭 잠금을 확인해 정확한 단건 상세로 한 번 이동한다. 그 단건의 이전 null/error 캐시만 명시 선택에서 무효화할 수 있으며 목록 캐시·정렬·필터는 바꾸지 않는다. 상세는 실제 GET 데이터의 네 식별자가 맞고 조회가 끝났을 때만 스포일러 원문 없는 heading으로 한 번 초점을 옮긴다. 알려진 해당 핀의 삭제 성공은 receipt도 정리한다. 자동 scroll·자동 저장·105번 초안/UUID 정책 변경은 없다. 계약·검증·남은 플랫폼 범위는 [106번](106_saved_pin_return_action_spec.md)을 따른다.
+
+### 작품·회차 핀 목록 복귀 (107번, 2026-11-27)
+
+`ContentPinsScreen`만 `usePinListReturn`과 `PinTimelineList.position`에 참여한다. `pinListReturnStore`는 계정 epoch·작품/회차 필터·실제 출발/상세 history identity에 ID 앵커와 상대 위치를 묶어 문서/스택 수명의 메모리에 보관한다. Root는 웹 URL commit을 기다려 관측하고, 문서 수명의 popstate delegate가 빠른 Back/Forward와 Root 재마운트 때도 실제 entry를 관측한다. 직접 접속/full reload에는 복원 권한이 없다.
+
+복귀는 활성 Query·FlashList load/치수·현재 ID 레이아웃이 준비된 뒤 제한된 RAF 보정과 안정 확인을 거친다. 삭제된 앵커는 원래 순서의 가까운 생존 ID, 없으면 안전한 top/empty를 사용한다. 사용자 조작·계정/문맥 변경은 대기를 취소한다. row/106 CTA/핀 추가는 같은 목록의 출발 위치만 보존하며 저장/초안·스포일러·공유 목록의 동작은 유지한다. 계약·실측·플랫폼 한계는 [107번](107_pin_list_return_position_spec.md)을 따른다.
+
+### 핀 목록의 상세 왕복 위치·초점 (107번, 2026-11-27)
+
+`ContentPinsScreen`만 `usePinListReturn`으로 참여한다. 행 선택은 정확한 핀 ID를, 핀 추가/106 CTA는 당시 목록 viewport를 `pinListReturnStore`의 메모리에 남긴다. owner epoch·작품/회차·출발/도착 history identity가 모두 맞는 실제 왕복만 복원하며 URL이나 새로고침에서 출발을 추정하지 않는다. Root는 웹 history commit을 기다려 관측하고, document 수명의 popstate observer는 빠른 Forward/Back 중 상세 방문을 놓치지 않는다.
+
+목록 Query와 FlashList 측정이 준비된 뒤 현재 ID의 상대 위치를 보정하고 실제 행에 초점을 돌린다. 삭제된 앵커는 기존 순서의 가까운 생존 ID, 모두 없으면 기본 목록을 사용한다. 사용자 조작은 대기 작업을 취소한다. 저장·초안·정렬·스포일러 공개 상태와 비참여 공통 목록은 유지한다. 플랫폼별 증거와 한계는 [107번](107_pin_list_return_position_spec.md)을 따른다.
 
 ### 공통 헤더·본문 프레임 (2026-10-03)
 
@@ -84,6 +116,8 @@
 검색 본체는 탭과 독립 Stack 경로에서 재사용된다. `useSegments()`로 탭 여부를 확인해 본문 제목·상단 inset을 탭에서만 추가하고, 독립 경로는 루트 헤더를 쓴다. 기존 카드·선택기의 자체 여백은 바깥 프레임에서 보정해 제목·컨트롤·목록의 시작선을 맞춘다. 작품·인물·핀 상세 등의 초기 로딩·오류·빈 상태는 `ScreenStateFrame`이 같은 최대 폭 안에 놓으며, 상태 컴포넌트의 자체 16pt 여백을 중복하지 않는다. 실제 웹·앱 검증은 [작업 재개 기록](development_next_steps.md#헤더본문-정렬-2026-10-03-미커밋-작업)에서 확인한다.
 
 핀 상세의 `Stack.Screen`은 읽기/편집 상태에 따라 헤더 제목을 "핀 상세"/"핀 편집"으로 바꾼다. `PinComposer` 본문 첫 줄은 작품·회차 맥락과 취소 행동을 표시하며 화면 제목을 반복하지 않는다. 작품 핀 화면도 `episodeId`에 따라 헤더를 "작품 핀"/"에피소드 핀"으로 구분하고 본문에는 작품명을 표시한다.
+
+[97](97_episode_pin_content_scope_fixes_spec.md)의 회차 핀 조회는 `app/content/[id]/pins.tsx` → `usePinsByEpisode(contentId, episodeId)` → `getPinsByEpisode(contentId, episodeId)`에서 두 ID를 함께 전달하고 `timeline_pins.content_id`·`episode_id`를 함께 필터링한다. 캐시와 생성·편집 후 무효화는 계정·작품·회차를 모두 포함한다. 잘못된 작품/회차 조합은 다른 작품의 캐시로 채우지 않으며 기존 핀 추가 맥락 검증·저장 RPC·복수 핀·정렬은 유지한다.
 
 가져오기·사진 가져오기·추천 제외 화면도 Stack 헤더의 화면 제목을 본문에서 반복하지 않고 목적 설명·"제외 목록"을 표시한다. 공유 본문 제목은 사용자가 설정한 `share.title`을 보존하며 값이 없을 때만 "공유 목록"으로 표시한다. 기능 플래그로 숨겨진 화면과 인증/공유 화면의 실제 UI 확인 범위는 구조 구현과 별도로 기록한다.
 
@@ -108,6 +142,10 @@
 
 라이브러리 진행은 `src/services/library.ts`가 콘텐츠별 조회 결과를 `src/utils/libraryProgress.ts`의 `getLibraryProgressFields`로 매핑한다. 시즌 항목은 해당 시즌의 화수·체크·상대 진행, 작품 전체는 전체 범위를 사용한다. `episodeProgress.ts`의 공통 resolver와 수동 캐시 갱신 helper가 조회·상태 변경·직접 설정을 일치시키며, 수동 절대 회차는 보존한다. 상세 입력·에피소드 선택·방영 안내도 같은 범위를 따른다([17 §11](17_season_library_tracking_spec.md)).
 
+[108번 카드 표시](108_library_last_watched_episode_spec.md)는 같은 진행 배치 조회에 `watched_at`을 포함한다. `getLibraryProgressFields`가 실제 시즌/회차 연결과 등록 범위로 `last_watched_episode`를 별도 파생하고, 두 카드가 `createLastWatchedEpisodeLabel`로 표시한다. 최대 누적 진도·수동 포인터·다음 회차와 독립적이며, 최신 정보가 미확정이면 추정하지 않는다. 기존 사용자별 Query 키·갱신 경로를 유지하고 카드별 추가 조회/쓰기는 만들지 않는다.
+
+[109번 최근 시청순](109_library_recent_watched_sort_spec.md)은 같은 배치 결과에서 `last_watched_event_at`을 회차 라벨과 독립 파생한다. `librarySort.ts`가 유효 시각·시간대·소수 초와 동률의 불변 library item ID를 비교하고, `filterLibraryItems`가 검색/유형/장르/연도 필터의 전체 결과를 정렬한다. 서비스의 모든 페이지와 batch가 완료된 뒤 정렬하며 `visibleItems.slice`는 그 다음이다. URL/snapshot parser는 라이브러리 전용 `recently_watched`를 허용한다. 공용 `DateSortOrder`·기본 공개일 정렬·Query/쓰기/저장소 설정은 유지한다.
+
 라이브러리 목록은 계정별 `library.byStatus(userId, "all")` 단일 캐시를 공유한다. `useLibrary(status)`는 `select`로 상태만 걸러 추가 조회 없이 전환하며 상태의 낙관적 변경은 해당 탭에 즉시 반영한다([72 D-4](72_library_row_limit_and_redundant_reads_fixes_spec.md#d-4-라이브러리-캐시는-전체-하나만-둔다-f-3)). 실패 복구는 [73 D-4](73_project_integrity_fixes_spec.md#d-4-캐시-복구는-실패한-항목필드의-소유권을-확인한다)에 따라 실패한 항목·필드만 비교하고 같은 항목의 최신 변경과 다른 성공을 보존한다. 오류가 난 계정의 대기 변경이 모두 끝나면 활성 DB 조회로 재조정하며 로그아웃으로 지운 캐시는 다시 만들지 않는다.
 
 회차/진행 목록은 `readAllRows`로 안정 정렬해 읽는다. 알려진 총 화수는 1..N 완전성을 검사하며, 미정 작품은 전체 동기화 시각과 `published_episode_numbers`를 함께 확인한다. 기존 episode ID는 보존하고 실제 공개 번호만 화면에 전달한다. 공유는 선택한 `library_item_ids`를 서버로 보내 시즌·순서를 보존한다. 웹은 현재 origin, 네이티브는 `app.config.ts.extra.publicWebOrigin`의 HTTPS 주소와 RN Share를 사용하며 주소 미설정/구서버 계약에는 명확한 오류를 표시한다.
@@ -116,7 +154,7 @@
 
 프로필의 ‘공유 링크’는 `app/settings/library-shares.tsx`에서 열린다. `useLibraryShares.ts`는 본인 링크를 사용자별로 캐시하고, 공유를 중지하면 삭제된 링크의 공개 캐시를 제거하고 최신 100개를 다시 조회한다. [공유 링크 관리 명세](88_library_share_link_management_spec.md)
 
-웹 정적 내보내기 시 루트 레이아웃이 아이콘 폰트를 등록한다. 라이브러리·핀 작성·공개 공유 화면은 `useHydrated`로 첫 렌더를 정적 HTML과 맞춘 뒤 실제 화면 폭이나 URL 검색 매개변수를 적용한다.
+웹 정적 내보내기 시 루트 레이아웃이 아이콘 폰트를 등록한다. 라이브러리·핀 작성·공개 공유·작품 상세와 [인물 상세](98_person_detail_hydration_fixes_spec.md)는 `useHydrated`로 첫 렌더를 정적 HTML과 맞춘 뒤 실제 화면 폭이나 URL 검색 매개변수를 적용한다. 인물 상세는 최초 로딩을 파라미터 없음 판정보다 먼저 적용하며, 준비 이후 기존 없음·조회 오류·갱신 실패 상태를 구분한다.
 
 `src/lib/query.ts`의 조회 기본값은 `retry: 1`, `staleTime: 30_000`, `gcTime: 5 * 60_000`이다. 저장은 `retry: 0`, `networkMode: "always"`로 실행한다. 감상·핀 폼은 기기에서 오프라인을 확인하면 저장 요청 전에 안내하고 초안을 유지한다. [오프라인 저장 명세](89_offline_save_trap_fixes_spec.md)
 
@@ -296,7 +334,7 @@ app/
 #### `app/pins/[id].tsx` — SCR-010 (편집)
 
 - **화면 목적:** 기존 핀 상세 보기 및 편집, 삭제
-- **필요한 데이터:** `usePin(pinId)` — Supabase 직접 쿼리
+- 로그인한 사용자가 확인되면 `usePin(userId, pinId)`로 핀을 조회한다. 상세 캐시는 계정별로 분리하며 계정 전환 시 편집 상태도 초기화한다.
 - **주요 컴포넌트:** `PinComposer` (편집 모드), `TimecodeInput`
 - **MVP 포함 여부:** Yes (P1)
 

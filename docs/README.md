@@ -97,6 +97,22 @@
 | [92 본 시기 기본값 저장 정정](92_watch_date_default_save_fixes_spec.md) | "내 감상"에서 별점만 저장해도 공개일·마지막 방영일이 본 시기로 저장되어 프로필 "올해 본 작품"·연도별 통계가 방영 연도로 세던 문제: 기록 없는 본 시기는 빈 칸, 마지막 본 시기 "오늘" 버튼, 빈 연도 "기록 안 함" | 구현·전체 검사·로컬 웹 M-1~M-3 통과. iOS 합성 렌더 통과, 기기 키보드 미확인. [검증 기록](development_next_steps.md#본-시기-기본값-저장-정정-docs92-2026-11-22) |
 | [93 저장 응답 지연 시간 제한](93_save_request_deadline_fixes_spec.md) | 응답이 오지 않으면 감상·핀 저장이 "저장 중"에 멈추고 뒤로가기가 막히던 문제: 저장 서비스(감상·본 시기·핀 저장·삭제, 핀 저장 전 확인)에 15초 abort 제한 `runWithSaveDeadline`, 조회·Edge 호출은 제외 | 구현·웹 M-1~M-2(합성 계정)·전체 검사 통과. iOS M-3 미확인. [검증 기록](development_next_steps.md#감상핀-저장-요청-시간-제한-docs93-2026-11-22) |
 | [94 핀 태그 입력 보완](94_pin_tag_input_fixes_spec.md) | 핀 작성·편집에서 "추가" 없이 저장하면 입력 중 태그가 버려지던 오류, "#"·쉼표 처리, 이미 쓴 태그 후보 칩, 연속 입력 키보드·저장 오류 낭독 | 구현·웹 M-1~M-2(합성 계정)·전체 검사 통과. iOS M-3 미확인. [검증 기록](development_next_steps.md#핀-태그-입력-보완-docs94-2026-11-22) |
+| [95 진행 입력 보존·상태 확인](95_progress_draft_and_status_confirmation_fixes_spec.md) | 미저장 회차 보존·웹 Space 선택·상태 확인, 검색→회차 저장·외부 상세 재진입 정정 | 구현·합성 정적 웹 통합 검증 완료. 네이티브·운영 저장 미확인 |
+| [96 회차 초안·시간 입력](96_input_draft_and_time_controls_fixes_spec.md) | 저장 실패 초안 보존·재시도, 시간 지우기·메모로 다음 입력·실패 안내 노출 | 구현·합성 웹 검증 완료. 실제 앱 키보드·운영 저장 미확인 |
+| [97 회차 핀 작품 범위](97_episode_pin_content_scope_fixes_spec.md) | 회차 핀 조회·캐시·생성/편집 무효화에 작품 ID 포함, 다른 작품 회차의 핀 혼입 차단 | 구현·합성 웹3폭 검증 완료. 실제 앱·운영 DB 미확인 |
+| [98 인물 상세 첫 렌더](98_person_detail_hydration_fixes_spec.md) | 배우 링크 직접 접속·새로고침 #418 정정, 기존 로딩/없음/실패 상태 보존 | 구현·합성 정적 웹3폭 검증 완료. 실제 기기·운영 호스팅 미확인 |
+| [99 시즌 진도 완료 제안](99_season_progress_completion_suggestion_fixes_spec.md) | 라이브러리 모달의 시즌 부분 진도를 작품 전체 절대 회차로 비교하던 완료 제안 정정 | 구현·합성 웹6개 검사 완료. 실제 기기·운영 기록 미확인 |
+| [100 재귀 테스트 탐색](100_recursive_test_discovery_fixes_spec.md) | npm test의 깊은 테스트 누락·파일 배치별 scripts 루트 누락 방지, 명시 파일 탐색 실행 | 구현·격리 실패/제거 후 정상 진입 검증 완료. Node20/22·Windows 미확인 |
+| [101 모바일 입력 실패 안내 보존](101_mobile_input_focus_feedback_fixes_spec.md) | 시간 값이 같은 초점 이동에서 핀 저장 실패 안내가 사라지던 문제 정정, 낮은 화면의 입력·재시도 점검 | 구현·합성 Chromium 7개 검사 통과. 실제 Safari·iOS 키보드 미확인 |
+| [102 모바일 라이브러리 필터 예외](102_mobile_library_filter_layout_fixes_spec.md) | 검색·필터 범위에 맞춘 목록 수명, Galaxy 터치 에뮬레이션의 검색→회차→핀 저장·재조회 | 구현·모바일 통합3개/데스크톱2개 통과. 조건 해제 뒤 깊은 스크롤 복원은 기존 미해결, 실제 Galaxy 미확인 |
+| [103 라이브러리 검색 해제 복원](103_library_search_return_fixes_spec.md) | 검색 전 작품·위치 동결, 같은 조건의 검색 해제 복원·지연 취소·삭제 fallback | 102번 잔여 위치 문제 정정. headless 모바일/데스크톱22개·정책24개 통과, 실제 기기·OS 키보드 미확인 |
+| [104 탐색 복귀 조건·검색 전 위치](104_navigation_return_and_draft_fixes_spec.md) | 같은 탭의 실제 라이브러리 출발·상세 새로고침 복귀, 직접/다른 계정 분리, 복합 history 후 검색 전 원점 | 로컬 구현·핵심21+추가3·핀3·기존 목록22·전체2,028건 통과. 실기기·운영 미검증 |
+| [105 핀 초안 선택 복구](105_pin_draft_recovery_spec.md) | 웹 같은 탭의 핀 초안 명시 복구/버리기, owner·작품·실시즌/회차·편집 기준 격리, 같은 생성 ID 재시도 | 구현·합성 웹 검증 완료. 저장소 거부와 중복 재시도 확인, 실제 기기·운영 미검증 |
+| [106 방금 저장한 핀 보기](106_saved_pin_return_action_spec.md) | 신규 저장 성공의 정확한 핀을 목록 CTA로 명시 열기, owner/epoch·문맥·상세 focus | 구현·합성 웹 검증. 13.5에503/오프라인 조회 복구 후속, 실제 기기·운영 미검증 |
+| [107 핀 목록 상세 왕복 위치·초점](107_pin_list_return_position_spec.md) | 실제 핀 목록 출발·상세/작성 왕복의 ID/위치·행 초점, 문맥·history 격리 | 기준선6실패→합성 웹52건·전체2,071건 통과. 실기기·운영 및 일부 조합 미검증 |
+| [108 카드의 마지막 시청 시즌·회차](108_library_last_watched_episode_spec.md) | 실제 회차의 watched_at 기준 최근 시청 표시, 기존 배치/시즌 범위·누적 진도 보존, 미확정 추정 금지 | 로컬 구현·합성 headless 4폭 검증. 운영·실기기 미검증 |
+| [109 라이브러리 최근 시청순](109_library_recent_watched_sort_spec.md) | 실제 회차 체크 시각을 독립 파생해 전체 목록 정렬, 기존 공개일 정렬·필터·복귀 보존 | 로컬 구현·합성 4폭 검증. 운영·실기기 미검증 |
+| [110 출시 전 정리·묶음 커밋](110_release_prep_cleanup_spec.md) | 미커밋 docs/95~109를 내용 변경 없이 파일 단위 묶음 커밋(코드 커밋마다 임시 worktree 검사), 작업 기록 맨 위 최신순·목차 상태 용어·docs/08 `byEpisode` 예제·`.codex-attachments/` 무시, 출시 전 사람이 할 일 모음 | 실행 지시 작성(2026-11-27), 미실행 |
 | [장르 통계 설계](superpowers/specs/2026-05-03-genre-stats-design.md) | 장르 통계 설계 배경 | 참고: 현재 구현은 `src/hooks/useGenreStats.ts` 등과 대조 |
 
 ## 기록·과거 실행 지시
@@ -105,6 +121,7 @@
 |------|------------|
 | [implementation_notes](implementation_notes.md) | 2026-05-02 구현 기록. 당시 미구현·배포 상태를 현재 사실로 재사용하지 않음 |
 | [development_next_steps](development_next_steps.md) | 명세·날짜별 검증 증거와 남은 작업. 명세 번호나 기능명으로 해당 절을 찾는다 |
+| [배포 전 범위·검증 검토](predeploy_review_2026-11-26.md) | 2026-11-26, 전체 작업트리44개 합성 흐름·자동 검사·격리 빌드, 혼합 hunk/조건부 의존·별도 범위·미확인 자료 |
 | [21 모바일 QA](21_mobile_usability_qa_2026-09-09.md) | 2026-09-09 검증 범위와 로그인 이후 미검증 한계를 포함한 기록 |
 | [24 추천 복구 QA](24_search_recommendations_restore_qa_2026-09-10.md), [25 추천 503 QA](25_recommendation_503_fix_qa_2026-09-10.md) | 날짜별 기록. 25는 24 이후 후속 QA이며 현재 서버의 보증이 아님 |
 | [초기 Codex 프롬프트](codex_prompt.md), [설계 준수 수정 프롬프트](codex_implementation_prompt.md) | 참고 전용·중복 지시. 초기화/설치/과거 결함 단계를 통째로 재실행하지 않음 |

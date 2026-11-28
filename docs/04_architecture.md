@@ -1227,3 +1227,16 @@ Supabase 프로젝트 생성
 | TBD-008 | AniList/Kitsu rate limit 정책 | 확실하지 않음 — Unconfirmed. Edge Function 구현 시 확인 필요 | search-content EF 구현 전 |
 | TBD-009 | 외부 API 검색 타임아웃 기준 | 5초 권고 | search-content EF 구현 시 |
 | TBD-010 | 스포일러 블러 해제 영구 저장 여부 | 세션 내 유지만 (MVP). 영구 저장은 Phase 2. | Phase 2 |
+
+### 제공처 없는 비공개 작품 (117, 로컬 구현)
+검색 → 비공개 직접 등록 RPC → `user_manual_contents` → 라이브러리 하위 전용 목록/상세로 연결한다. 이 테이블은 사용자 소유권 RLS·최소 컬럼 grants를 적용하며 공개 `contents`/메타데이터 캐시/공유·통계 조인에 넣지 않는다. 외부 ID·시즌·회차를 생성하지 않고 직접 입력한 누적 시청 수만 저장한다. 직접 입력 상세의 정적 경로는 로컬 vercel.json의 UUID 한정 rewrite로 연결한다. 계약·운영 미적용과 검증 범위는 [117](117_private_manual_content_registration_spec.md)을 따른다.
+
+### 직접 등록 목록의 탐색 복귀 (127, 로컬 구현)
+
+직접 등록 목록의 query·행 ID/상대 위치·출발/상세 이력은 `manualListReturnStore`의 document/앱 메모리에 한 건만 둔다. 실제 본인 목록에서 연 상세와 원래 목록 entry가 맞을 때만 복원하고 계정 전환·무관한 경로·새 document에서는 권한을 지운다. 시청 기록/Query 캐시와 분리하며 URL·영속 저장·API 쓰기는 추가하지 않는다. [127 계약·검증 범위](127_manual_list_return_position_fixes_spec.md).
+
+명시 삭제 성공 ACK 뒤에는 해당 owner 목록 Query의 이전 GET을 취소하고 확인된 owner/id만 기존 캐시에서 제거한다. 후속 조회가 실패해도 삭제한 작품을 다시 표시하지 않으며 캐시가 없으면 새 빈 목록을 만들지 않는다. 활성 상세 캐시는 이탈 전까지 유지하고127의 탐색/계정 경계·기존 DB 계약을 보존한다. [128 합성 삭제 검증·범위](128_manual_delete_return_cache_fixes_spec.md).
+
+### 공식 별칭의 신규 검색 보완 (118, 로컬 구현)
+
+`search-content`의 primary 뒤에서 검증된 공개 별칭·ID의 누락만 보완하고 기존 병합·분류/국가/장르 필터로 보낸다. 별도 양성 검색 캐시는 source/매체/ID·제목/별칭/출처 fingerprint로 구분하고 재검증한다. 기존 원문 캐시·source 활성 정책·fallback 및 117 비공개 데이터 모델은 보존한다. 확정 ID 조회는 1페이지 최대 2개이며 provider 표시 제목·시즌을 생성하지 않는다. [118 계약·근거·검증 범위](118_verified_title_alias_search_fixes_spec.md).

@@ -71,6 +71,10 @@
 
 검색의 `ContentSearchBar` 필터 시트는 상단과 추천 헤더에서 공통으로 연다. 유형·장르·제작 국가를 텍스트 칩으로 여러 개 켜고 끄며, 배경·테두리·글자색으로 선택을 구분한다. 시각적인 체크 아이콘은 생략하고 접근성 `checked`는 유지한다. `useSearchFilterPreferences`가 현재 계정의 `profiles.search_filters` 저장에 성공한 뒤 `searchUiStore`에 반영한다. 서버 설정은 계정별 TanStack Query가 소유하고 시트의 미적용 선택은 로컬 draft다. 최초 설정 복원 전에는 제목 검색·추천을 막으며, 계정 전환과 늦은 응답을 구분한다. 선택 조건은 제목 검색과 빈 검색어 추천에 적용하고 유사 검색은 별도 조건을 유지한다. Query key·추천 요청 수명·FlashList key에는 정규화한 배열을 포함해 이전 조건의 페이지와 스크롤 위치를 섞지 않는다. 최근 검색어는 기기 저장소에서 계정별로 분리한다. 연도는 제목 검색과 추천에 함께 적용한다(41 D-9). 추천 요청·캐시·요청 수명·유지 슬롯·목록 key·표시/보충 개수에도 정규화한 연도를 포함하며, 목록 상태와 정렬은 제목 검색 전용이다.
 
+### 제공처 작품 주소로 검색 누락 복구 (116번)
+
+`app/search.tsx`의 제목 검색 결과 머리글은 `ProviderContentLookup`을 별도로 제공한다. 0건뿐 아니라 무관한 결과·일부 실패가 있어도 표시하며 일반 검색 필터와 구분한다. `providerContentLookup.ts`는 허용된 HTTPS AniList 애니·TMDB TV/영화·TVmaze 작품 주소에서 제공처와 숫자 ID만 추출한다. 입력 URL을 직접 호출하지 않고 기존 `getExternalContentDetail`의 공개 메타데이터 Query/인증된 상세 API를 사용한다. 응답의 제공처·ID·유형 일치를 확인한 결과만 기존 `SearchResultItem`·`openResult`·`addResult`에 연결하고 응답에 있는 시즌만 선택한다. 같은 주소의 명시적 실패 재시도는 기존 `forceRefresh` 경로를 사용한다. 계정·원래 검색어 변화/비활성은 진행 중 조회를 무효화하며 입력이나 결과를 새 영구 저장소에 넣지 않는다. 자유 입력 metadata·클라이언트 contents 쓰기·제공처 미등록 작품 생성은 지원하지 않는다. 실제 검증 범위와 남은 한계는 [116번](116_search_provider_lookup_fixes_spec.md)을 따른다.
+
 ### 라이브러리 출발·복귀 수명 (104번 후속 승인)
 
 `library.tsx`의 실제 작품 카드 이동이 `libraryReturn` 식별자와 현재 조건·목록 앵커를 `librarySearchReturnStore`에 연결한다. 검색 전 원점은 현재 검색 결과의 위치와 별도 보관한다. Zustand가 계정별 UI 세션을 소유하며 웹은 같은 탭의 `sessionStorage`로 상세 새로고침을 견딘다. 감상/핀 초안·인증정보와 서버 응답은 저장하지 않는다.
@@ -2423,3 +2427,18 @@ export const tokens = {
 | FE-TBD-006 | `expo-image` vs React Native Image | expo-image 사용 (blurhash 지원) | 이미지 컴포넌트 구현 시 |
 | FE-TBD-007 | Bottom Tab FAB 위치 (핀 추가 FAB) | 핀 목록 화면 우하단 고정 | 탭 레이아웃 확정 시 |
 | FE-TBD-008 | 에피소드 진행률 Optimistic Update 롤백 UX | 실패 시 토스트 + 체크 원복 | 에피소드 화면 구현 시 |
+
+### 비공개 직접 등록 경로 (117)
+`app/search.tsx` → `/library/manual/new`, 라이브러리 → `/library/manual` → `/library/manual/[id]`. `ManualContentScreens` → `useManualContents` → `services/manualContents` → 별도 `user_manual_contents`/invoker RPC를 사용한다. Query 키는 `manual-contents, owner, list|detail, id`이며 공개 `useContent`/LibraryListItem을 재사용하지 않는다. 계정별 화면 재마운트·세션 검사·RPC expected_owner 검사로 늦은 응답과 세션 교체를 구분한다. 직접 등록 상세의 새로고침은 로컬 vercel.json의 UUID 한정 rewrite를 사용하며 new 경로는 제외한다. 기존 검색·공개 작품·목록 복귀의 데이터 계약은 유지한다. [117 계약과 검증 범위](117_private_manual_content_registration_spec.md).
+
+### 직접 등록 목록의 위치 복귀 (127)
+
+`ManualContentScreens`의 실제 행 열기 → `useManualListReturn.captureOpen` → 메모리 `manualListReturnStore`에 owner/query/sourceEntry·detailEntry/visit·ID/상대 Y를 연결한다. root의 커밋된 경로 관찰과 popstate bridge가 같은 상세/원래 목록 entry의 왕복만 구분한다. hook은 현재 query를 먼저 적용하고 Query·FlashList 측정 준비 뒤107의 ID/이웃·offset 순수 helper로 bounded 복원한다. 사용자 입력/스크롤·재조회는 job을 취소하고 새 query/위치를 다음 검증된 visit의 기준으로 삼는다. 명시 목록·삭제 성공은 검증된 detail 출발이 있을 때만 back, 나머지는 기존 기본 목록이다. 새로고침·계정 전환에는 복원 권한이 없고 외부/영속 저장·API 쓰기/공용 핀 store 변경은 없다. [127 결과·미검증](127_manual_list_return_position_fixes_spec.md).
+
+`useDeleteManualContent`의 성공 처리는 현재 계정 확인→정확한 owner list Query cancel/await→계정 재확인→기존 캐시의 확인된 owner/id 제거→기존 detail refetch:none/list invalidate 순서다. undefined는 새 Query/빈 캐시를 만들지 않고, 상세 Editor는 guard.leave가 실행될 때까지 유지한다. API/SQL·127 복원 hook/store는 변경하지 않는다. [128 실제 합성 DELETE/후속 실패 결과](128_manual_delete_return_cache_fixes_spec.md).
+
+삭제 후 필터 결과0에서 검색을 해제할 때 데이터는 남았지만 셀이 나타나지 않는 경로는, useManualListReturn.onQueryChange의 empty→positive 조건에서만 FlashList의 공식 clearLayoutCacheOnUpdate를 다음 렌더 전에 호출한다. TextInput/목록을 remount하거나 강제 스크롤·추가 조회하지 않는다. 이 효과를 GET 기반의 모든 empty 전환으로 확대하지 않는다. [128 D-5·재현 결과](128_manual_delete_return_cache_fixes_spec.md).
+
+### 공식 별칭·정확 제목 검색 (118)
+
+`useContentSearch`의 query/filter/page 키 끝에 `verified-title-alias-v1`을 더해 이전 응답 계약과 분리한다. Edge는 `verifiedTitleAliasData` → `verifiedTitleAliases` → `verifiedTitleAliasResolution`/`verifiedTitleAliasLookup`으로 공개 ID를 보완한다. `app/search.tsx`는 기존 필터/등록 identity를 유지한 결과에 `prioritizeExactSearchTitles`를 적용한다. 표시 중인 requestQuery의 정확한 제목·확인 별칭 그룹이 먼저, 각 그룹 안에서는 선택한 날짜순이다. 늦은 검색 취소·주소 등록·개인 직접 등록은 기존 경로를 사용한다. [118](118_verified_title_alias_search_fixes_spec.md).

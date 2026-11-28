@@ -2,6 +2,261 @@
 
 검사 선택은 [변경 종류별 검증](../README.md#변경-종류별-검증)을 따른다. 작업 기록은 저장소 루트에서 `rg -n "^## .*docs/86" docs/development_next_steps.md`처럼 명세 번호나 기능명으로 찾는다.
 
+
+
+
+## 직접 등록 삭제 성공 후 캐시·검색 해제 (docs/128, 2026-11-27)
+
+127의 미검증 삭제 성공 복귀를 실제 앱의 합성 DELETE로 확인했다. 같은 소스558의127-v2 export를 초기 재현에 재사용했고 새 빌드는 하지 않았다. 준비 실패2건(candidate-only guard·복사 중 loopback 치환)은 브라우저/DELETE 전이며 별도 원자료다. 실제 기준선1건은 DELETE200/정확ID ACK·서버90→89인데 list503 뒤 삭제 카드가 DOM1/Y71/scroll6500과 초점으로 남는 결함을 재현했다.
+
+useDeleteManualContent.onSuccess에서 exact owner list cancel/await→계정 재확인→기존 캐시의 확인된 owner/id만 제거→기존 invalidate 순서로 수정했다. undefined는 새 빈 캐시를 만들지 않고 다른 행·계정·순서/값을 보존한다. 상세 cache를 null로 만들지 않아 기존 Editor alive/guard.leave·127 source 복귀를 유지했다. API/SQL·권한·0행 재삭제·실패 입력·기존 Query 키/설정은 그대로다.
+
+후보 첫3폭3/3·나머지5/6으로8통과 후, DELETE[]+필터 마지막0→검색 해제에서 남은A25가 보이지 않는1건이 남았다. 실패1건 재검증0/1과 별도 읽기 진단을 분리했다. 양 fiber 분기 props.data1·공유 ref.current items/rows1/빈 query·ready/focused인데 DOM0,1px resize도 무효였다. 활성분기 독립확정·정확한 upstream 내부 원인을 주장하지 않으며 진단 Node0을 기능 통과로 세지 않았다.
+
+설치 FlashList의 공식 before-render 계약에 따라 query 변경의 empty→positive일 때만 clearLayoutCacheOnUpdate를 호출하는1줄을 별도 trial에 추가했다. 실패1건 **1/1**로 input DOM/초점 유지·추가 GET0·남은A25 표시와 이어 전체0까지 통과해 동일1줄을 원본에 반영했다. 원본558소스는 성공 trial과 바이트 일치하며 remount/강제scroll·API/영속 저장·의존성/설정 변경은 없다. GET만으로0→양수가 되는 다른 경로까지 해결했다고 확대하지 않는다.
+
+최종 **고유9동선 통과(8+1)** 이며 단일9/9 실행이 아니다.3폭 삭제 ACK→목록503/수동200에도 삭제ID0·같은 source/query·이웃Y71/287·초점, 끝 항목 이전 이웃,0행 성공/필터0/전체0·검색 해제, 확인 취소/503005 보존·busy 중복/명시 재시도, 옛 owner GET net::ERR_ABORTED 뒤 재등장0, cold noCache503의 기존 ErrorState, held A DELETE 뒤 SDK B 전환/늦은 A 완료의 B 보존을 확인했다. 빈 목록 BODY 초점은 관찰값이며 AT/제목 초점 완전 검증이 아니다.
+
+최종 코호트의 합성 DELETE11(20010·의도5031/[]성공1)·fixture 제거9, listGET시도22=완료21+예상취소1·detailGET11이다. 다른 API 쓰기·비허용 외부·fixture/페이지/수화 오류0이며 실제 사용자/운영 기록은 삭제하지 않았다. SDK/HTTP 합성 검증과 실제 DB/Auth/JWT/RLS를 구분한다. 최초 관련42/42·후속21/21·최종 타입/린트·기본/공식API trial 격리 export0(기존 EpisodeProgressCard:71 경고1), 최종 QA 구문/파일 lint0·문서 guard5/5·8파일 범위 감사를 확인했다. 전체 앱 테스트·117 DB/등록 전체·127 전체는 반복하지 않았다.
+
+제품 hook2·새QA1·명세/04/08/목차/이 기록5의 **8파일** 범위다. 기존87변경 중 비대상81·HEAD/인덱스·기존 서버와 old QA/SQL을 보존하고 새 기록/흐름 설명만 덧붙였다. 원자료·버전/실측/해시·최종 검사는 `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-delete128-scwz79qp/evidence`에 분리한다.
+
+실기기/iOS·Android 키보드/inset·글자 확대·실제 낭독기·Safari·375/768 새 표본·실제 DB/RLS/SQL DELETE·운영/동시 실사용은 미검증이다. Mac GUI/캡처·기존 서버·원격/운영/배포 상태·stage/commit/push/배포는 사용하지 않았다. 다음 읽기 후보는 직접 등록의 필수값 오류와 해당 입력/분류 연결이며 실제 모바일 UI 결함으로 아직 확정하지 않았다. 이번에는 확인한 삭제 흐름 외 별개 UX를 구현하지 않았다.
+
+## 직접 등록 상세→목록 위치 복귀 (docs/127, 2026-11-27)
+
+126의 실제 독립 비교1쌍을 재사용해 같은 기준선은 반복하지 않았다. 기존125/126에서 검색은 남지만 scroll6500/Y71→각440/Y6131·516/Y6055로 위치가 유실됐던 문제다. 실제 행 열기에서만 owner/query/sourceEntry·정확한 detailEntry/visit·ID/상대 Y를 manual 전용 메모리 한 건에 기록했다. 공용 핀/목록 store를 바꾸지 않고107의 순수 ID/이웃·offset·history helper와 준비 후 bounded 복원 패턴을 재사용했다. 새 URL 파라미터·외부/영속 저장·API 쓰기는 없다.
+
+v1 첫3폭3/3에서 헤더/브라우저 Forward→Back의 원래 query/같은 ID/Y·버튼 초점을 확인했다. 독립 검토로 기존 명시 목록/삭제 성공의 replace가 상세 entry를 유지해 복원 권한을 잃는 경계를 찾아, v2에서 정확한 owner/대상/detailEntry·detail phase만 원래 entry로 back하고 나머지는 기존 기본 목록으로 가도록 보완했다. dirty 이탈 확인·진도/삭제 서비스·DB 권한은 보존했다.
+
+최종v2 **단일10/10·종료0**이다. 남은7만 고르려던 QA 정규식이 첫3도 포함해 실제 v1 3+v2 10=13실행·고유10이 됐으며 추가 재실행은 하지 않았다.3폭 headerBack/Forward→Back의 query·ID/Y·scroll6500·초점, 복귀 후 새 검색/scroll의 다음 visit 반영, RAF 보류 중 Tab+wheel 결합 취소, 합성 GET으로 삭제된 앵커의 이웃/모두 빈 목록0, cold 직접 진입·reload 기본값, SDK A→B→A 권한 초기화,126 실패 재시도/prepend, 명시 목록 dirty005 버림 취소/확인·source 복원을 확인했다. Tab/wheel을 독립 검증이나 네이티브 키보드로 표현하지 않는다.
+
+최종v2 목록 GET18(20017·5031)·상세 GET16 모두 fixture 완료이며 취소0, API 쓰기·비허용 외부·fixture/페이지/수화 오류0이다. 계정 전환은 실제 SDK subscriber/Query clear 경로지만 합성 계정·intercepted HTTP이며 실제 Auth/JWT/RLS 증명이 아니다. 늦은 A GET은126 취소/같은 Query·서비스·새 owner 초기화 소스 근거를 재사용했고 이번 신규 보류 응답은 없다. 복원용 새 영속 저장은 없으나 기존 Auth/104 storage 동작을 전체 쓰기0으로 세지 않는다. 최초 관련86/86·v2 helper12/12·최종 타입/린트·v1/v2 격리 export0(기존 EpisodeProgressCard:71 경고1)이며 기존 순수/ARIA 근거를 재사용했다. 전체 앱 테스트·117 DB/등록 전체는 반복하지 않았다.
+
+제품5·pure test1·새QA1·명세/04/08/목차/이 기록5의 **12파일** 범위다. 기존81변경 중 비대상75·HEAD/인덱스·기존 서버를 보존하고 원본과 최종 후보558소스·정적80파일 불변, 최종 QA 구문/파일 린트0·문서 guard5/5·diff 감사를 확인했다. 기존04/08/목차/작업 기록은 새 절/행만 추가하며 공통 도구·기존 QA·SQL은 보존했다.
+
+실기기/iOS·Android의 키보드/inset·글자 확대·실제 낭독기·Safari·375/768 새 표본·실제 DB/Auth/RLS/운영 저장은 미검증이다. 직접 등록 상세의 명시 목록과 같은 helper를 쓰는 삭제 성공 callback은 소스로 확인했으나 실제 DELETE 후 복귀는 실행하지 않았다. 무관 화면→같은 상세의 SPA 새 entry는 UI 링크가 없어 pure/소스 근거만 있다. 다음 후보는 별도 합성 환경의 명시 삭제 성공 뒤 생존 이웃 복귀 확인이다. Mac GUI/캡처·기존 서버·원격/운영/배포 상태·stage/commit/push/배포는 사용하지 않았다. 명령·버전·실측/해시 증거: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-return127-nfi04wo3/evidence`.
+
+## 직접 등록 목록 실패·하단 수동 복구 (docs/126, 2026-11-27)
+
+125의 다음 후보를390px 기준선2/2로 확인했다. 합성90행·긴 검색어·깊은 목록에서 stale/visibility GET503 후 검색어와 stable ID …126024의 Y71은 유지됐다. header242→270/scroll6500→6528은 기존 FlashList MVCP의 정상 보정이다. 그러나 경고는 viewport 밖 헤더에 있고 retry0이었다. 이후 기존 focus200+prepend도 위치를 유지했으며 수동 복구로 세지 않았다. 무캐시 최초503→기존 retry200은 정상 대조다.
+
+목록 화면 한 함수에만 캐시가 있을 때 항상 남는 하단 재조회 Action을 추가했다. 실패·읽는 중·정상 이름/polite·busy, handler guard와cancelRefetch:false를 사용하며 native disabled·앱의 별도 scrollTo/초점 복원은 추가하지 않았다. cached[]도 유효하게 다루고 실패한 빈 캐시/검색0은 이전 목록임을 안내한다. 현재 query·ID key/FlashList·owner별 mount·서비스/Query·117 SQL·124/125 상세 입력/ACK·명시 저장은 보존했다.
+
+후보 최초9개 중7통과·2실패다.1440의 목록 밖 wheel좌표 준비 오류만 고쳐 해당1건을 통과시켰다. 수동 복구 등 **고유8동선 통과(7+1)** 이며 단일9/9 실행이 아니다.320/390/1440의 깊은 목록503→수동200+prepend에서 같은 검색/ID/Y·버튼44px/넘침/가림0·키보드 초점, held GET 연타1요청/재실패·다음 성공, 조회 중 wheel 뒤 새 검색/입력 초점·현재 결과 위치, cached[]/검색0·무캐시 구분, SDK A→B 전환/예상 A GET ERR_ABORTED 뒤 늦은 응답 오염0을 확인했다. 실제 로그인·JWT/RLS·DB 증명이 아니다.
+
+별도 상세 왕복1건은 검색은 남지만 위치 복귀 실패이며 보정 재검증·0~900ms 표본에도 남았다. toolbar/실패 조작 없는 동일 독립 왕복1쌍에서 변경 전125와후보126 모두 scroll6500/Y71→각440/Y6131·516/Y6055로 재현돼 기존 별도 결함으로 분리했다. 진단 exit0은 관찰 완료이지 복귀 통과가 아니다. 이번 범위에서 복귀 코드를 바꾸지 않았고, 이 문제가 다음 우선 후보다.
+
+관련58/58·타입/린트·격리 export0(기존 EpisodeProgressCard:71 경고1),554소스 원본 일치·80파일dist 불변을 확인했다. 최종 QA 구문/파일 린트0·문서 guard5/5·5파일 범위/기존79변경 중 비대상76·HEAD/인덱스 보존을 확인했다. 문서 guard 최초4/5는 새 절 삽입이 소개문의 rg 예제에 들어간 원인을 고쳐 기존 원문 보존 후5/5로 재검증했다. 통과8동선의 목록 GET 시도24 중 fixture 완료23(20015·5038)과 예상 계정 전환 취소1을 구분하며 쓰기0이다. 제품1·새QA1·명세/목차/이 기록3만 대상이며 새로운 pure 구현 복제 테스트·전체 앱 검사 반복은 하지 않았다.
+
+실기기/iOS·Android 키보드/inset·글자 확대·실제 낭독기·Safari·375/768 새 표본·물리 네트워크·실제 Supabase/Auth/RLS·운영 저장은 미검증이다. scroll만 변경 후 응답·삭제된 앵커/완전 재정렬 표본도 이번엔 실행하지 않았다. Mac GUI/캡처·기존 서버·원격/운영/배포 상태·stage/commit/push/배포는 사용하지 않았다. 원자료/명령/해시 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-list126-qpgleadq/evidence`.
+
+## 직접 등록 상세 캐시 실패·수동 복구 (docs/125, 2026-11-27)
+
+124의 다음 후보를390px 기준선3/3으로 확인했다. 캐시200·회차3 뒤 실제 stale Query GET503이면 clean3 또는 dirty005·초점·쓰기0은 유지되지만 실패 안내/재시도0이었다. 최초 무캐시503의 기존 ErrorState→명시200은 정상 대조다. 이를 위해 캐시/편집기를 지우지 않고 현재 owner:id Query의 실패/진행 flags와 cancelRefetch:false 수동 GET만 연결했다. 경고는 이전 값과 작성 중 입력을 구분하고, 성공하면 경고만 사라지며 동일 Action을 유지한다.
+
+최초 UI8선택6통과·320/1440 키보드 초점2실패였다. 진단2건은 동일 버튼 DOM이라도 native disabled 전환 때 BUTTON→BODY가 되는 것을 확인했다. 제품1파일 내부 Action에 optional loading/aria-busy를 전달하고 읽는 중에는 로딩 label·handler guard·Query 요청 재사용으로 중복을 막았다. 저장/삭제 busy의 native disabled·동기 lock는 그대로다. 강제 focus/복원 effect는 추가하지 않았다.
+
+최종v2 단일 **8/8** 통과:3폭의 dirty005·경고/polite·필드 보존·44px/넘침0,320/1440의 loading/success 버튼 초점·390의 사용자가 옮긴 입력 초점, 연타 held GET1·반복503/명시200·쓰기0, 최초 오류/성공null 구분,clean GET7→PATCH7, busy 읽기 차단·늦은 GET ERR_ABORTED/ACK11 회귀를 확인했다. 최종 상세GET25·목록GET16·명시PATCH3(정상 상태변경1/기존 ACK 회귀2), 조회/편집만의 쓰기·등록/삭제/핀/기타 쓰기0·fixture/페이지/수화/비허용 외부 요청0이다. offline은 navigator.onLine와 event만 합성했고 물리 네트워크는 변경하지 않았다.
+
+관련58건·최종 ARIA28 재검사/타입/린트/export0(기존 EpisodeProgressCard:71 경고1),554소스 원본 일치·최종UI 전후80파일dist 불변이다. v1/진단/v2 원자료를 분리했고 기존 순수 로직은 재사용했으며 전체 앱 테스트는 반복하지 않았다. 제품1·새QA1·명세/목차/이 기록3의 **5파일** 범위로, 기존77변경 중 편집기/목차/기록 외74파일·HEAD/인덱스를 보존했다. 이번 차이를 제거해 시작 편집기 원문도 확인했다.124 rebase·owner/id·query/hook·서비스·파서/SQL·쓰기/이탈 정책은 유지했다.
+
+실제 Supabase/Auth/RLS·계정 전환 UI·실기기/실제 낭독기·Safari·OS 초점/키보드·물리 네트워크/장시간 무응답은 미검증이다. 성공null은 기존 없음 정책이며 새 초안 복구를 만들지 않았다. Mac GUI/캡처·기존 서버·원격/운영/배포 상태·stage/commit/push/배포는 사용하지 않았다. 다음 독립 후보는 캐시가 있는 직접 등록 목록의 검색어/보던 위치를 유지하는 수동 복구이며 아직 해당 실패 흐름을 확인하지 않았다. 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-cached125-qnwg6nkb/evidence`.
+
+## 직접 등록 진도 재조회·기록 보존 (docs/124, 2026-11-27)
+
+제목/구분 정정은117 D-3의 삭제 후 재등록 및status/count만 UPDATE 권한과 명시적으로 충돌하므로 정책·rename·migration을 바꾸지 않았다. 사용자 허용 범위 안에서 직접 등록 신작의 기록 흐름으로 전환했다. 기준선390px2건에서 실제 stale Query GET7인데 clean 입력3이 남아 상태만 저장한 PATCH3이 합성7을3으로 덮는 문제를 재현했다. dirty5는 같은GET7 뒤에도 유지되는 정상 대조다. Clock31초/document visibilitychange로 설치 Query의 실제 재조회를 유발했으며 Query 캐시/훅 직접 주입·실제OS 창 초점이 아니다.
+
+source/draft/baseline의 필드별 exact rebase로 clean 상태·회차만 갱신하고 raw 입력은 보존한다. busy 중 source는 종료 후 처리하고 성공 ACK는 즉시 기준값으로 확정한다. 같은 owner:id detail만 ACK cache 반영 전에 취소하고 await 뒤 현재 계정을 다시 확인해 늦은 GET 역행을 막는다. 다른 Query의 광범위 취소·서비스/SQL·누적 회차/NULL0·중복/소유권/이탈·명시 저장 정책은 변경하지 않았다.
+
+후보 최초8선택4통과 뒤 목록 중복 DOM과 기존 서비스 오류 문구에 대한 QA 기대만 보정해 실패4건만4/4 재검증했다. 고유 **8동선(4+4)** 이며 최종 단일8/8 실행이 아니다.320/390/1440px GET7→입력7/clean→상태 PATCH7·목록 제목/구분 검색·새로고침, raw005/clean상태·NULL/0/blank 의도, pending GET 뒤503 후 clean상태갱신/dirty9보존·수동 재시도, 같은GET 실제 ERR_ABORTED/ACK9 보호·옛 응답 시도 뒤 역행0, 두 ID의 초안 이탈 취소/명시 버림·혼입0을 확인했다.
+
+고유8건 PATCH8(성공7/합성503 1), 실제12실행 PATCH12(성공10/503 2)는 독립 fixture 재검증 수를 분리했다. 재조회/입력 자동쓰기·등록RPC·삭제/핀/관계 쓰기0, fixture/페이지/수화/비허용 외부 요청0·제품/정적80파일 불변이다. 시작 전 migration이 웹 후보에 있다는 사전 점검 가정은 원본 SHA 불변으로 바로잡았고 SQL은 복사/실행하지 않았다.
+
+기존 utility/4테스트 원문+새5회귀9/9, 관련58건·typecheck/lint·격리 export0(기존 EpisodeProgressCard:71 경고1)·554소스 원본 일치다. 제품3·순수테스트1·새QA1·명세/목차/이 기록3의 **8파일** 범위며 기존75변경 중 대상6파일 외69파일·HEAD/인덱스를 보존했다. 대상 Screen/hook 차이를 제거한 원문 및 utility/4테스트 prefix도 확인했다. 전체 앱 테스트·117 등록/SQL 전체는 반복하지 않았다.
+
+실제 Supabase/RLS/Auth·운영 migration·서버 CAS/동시편집·실기기/AT·OS 초점/키보드·Safari는 미검증이다. Mac GUI/캡처·기존 서버·원격/운영/배포 상태·stage/commit/push/배포는 사용하지 않았다. 다음 독립 후보는 캐시가 있는 직접 등록 상세의 최신 조회 실패/오래된 값 안내이며 아직 화면에서 확인하지 않았다. 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-manual124-ec6ts4m9/evidence`.
+
+## 입력 수정 뒤 감상 오류 안내 (docs/123, 2026-11-27)
+
+122의 다음 후보를390px 기준선3건으로 확인했다. 후기200/날짜503 뒤 새9점·후기/소감·flag를 편집해도 ‘저장된 상태’가 남았지만 저장값은8점/직전 텍스트/false였다.13월/32일 오류는 무관 후기 편집에서 유지되는 것이 정상이었으나 월07/일08로 고쳐도 이전 문구가 다음 저장 전까지 남았다. 한글 서버 오류가 날짜 편집 뒤 유지되는 정상 경로도 대조했다. 편집만의 추가쓰기0이다.
+
+오류를 날짜 scope/raw snapshot과 persistent 원문/확인된 감상 snapshot으로 구분하는 순수 helper를 연결했다. 관련 날짜가 바뀌면 옛 로컬 오류만 숨기며 유효 판정·자동 저장은 하지 않는다. 무관 편집/다른 날짜는 오류 유지, 원값 복귀는 재표시다. 새 후기4필드가 확인된 snapshot과 다르면 앞선 저장 사실과 새 수정 미저장을 함께 알린다. 원래 서버/오프라인·93 원문은 입력 편집으로 지우지 않는다. 모든 setDraft를 감지하는 초기화 effect·새 저장소·새 검증 규칙은 없고121/122의 쓰기·dirty/이탈/잠금은 유지했다.
+
+최종 단일 실행 **7/7** 통과:320/390/1440px의 새 편집/정확 원복·날짜만 편집·서버 원문·초점/이탈 취소·명시 버림 reload/명시 저장 복원·문구/버튼 스크롤 접근·가로 넘침0, 새 후기 유지 재시도·최종 값 복원을 확인했다. last/first/range의 관련/무관 raw범위를 구분했고14월은 숨김 뒤 명시 재제출에도 계속 차단(API0)됐다. 서버 오류는 입력 후 유지되고 성공 재시도 뒤만 해소됐다. 후기POST9(성공8/합성실패1), 날짜PATCH11(성공7/합성실패4), 입력만의 추가쓰기·삭제/핀/관계 쓰기0이다. timeout 문구 합성2회는 실제15초 abort로 세지 않았다.
+
+순수8/8·관련71건·typecheck/lint/격리 export0(기존 EpisodeProgressCard:71 경고1),554소스 원본일치·UI 전후80파일dist 불변·fixture/페이지/수화/비허용 외부 요청0이다. 전체 앱 테스트는 반복하지 않았다. 제품2·새순수테스트1·새QA1·명세/목차/이 기록3의 **7파일** 범위며 기존71변경 중 대상 편집기/목차/기록 외68파일·HEAD/인덱스를 보존했다. 이번 오류 변경만 제거해 기존 편집기 원문과 같은지도 확인했다.
+
+실제 DB/Auth/JWT/RLS·실기기/실제 낭독기·Safari·OS 키보드·실제15초 abort는 미검증이다. Mac GUI/캡처·기존 서버·원격/운영/배포 상태·stage/commit/push/배포는 사용하지 않았다. 다음 독립 후보는 빈 감상 안내 후 내용을 입력했을 때의 문구 갱신이며 아직 화면에서 확인하지 않았다. 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-error123-gghlorld/evidence`.
+
+## 감상 부분 저장 실패·재시도 (docs/122, 2026-11-27)
+
+121의 다음 후보를 합성 화면390px에서 확인했다. 실제 한 제출은 후기→날짜 고정이다. 후기200/날짜503 뒤 재시도는 같은 payload·ID의 후기를 또 POST하고 날짜200, 후기503은 날짜0 뒤 정상 재시도였다. 이전 날짜성공 뒤 새 후기실패는 별도 제출이며 기존 날짜 추가쓰기0이다. 최초3건 중2건 통과,③의 다중 토스트 대기만 보정해1건 재검증했다(고유3경로2+1). 합성 행은1개였고 행중복이 아닌 추가upsert 요청 문제다.
+
+후기4필드 exact dirty를 순수 helper로 분리해 확인된 기준값과 다를 때만 후기 저장한다. 전체 dirty의 날짜 비교·공백 원문·소수 점수·성공 응답 반영은 그대로다. 날짜 실패 단계에서 현재 후기가 저장된 것이 확인되면 ‘별점과 후기는 저장된 상태예요.’와 본 시기 오류를 표시한다.93의 불확실/시간초과 원문과121의 !hasReviewInput retained 조건은 보존했다. 후기 실패/불확실 응답은 성공으로 보지 않으며 재시도 전 새 편집은 다시 저장한다.
+
+최종 후보 단일 실행 **7/7** 통과:320/390/1440px 부분 성공→날짜 재시도에서 후기총1·추가0, 초안/이탈 취소·복원·성공 후 reload/헤더 불필요 확인0·가로 넘침0이다.390에는 같은93 timeout 문구를 담은 합성503을 한 번 추가해 원문 보존을 확인했으며 실제15초 abort는 아니다. 후기먼저 실패/date0, 부분 성공 뒤 새후기503에 과거 성공 안내0/새 초안 보존→재저장, 이전 날짜성공 뒤 후기실패/재시도에서 날짜 추가0,121 전체 비움/날짜실패·재시도/retained 안내도 통과했다.
+
+7동선 후기POST10(성공7/합성실패3), 날짜PATCH13(성공7/합성실패6)이며 삭제·핀·관계 쓰기0이다. 개별 정상 재시도의 중복POST0과 전체 독립 흐름 집계를 구분했다. fixture/페이지/수화/비허용 외부 요청0·제품/정적80파일 불변,552소스 원본일치를 확인했다. 기존8순수 테스트 원문+새3개11/11·관련60건·typecheck/lint/격리 export0(기존 EpisodeProgressCard:71 경고1), 전체 앱 테스트는 반복하지 않았다.
+
+제품2·기존 순수 테스트1·새QA1·명세/목차/이 기록3의 **7파일** 범위다. 기존67변경 중 편집기/목차/기록 외64파일·HEAD/인덱스를 보존하고 대상 파일도 이번 차이를 제거해 이전 원문을 확인했다. 실제 Supabase DB/RLS/Auth·실기기/AT·Safari·OS 키보드·실제15초 abort는 미검증이다. Mac GUI/캡처·기존 서버·운영/원격/배포 상태·stage/commit/push/배포는 사용하지 않았다. 다음 독립 후보는 입력 수정 후 이전 오류 안내의 문맥 갱신이며 아직 재현하지 않았다. 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-partial122-m_bhl1yu/evidence`.
+
+## 전체 감상 비움 뒤 날짜 저장 안내 (docs/121, 2026-11-27)
+
+120의 다음 후보를 합성 후기 화면390px 2건으로 확인했다. 기존7점·후기·소감을 모두 비우면 날짜 동일은 오류/쓰기0이지만, 날짜도 변경하면 후기POST0·날짜PATCH1 뒤 ‘내 감상을 저장했어요.’가 표시됐다. 빈 초안은 남고 새로고침 때 기존 감상이 돌아와 삭제가 된 것으로 오해할 수 있었다. 명시 감상 삭제 버튼은 없고 목록 삭제는 별개이며 누르지 않았다.
+
+편집기의 기존 성공 callback에 기존 감상 유지 boolean만 전달하고 부모가 true일 때 ‘본 시기만 저장했어요. 기존 별점과 후기는 그대로 남아 있어요.’를 표시한다. false는 기존 문구다. 삭제·빈 감상 저장·날짜 저장을 차단하거나 자동 초기화하지 않았고, 원래 요청/검증·dirty·취소·오류·Query·계정 범위를 유지했다. 이번 차이를 제거하면 기존 편집기 해시와 부모 HEAD 바이트가 정확히 복원된다.
+
+최초 후보7/7 통과 후3폭의 실제 reload 수용 기준을 보강해 해당3건만3/3 재검증했다. 고유 **7동선**이며 최종 파일의 단일 전체7/7 실행으로 쓰지 않는다.320/390/1440px에서 새 안내의 웹 AX alert/넘침0·날짜1회/후기0·이탈 취소/명시 버림·기존 감상+새 날짜 복원을 확인했다. 감상 없음/내용 없는 기존 행은 일반 안내,4.5점을 남긴 부분 비움은 후기1회/null문자/소수 보존, 날짜503은 성공 안내0·초안 유지→수동 재시도 성공 후 정확한 안내였다. 고유7건의 후기POST1성공·날짜PATCH7(성공6/의도한503 1), 삭제·핀·추가 관계 쓰기0이다. 보강3실행은 독립 fixture 날짜각1회이며 고유 집계와 분리했다.
+
+관련51건·typecheck·lint·최종 격리 export 종료0(기존 EpisodeProgressCard:71 경고1). 제품 복사 전 사전 export는 후보 검증에서 제외하고 최종552소스의 원본 일치·합성 URL/새 문구·UI 전후80파일dist 불변을 확인했다. 최종 문서·QA 구문/린트·링크·diff·HEAD/인덱스·비대상 변경을 확인했다. 전체 앱 테스트는 반복하지 않았다.
+
+제품2·새QA1·명세/목차/이 기록3의 **6파일** 범위다. 기존64변경 중 대상 편집기/목차/기록 외61파일을 보존하며 대상 파일의 기존 내용도 이번 차이만 제거해 동일함을 확인했다. 실기기/실제 낭독기·Safari·OS 키보드·운영 Auth/DB/RLS·새15초 시간초과와 장시간 pending 전체 입력 조합은 미검증이다. Mac GUI/캡처·기존 서버·운영/원격/배포 상태·stage/commit/push/배포는 사용하지 않았다. 다음 독립 후보는 감상+날짜의 부분 성공 안내이며 아직 재현하지 않았다. 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-review121-2p8352ar/evidence`.
+
+## 별점 선택기 접근성 이름 (docs/120, 2026-11-27)
+
+119의 다음 후보를 실제 후기 입력 화면에서 확인했다. 수정 전390px AX 이름은 숫자1~10뿐이고 이름 있는 group도 없었다. pressed·Space/Enter/클릭·같은 점수 null 해제·초점·쓰기0은 이미 정상이었다. RatingInput에 `별점 N점, max점 만점` 이름 prop1줄만 추가했다. 이 줄을 제거하면 HEAD 원문과 같으며 ContentReviewEditor·선택 상태 함수·onPress·disabled·스타일·저장 정책은 바꾸지 않았다.
+
+최종 격리 export의 단일 실행에서 **7/7** 통과했다.320/390/1440px의 AX 이름/pressed·키보드/포인터·null·Tab/초점·44px 영역·가로 넘침0,390px의 기존7점 이탈 취소/명시 버림→8점 저장·복원,1440px의4.5점 메모만 수정 후 값 보존,390px의503→초안 유지→수동 재시도와 null+메모 저장/복원을 확인했다. 선택/해제·취소·새로고침 자체 쓰기0이며 후기 REST 총5회(성공4·의도한503 1), 날짜·핀RPC·추가 관계 쓰기0, fixture/페이지/수화/외부 오류0이다.
+
+격리 소스 복사의 공유/adapter 의존 누락2건은 복사 범위를 보완했다. 이후 이전 합성 URL이 Metro 캐시에 남아 /onboarding에서 막힌5건의 실행을130으로 중단·정리하고, 작업별 TMPDIR의 `--clear` export0과 실제 번들 fixture.invalid1파일/이전 loopback0파일을 확인한 뒤 최종7건을 실행했다. 환경 준비 실패와 제품 결함을 구분했다. 관련49건·typecheck·lint·최종 합성 export 종료0, 기존 EpisodeProgressCard:71 경고1이며 전체 앱 테스트는 반복하지 않았다.
+
+제품1·새QA1·명세/목차/이 기록3의 **5파일** 범위다. 기존61변경 중 목차/기록 외59파일·HEAD·인덱스를 보존했다. UI 전후 제품 소스·export80파일 불변, 원본과 격리 복사본552소스 동일을 확인했다. 실제 낭독기·iOS/Android·Safari·OS 키보드·운영 Auth/DB/RLS와 장시간 pending의 모든 입력 조합은 미검증이다. Mac GUI/캡처·기존 서버·운영/원격/배포 상태·stage/commit/push/배포는 사용하지 않았다.
+
+다음 독립 후보는 후기 전체 비우기의 안내·삭제 동선이다. 현재 빈 감상 저장 거부 계약과 사용자 삭제 의도를 먼저 확인할 정책 검토 후보이며 확정 결함이 아니다. 이번에는 수정하지 않았다. 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-rating120-iiht6lsk/evidence`.
+
+## 스포일러 스위치 이름·웹 Space (docs/119, 2026-11-27)
+
+신작 검색 때문에 보류했던115 후속을 재개했다. 현재 후기/핀 소스가 보류 당시와 같음을 확인하고 기존118 합성 빌드에서 후기 AX 이름 빈값·핀 이름/checked 정상이나 Space 미토글(클릭/Enter 정상·미세 스크롤)을 재현했다. 후기 baseline은 시즌 접미사를 놓친 QA 선택자만 보정해1건 재검증했다. 두 관찰의 저장 쓰기0이며 제품 결함과 QA locator 실패를 구분했다.
+
+제품2파일만 최소 수정했다. ContentReviewEditor에 고정 accessibilityLabel 한 줄을 추가하고 SpoilerToggle에 웹 Space 처리(스크롤 방지·repeat/이미 처리된 이벤트/조합키 방어)를 넣었다. 역할·checked·onPress·보이는 문구/스타일·기존 날짜/초안/저장/가림 계약을 유지하며 PinComposer의 formLocked guard·서비스/RPC는 수정하지 않았다. 기존114/115 사용자 변경도 이름 한 줄 외 바이트 동일하다.
+
+320/390/1440 CSS px에서 headless Chromium/CDP AX 고유8동선 확인. 최초7통과 뒤 핀 재시도에서 textarea/편집 표시를 저장 성공으로 먼저 읽던 QA 대기만 RPC완료·편집 종료로 정정해 실패1건만 같은 후보에서 통과했다. 단일8/8 실행은 아니다. 후기 이름/checked·Space/pointer·초안/명시 REST저장·새로고침, 핀 Space/Enter/pointer/repeat/CtrlSpace·초점/스크롤·취소버림·명시RPC·기본 가림/수동 보기를 확인했다. 실패 두 경로503→명시재시도200은 입력/선택flag·같은pinID를 유지했다. 통과 고유 시나리오 집계 reviewPOST5·pinRPC5(각 성공4+합성실패1), 날짜/추가관계쓰기0·fixture/수화/페이지/비허용 외부0이다. 실제 낭독기/VoiceOver/TalkBack·실기기/iOS/Android·Safari/OS키보드·실DB/Auth/JWT/RLS는 미검증이다.
+
+관련 guard33건·typecheck/lint·격리 합성 export 종료0(기존 EpisodeProgressCard:71 경고1). 변경은 제품2·QA1·119/목차/기록3의6파일이며 전체 앱 테스트는 사용자 범위대로 반복하지 않았다. 기존111~118 비대상 파일·HEAD/인덱스·기존8081/프로세스·Mac GUI/캡처·운영/원격/배포 상태를 보존하고 커밋/푸시/배포0이다. 검증 브라우저와 임시 loopback 서버는 종료했다.
+
+증거: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-spoiler119-qv_ryslj/evidence`; 실행은119 14장과 `scripts/qa/spoilerControlJourney.cjs`. 다음 별개 후보는 `src/components/form/RatingInput.tsx` 숫자 버튼의 별점 문맥/선택값 AX 확인이며 아직 소스 후보로만 기록한다.
+
+## 공식 별칭과 정확한 제공처 ID 검색 (docs/118, 2026-11-27)
+
+`탱크체어` 한글 질의가 무관한 결과만 반환하던 경로를 고쳤다. 공식 별칭·제공처 ID·실제 ANIME/TV·연도·제목이 일치할 때만 primary 뒤에서 누락된 ID를 보완한다. 문자열 분기 대신 공개 검증 데이터 5행을 사용하며 한국어 별칭 근거는 탱크체어/100일의 거짓말/레이어스2026 세 종류다. 레이어스1994·kiDnap GAME에는 확인하지 못한 한국어명을 전이/생성하지 않았다. 표제·시즌·국적·canonical ID·Phase2 활성 정책과 82/87을 유지했다.
+
+공식 페이지/무키 제공처 상세 9건은 HTTP200, 기존116 검색 실측3개는 재사용했다. 실제 운영 검색·플래그·계정·키·DB는 조회하지 않았다. 제공처가 공통 한국어 별칭을 색인하지 않은 범위만 검증 데이터로 보완하며 임의 번역/음역으로 모든 신작을 찾는 기능은 아니다. 검증 데이터의 공식 URL/검증일은 소스 배열과118 명세에 남겼다.
+
+보완은 1페이지·활성 소스·최대2 ID만, primary가 이미 정확하면 추가0회다. 별도 양성 검색 cache는 전체 identity/제목/별칭/출처 fingerprint·1시간 TTL·공개 필드 allowlist를 적용한다. 옛 원문 cache가 있어도 보완하고 실패/빈 값은 저장하지 않는다. 일반 페이지가 성공해도 정확ID 조회 실패는 partial로 남긴다. 클라이언트 검색키 버전을 구분하고, 정확한 제목/확인된 별칭 그룹을 먼저 보이되 각 그룹 날짜순·필터·숨긴 결과를 유지했다. 사용자 private 입력은 읽거나 공용 cache에 넣지 않는다.
+
+실제 source handler/adapters를 VM에서 실행한 고유26시나리오를 확인했다(최초25선택23통과, fixture/기대 계약 정정 뒤 해당2개+baseline1개 통과). 같은 합성 제공처에서 이전 cold는 무관2개·공급자24회, 수정 cold는 정확209499 포함3개·16회였다. 원문 cache를 이전하면 ID lookup1회로 보정하고 다음 같은 검색은 공급자0회였다. 이는 합성 호출 수이며 실서비스 시간/비용 절감률이 아니다. 만화157808·movie·다른ID/연도/제목·알 수 없는cache필드·실패/재시도·계정 데이터 불혼입·source off/on·KR/JP/동명·필터를 확인했다.
+
+실제 웹 진입점 headless 고유12동선은 최초11통과, 인물 검색 mock의 people 배열만 복구해 실패1건 재검증 통과했다. 320/390/768/1440 CSS px에서 정확209499/TV/2026이 무관한2028 앞, 각각 등록1회다. 영어/원제·435/178868 분리·MANGA 거부·늦은q 응답·부분 안내·주소/개인 등록 진입취소를 확인했다. 기본 Phase2 비활성11동선은 TVmaze/Kitsu 호출0이며, 합성 opt-in1동선에서 KR90249/JP93090 각각 등록1회·기존 other 분류 보존을 확인했다. 총 등록6회·브라우저 외부시도/fixture/provider/페이지 예외0. 단일 최종12/12·26/26 실행은 아니다. 기존117의 개인 등록 전체 쓰기/RLS 동선은 반복하지 않고 코드 바이트 보존과 진입/취소·순수 회귀를 사용했다.
+
+검사: 표적257건·전체 npm test2,241/2,241, typecheck/lint 종료0(기존 EpisodeProgressCard:71 경고1), 합성 격리 export 종료0. 공식 임시 Deno2.5.6/TS5.9.2 기본 및 frozen deno.lock(Supabase2.112.3) check0, lock 해시 불변이다. Deno binary SHA256도 공식 asset과 대조했고 호스트 설치/설정 변경은 없다. VM은 합성 auth/cache/provider이며 실제 Supabase Auth/JWT/PostgREST/RLS·배포 Edge/runtime·운영 검색·실기기/Safari/OS 키보드는 미검증이다. 실제 반영에는 사용자가 웹과 search-content를 함께 배포해야 한다. 새 SQL/migration은 없다.
+
+제품/테스트/문서20파일 범위이며 기존43 dirty 중 비대상38파일·기존116/117 구현·인덱스·HEAD·lockfile/의존성을 보존했다. 사용자 GUI/캡처·기존8081/프로세스·운영/원격/배포 상태·Git stage/커밋/푸시/배포0. 독립 읽기 검토에서 추가 차단 결함을 찾지 못했다. 스포일러 보류 과제는 재개하지 않았다.
+
+마지막 통합 확인은118 13.1의 다섯 분기 표에 모았다. 기존118은 탱크체어 등록·레이어스 카드 분리·private 진입취소까지만 확인했으므로 누락3건만 추가해3/3 통과했다. 탱크체어 한글검색→209499 등록1회→시즌 미확정 직접입력2화 PATCH1회·새로고침, 레이어스435/178868 각각 등록·별도 라이브러리 재조회, 검색0건→private 드라마 등록RPC1·누적2 PATCH1·새로고침/목록 재검색을 확인했다. 한국/일본 드라마 등록은 기존 합성 Phase2 성공 증거를 재사용했다. 제품 수정·재빌드·기존12건/전체 앱 테스트 반복0, 외부/fixture/provider 예외0이며 웹80파일·entry/설정·제품 소스 불변이다. 총 화면 고유15건은 단일 실행이 아니다. 회차 수동 입력과 실제 episode 행, private 누적 수를 구분하고 미지원 음역·Phase2 조건·117 실환경 migration 확인 필요를 표에 명시했다. 실제 운영/계정/DB·배포 상태는 확인하지 않았다. 이 후속 변경은 QA1·118/목차/이 기록3의4파일뿐이다.
+
+증거: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-search-alias118-evralkv6/evidence` 및 `deno-check/summary.json`; 마지막3건은 `evidence/integrated-five-branches`. 공개 원본은 `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-alias118-6nr3vl9w/seed-review.json`. 재검증은118 13.1/14장과 `scripts/qa/verifiedAliasSearchHandler.cjs`/`verifiedAliasSearchJourney.cjs`를 사용한다.
+
+## 제공처 없는 비공개 직접 등록 (docs/117, 2026-11-27)
+
+검색의 직접 등록 → 제목·애니/드라마·선택 구분 정보 → 계정 전용 상세 → 시청 상태·누적 회차 → 라이브러리 ‘직접 등록 작품’에서 검색·새로고침 복원을 구현했다. 제공처 ID/국적/시즌/회차 메타데이터는 추정하지 않는다. 같은 제목·분류·구분 정보는 기존 ID를 열고 기록을 덮지 않으며, 동명 신구작은 명시 구분 정보로 나눈다. 일반 라이브러리의 공유·통계·기존 필터 목록에는 합치지 않는 최소 비공개 경로다.
+
+추가 `user_manual_contents`는 공개 contents와 참조를 공유하지 않는다. RLS·컬럼별 최소 권한·invoker RPC의 expected_owner 검사로 다른 계정/익명/소유자 위조/계정 교체를 차단했다. 로컬 PGlite0.5.16 PostgreSQL18.6 및 프로젝트 major17에 맞춘 PGlite0.3.6 PostgreSQL17.5에서 각각 실제 SQL 역할·ACL·RLS **34/34**를 검증한 SQL 바이트를 추가 migration으로 보존했다. 운영 migration·Supabase Auth/JWT/PostgREST·다중 연결 동시성 및 전체 migration 체인·기존 계정 삭제 전체 흐름은 미검증이다. auth.uid와 선행 auth.users/watch_status는 합성 fixture다. 운영 적용/호스팅/배포는 하지 않았다.
+
+320/390/768/1440 CSS px에서 합성 headless Chromium만 사용했다. 최초13선택 중6건 통과, 실패7건은 두 합성 검색 카드의 기존 상세 prefetch fixture 누락이었다. 정확한 두 ID·TV 요청만 응답하도록 QA를 정정하고 동일 제품 산출물에서 실패7건만 재검증해 고유 **13동선**을 확인했다(단일13/13 실행 아님). 정상4폭은 등록RPC1·진도PATCH1·새로고침 추가쓰기0, 취소/Back은 쓰기0, 실패 후 초안·중복 클릭·동명 판본·타 계정 ID 및 늦은 응답 분리를 확인했다.
+
+추가 경계2건도 기존 빌드에서 재현했다. 삭제가 반영된 뒤 첫 응답만503이면 재삭제0행을 계속 오류 처리하던 분기를, owner/RLS 필터가 있는 오류 없는0~1행 완료로 수정했다. 오프라인 첫 조회가 paused일 때 빈 목록으로 보이던 경로는 private Query networkMode=always·retry=false와 설치된 PostgREST SDK2.105.1 GET .retry(false)로 명시 재시도만 사용한다. SDK 자체503 재시도(1+2+4초)가 남는 근거는 전체 request 기록과 실제 설치 소스에서 확인했다. 최종 변경 관련5건 중 삭제·정상320·기존삭제·타계정4건 통과, SDK 보완 후 남은 오프라인1건 통과(전체 목록GET2·쓰기0). 앞선13건과 합쳐 **고유15동선**이며 최종 단일15/15 실행은 아니다.
+
+새 상세 URL의 refresh에 필요한 로컬 vercel.json UUID 한정 rewrite1개를 추가했다. new 경로와 기존7규칙은 보존했다. 공식 cleanUrls/regex 지침을 확인했고, QA 서버가 후보 설정을 직접 읽도록 바꾼 뒤320px 등록·상세 새로고침·진도 복원이 통과했다. 이 결과는 제한된 로컬 모델이며 실제 Vercel 접속·플랫폼 검증은 하지 않았다.
+
+검사: 표적 순수/ARIA/문서37건 통과(초기 타입 인자 오인1건은 타입 별칭으로 해결), 전체 `npm test` **2,162/2,162**, typecheck·lint 종료0(기존 EpisodeProgressCard:71 경고1), 격리 합성 정적 export 종료0. 실제 기기·Safari·OS 키보드는 미검증이다. 최종 범위는 새라우트3·화면/훅/서비스/순수로직/타입6·진입점3·SQL1·QA2·문서5·로컬경로설정1로 **21파일**이다. 기존 dirty22파일과116 검색의 기존 코드, HEAD·인덱스를 보존했다. 사용자 맥 GUI/캡처·기존8081/다른 프로세스·운영/원격·커밋/푸시/배포 사용0. 외부 요청/fixture/수화 오류가 없는 통과 결과만 집계했다.
+
+증거: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-manual117-ff0rfniy/evidence` 및 `db-proof/provenance.json`. 재검증 진입점은 `scripts/qa/manualContentJourney.cjs`, `scripts/qa/manualContentRls.mjs`; API모의 UI와 실제 SQL/RLS를 구분한다. 한글 음역·번역 별칭은116의 별도 잔여 과제로 남겼다. 스포일러 점검의 보류 기록은 유지하며 이번에는 재개하지 않았다.
+
+## 검색 누락의 제공처 주소 등록 경로 (docs/116, 2026-11-27)
+
+사용자 최우선 탱크체어·신작 등록 요청에 따라 스포일러 점검 근거를 보존하고 전환했다. 기존111~115의 로컬19경로, HEAD `aef3c94`, 인덱스를 보존했다. 공식 방영 정보와 무키 공개 API에서 탱크체어는 AniList209499·Kitsu50640·TVmaze94519에 등록돼 있으나 한글/카타카나 질의는0건 또는 무관한 결과였다. 100일의 거짓말의 띄어쓰기 차이와 레이어스1994/2026의 별도 ID도 확인했다. TMDB401은 색인 미확인이다. 실제 운영 검색의2카드 원문·설정은 조회하지 않았다.
+
+검색0건·무관한2건·부분/전체 오류에서도 ‘작품 주소로 찾기’를 제공했다. 허용된 HTTPS AniList 애니·TMDB TV/영화·TVmaze 주소에서 제공처와 숫자ID만 추출하고 입력URL을 호출하지 않는다. 기존 상세 Query/API의 source·ID·유형이 일치한 응답만 카드로 내며, 제공된 시즌만 선택한다. 기존 카드·등록·중복 계약을 사용하고 일반 검색 필터와 별도 결과임을 알린다. 잘못된 주소·manga·다른identity·없는ID는 등록하지 않으며, 같은 주소의 명시 재시도는 forceRefresh를 사용한다. 자유 metadata·별칭·카테고리·날짜를 추정하거나 서버/SQL/소스 활성 정책을 바꾸지 않았다.
+
+A 등록 보류→B 전환에서 A의 늦은 응답이 B의 작품을 기등록처럼 잠그는 결함을 재현했다. `searchAdditionScope`로 계정 세대를 구분하고 성공·오류·종료 callback을 검사하며, 계정 변경 시 pending을 초기화했다. 보완 후 A의 합성 요청은 A행에만 저장되고 B는 별도 명시 요청으로 자신의 행을 등록하는 회귀가 통과했다.
+
+최종19선택에서16건이 통과했다. 나머지3건은 실제 AniList와 달랐던 합성 시즌 제목과 PostgREST의 limit=1/maybeSingle 계약을 바로잡은 뒤 같은 최종 제품에서3/3 통과했다. 한국 드라마390px 기록 복원1건을 추가해 고유 **20동선**을 확인했으며 단일20/20 실행은 아니다. 320/390/1440px의 애니 및390px 드라마에서 주소 확인→등록1회→라이브러리 재조회→선택한 libraryItem/시즌의2화 PATCH1회→reload 추가쓰기0을 확인했다. 오류·원문/신구ID·TMDB TV/movie·날짜 미정·재시도·중복·주소/계정/q/blur의 늦은 응답도 확인했다. 합성 등록17회(의도적 실패·재시도 포함), 진도 PATCH4회이며 운영 요청·비허용 외부 요청·fixture/페이지/수화 오류0이다.
+
+선택 Node **43/43**, 문서·접근성 guard **33/33**, QA 구문/lint·타입/린트·격리 export·diff 종료0. 기존 EpisodeProgressCard 경고1만 유지했다. 제품3·순수 테스트1·새QA1·116/08/목차/이 기록4로 **9파일**만 변경했다. 기존111~115 제품/QA와 스포일러 미적용 상태를 보존했고 전체 앱 테스트는 반복하지 않았다.
+
+모든 제공처에 없는 작품의 자유 등록은 현재 계약 밖이다. 공유 contents의 사용자 입력·소유권·중복 서버 정책이 필요하다. AniList MOVIE 상세format 누락, 대표identity DB fallback의 엄격 거절, Kitsu 주소, 실제 DB/RLS·운영 endpoint·실기기/Native/Safari/Firefox/OS 키보드/보조공학은 남은 한계다. Mac GUI·기존 서버·운영/원격/배포 상태·stage/commit/push/배포는 사용하지 않았다. 다음은 보류한 후기 스위치 이름과 핀 Space 문제를 해당 근거에서 이어가는 것이다.
+
+증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-searchcoverage116-y4lwrqke/evidence`. 스포일러 보류 근거: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-spoiler-label116-4d_7vygc/evidence/PAUSED.md`.
+
+## 본 시기 월·일 입력 접근성 이름 (docs/115, 2026-11-27)
+
+기존111~114의 로컬18경로·HEAD `aef3c94`·인덱스를 보존한 후속이다. 실제 라이브러리 카드→작품 상세의 Chromium AX tree에서 ‘월 입력’2개·‘일 입력’2개를 확인했고 새 회귀1건이 문맥 이름 없음으로 실패했다. DateNumberInput의 필수 accessibilityLabel만 별도로 전달하여 처음/마지막×월/일의 이름4개를 구분했다. 짧은 placeholder/보이는 월·일, handler·값·숫자필터·2자리·힌트·오늘·스타일·114 이탈 보호는 그대로다.
+
+같은 제품 소스에서 고유 **4동선**을 확인했다. 첫 선택4건 중 날짜 저장1건 통과 후, 기존 오류 안내를 QA가 잘못 예상한3건의 문구만 바로잡아3/3 통과했다. 단일4/4 실행이라고 쓰지 않는다. 320/390/1440px의 실제 AX 이름 유일성·Tab 순서·미완성 값·기존 오류/보조 안내·가로 넘침0,390px의 날짜 순서 차단→연도만 저장→새로고침을 확인했다. 선택 시즌1 libraryItem에 `2024-01-01`/`2025-01-01` PATCH1회이고 재저장·리뷰/핀 쓰기0, 비허용 외부 요청·fixture/페이지/수화 오류0이다. 다른 시즌·영화의 전체 회귀는 이번에 반복하지 않고 저장 코드 원문을 보존했다.
+
+선택 Node **11/11**, 문서·접근성 guard **33/33**, QA 구문/lint·타입/린트·격리 export·diff 종료0(기존 EpisodeProgressCard 경고1). 제품1파일·기존 QA와115명세·목차·이 기록 **5파일**만 바꿨으며 이름 변경을 제거하면 시작 편집기 해시와 같고 이전25 case를 보존했다. 전체 앱 검사는 반복하지 않았다.
+
+실제 VoiceOver/TalkBack·음성 제어·iOS/Android·OS 키보드·Safari/Firefox는 미검증이다. headless AX 트리와 DOM 키보드 입력 결과이며 사용자 Mac 화면/창/입력/캡처·기존 서버·운영/원격 조회·stage/commit/push/배포는 사용하지 않았다. 다음 독립 후보는 스포일러 Switch가 보이는 ‘스포일러 포함’과 연결된 접근성 이름을 갖는지 실제 AX로 확인하는 것이다. 소스상 이름 누락 후보이며 아직 실제 결함으로 확정하지 않는다.
+
+증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-date-labels115-k1o6bdcs/evidence`.
+
+## 브라우저 이력 이동의 감상 초안 보호 (docs/114, 2026-11-27)
+
+기존111~113의 로컬13경로·HEAD `aef3c94`·인덱스를 보존한 후속이다. 같은 86 회귀는 수정 전 확인 창 없이 라이브러리로 이동해 실패했다. 실제 headless Chromium의 취소 가능한 same-document traverse를 URL 변경 전에 막을 수 있음을 확인했고, 현재 감상 화면의 dirty/saving 범위에서 기존 `confirmDiscard`만 재사용했다. 취소는 원래 event만 막고 승인은 원래 이동을 진행한다. 자동/임시 저장·history/URL/state 재작성·원격 쓰기를 추가하지 않았다.
+
+최초 후보의 child header 복귀에서 부모 focus가 먼저 바뀌어 불필요한 확인이 재현되어 실제 route pathname도 출발 주소와 일치하도록 보완했다. 최종 선택25건 중24건 통과 후, 다중 Back fixture가 tab의 replace 이력을 오인해 다른 문서로 넘어간1건만 같은 문서 hash 이력으로 바로잡아1/1 통과했다. 고유 **25동선**(기존 Esc13·감상 이탈12) 확인이며 단일25/25 실행이라고 쓰지 않는다. 320/390/1440px의 취소 시 원문6필드·같은 entry, 버리기/Forward의 저장값, 저장 중 차단·503/재시도, 계정 A→B 같은 작품, child push/header·미지원 API의 직접 진입 헤더·beforeunload·스토리지 비노출을 확인했다.
+
+내비게이션/확인 자체의 리뷰·날짜·핀 쓰기0, 비허용 외부 요청·fixture/페이지/수화 오류0이다. 명시적 합성 저장 회귀만 review POST2회·날짜 PATCH1회이며 운영 요청과 구분한다. 선택 Node **21/21**, 문서·접근성 guard **33/33**, QA 구문/lint·타입/린트 종료0(기존 EpisodeProgressCard 경고1), 격리 export 통과. 후보 타입 검사는 누락된 비민감 생성 타입을 복사해 환경 오류4건을 해소했고 제품·설정을 우회 수정하지 않았다. 전체 앱 검사는 반복하지 않았다.
+
+제품2파일·순수 테스트·기존 QA와114/86/113명세·목차·이 기록 **9파일**만 반영했다. 최신 제품 소스와 격리 export의 소스 해시가 같다. 기존 D-4의 버리기·push 정책과 계정별 데이터 계약은 유지한다. Native/실기기·Safari/Firefox·OS 입력/보조공학·실탭 전환·dirty Forward 단독·trailing slash는 미검증이다. 미지원/비cancelable/다른 문서 이동은 새 보호를 보장하지 않고 기존 guard/beforeunload만 유지한다. 다음 중복 없는 후보는 처음/마지막 본 시기 월·일 입력의 중복 접근성 이름 구분이다. Mac GUI·기존 서버·운영/원격 조회·stage/commit/push/배포는 하지 않았다.
+
+증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-reviewback114-lq82niww/evidence`.
+
+## 연도 선택 입장 중 Esc와 초안 보존 (docs/113, 2026-11-27)
+
+기존111·107·112의 로컬9경로와 HEAD `aef3c94`·인덱스를 보존한 후속이다. 준비 후 정상 닫기와 달리250ms 입장 중 Esc는 단독 연도 창을 무시하거나 중첩 부모 필터를 닫았다. 실제 Animation.pause로 고정한 수정 전390px2건 모두 실패했다. 기존 논리 modal stack의 읽기 getter만 노출하고 열린 web YearSelect가 top일 때만 keyup capture에서 닫아 부모로 같은 Esc가 내려가지 않게 했다. 선택·저장·애니메이션·native onRequestClose·기존 trap/restore는 그대로다.
+
+후보14선택 중 **모달13동선 통과**, browser Back 취소1건은 확인 창 부재로 실패했다. 단독 입장5폭·모바일 중첩3폭·정상 감상2폭·부모 취소/적용2폭·desktop 즉시 적용1건에서 입력 초안·적용값·트리거 초점과 사용자 기록 쓰기0을 확인했다. 선택 Node **11/11**, 문서·접근성 guard **33/33**, 대상 QA 구문·lint와 diff 검사 통과. 타입/린트 종료0, 기존 EpisodeProgressCard 경고1 유지다. 전체 앱 검사는 반복하지 않았다.
+
+브라우저 Back→Forward는 별도로 수정 전후 각각 확인해 후기→빈값·편집 날짜09/08→저장값05/06의 **초안 소실 미해결**을 확정했다. 기존86 D-4의usePreventRemove/beforeunload 패턴은 구현돼 있어 새 history 보정/임시 저장 정책을 이번 Esc 수정에 임의 추가하지 않았다. 새 QA의86 실패 진단을 유지하고 전체 파일을 통과로 표시하지 않는다. 최우선 후속은 [113의13.1](113_year_select_escape_during_entry_fixes_spec.md)에 기록한 이 보호 경계다. 월/일 입력의 접근성 이름 중복은 다음 낮은 후보이며 이번에 바꾸지 않았다.
+
+제품2파일·새 QA와113명세·목차·이 기록6파일만 변경했다. 실제기기·native Back·OS 키보드·보조공학은 미검증이고 Mac GUI·기존 서버·운영/원격 조회·stage/commit/push/배포는 사용하지 않았다.
+
+증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-yearinput113-l7kn3bw3/evidence`.
+
+## 핀 목록 키보드 재시도 초점 보존 (docs/112, 2026-11-27)
+
+기존111·107 T-8의 로컬8경로와 HEAD `aef3c94`·인덱스를 보존한 후속이다. 합성390px에서 캐시 없는 목록 오류→실제 Tab/Enter→보류 요청→성공/재실패2건 모두 로딩과 종료의 초점이 BODY로 유실되는 것을 재현했다. 기존 목록 제목을 web의 tabIndex=-1 heading으로 두고, 현재 재시도에 초점이 있으며 data undefined/isError/비paused인 명시 재시도 직전에만 preventScroll focus한다. 완료 focus 예약·timer·107 job 수정·새 문구/스타일·저장은 추가하지 않았다.
+
+원본과 같은 제품 소스의 격리 UI에서 **18/18 통과**(신규13·기존5),320/375/390/768/1440px의 성공/재실패·Tab 재접근·중간 사용자 Tab·이탈/회차 전환과111 paused/캐시·107 왕복을 확인했다. 사용자가 선택한 초점과 새 회차 초점 유지, 스크롤 불변·핀 혼입0·핀 저장0·비허용 외부 요청/fixture/페이지/수화 오류0이다. 선택 Node **19/19**·타입/린트 종료0, 기존 EpisodeProgressCard 경고1 유지다. 문서·접근성 guard **33/33**, 대상 QA lint도 종료0이다. 최신 사용자 지시에 따라 전체 앱 검사는 반복하지 않고 직전2,132건 기록과 구분했다.
+
+이번 범위는 제품 화면·판정/테스트·기존 QA와 [112번 명세](112_pin_list_retry_keyboard_focus_fixes_spec.md)·목차·이 기록7파일이다. 공통 ErrorState/PinTimelineList·Query/저장/107 복원 정책·native 동작은 유지했다. 실제 기기·OS 키보드·보조공학 낭독·계정 전환 UI·Shift+Tab은 미검증이다. Mac GUI·기존 서버·운영/원격 조회·stage/commit/push/배포는 하지 않았다. 다음 독립 후보는 핀 외 라이브러리/시청 기록의 키보드 입력 완료·취소 흐름이며, 아직 결함으로 확정하지 않는다.
+
+증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-pinretryfocus112-5eig7bir/evidence`.
+
+## 캐시 핀 목록 조회 실패 후 복귀 확인 (docs/107 T-8, 2026-11-27)
+
+사용자 연속 개선 요청에 따라111번 변경7파일과 인덱스를 보존하고107 T-8의 실제 목록 조회 실패 복귀를 확인했다. 시작 HEAD `aef3c94`이며 제품3파일이 직전 합성 export와 같아 빌드를 재사용했다. 단순 Back 실험에는 실패 GET이 없었으므로 timeout을 제품 결함으로 세지 않았고, 실제 stale 목록400 응답을 확인하는 visibility gate로 분리했다.
+
+132개 가변 높이 핀의 깊은 행→상세→목록 조회 실패→헤더/브라우저 Back→재연결을320/390/1440px에서 **6/6 통과**했다. 오류 중/재조회200 뒤 모두 같은 ID·행 초점, 상대Y 차이0px·핀 저장0, 비허용 외부 요청·fixture/페이지/수화 오류0이다. 제품 결함이 재현되지 않아 코드는 유지하고 기존 QA에6개 회귀만 추가했다. 앞선111 제품·캐시·일반 복귀·첫 offline 빈 상태 계약은 바꾸지 않았다.
+
+107명세 T-8/13.5와 목차·이 기록에 범위를 남긴다. 무캐시 오류 뒤 수동 재시도 복귀·실제503·OS 키보드/실기기는 미검증이다. 5분 시계 진행만으로 무캐시를 만들었다고 주장하거나 캐시를 강제 삭제하지 않았다. Tab은 기존 D-5의 사용자 탐색 우선 정책을 유지한다. QA/문서만 바뀌어 전체 앱 검사는 반복하지 않고 관련 검사만 수행한다. 기존 사용자 변경·HEAD·인덱스·서버·Mac GUI와 원격/운영은 보존했으며 stage·commit·push·배포하지 않았다.
+
+증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-pinreturn112-kb8cg4i2/evidence`.
+
+## 핀 목록의 첫 오프라인 조회 안내 (docs/111, 2026-11-27)
+
+새 사용자 승인에 따라 APK·출시·배포 점검을 제외하고 실제 사용 불편 한 건을 수정했다. 시작 HEAD `aef3c94`, 작업트리·인덱스는 깨끗했다. 합성390px에서 온라인 회차 화면→실제 브라우저 offline→회차 행→핀 목록으로 진입하면 기존 핀이 있어도 ‘아직 핀이 없어요’1개·재시도0·연결 안내0·핀 GET0을 확인했다. 106의 상세 단건 복구와 다른 목록 첫 조회 문제다.
+
+`data===undefined && isPaused`에서만 기존 ErrorState의 연결 안내·active.refetch와 polite 영역을 보여 준다. 조회가 보류된 동안107 복원을 준비 완료로 보지 않는다. 캐시핀/성공한 빈 배열, Query키/정책, 저장·초안·공통 UI·스포일러는 그대로다. 제품3파일과 기존 QA, [111번 명세](111_pin_list_offline_recovery_fixes_spec.md)·목차·이 기록만 변경했다.
+
+같은 제품 소스의 headless 선택14건 중13건 통과 뒤 영화 버튼의 아이콘 포함 이름 locator를 정정하고 해당1/1을 통과했다. 고유14동선(신규10·기존4) 확인이며 단일14/14 실행이 아니다. 320/375/390/768/1440px, 첫조회·offline Enter 재시도·재연결·영화·캐시핀/[]·온라인 오류·회차 전환과 기존 상세/깊은 목록 복귀를 확인했다. 신규10동선 저장0, 기존 회귀의 명시 합성 저장4회이며 비허용 외부 요청·fixture·페이지·수화 오류0이다. QueryObserver3건과 기존 pinListReturn 선택 검사도 통과했다. 원본 정상 진입점의 전체 마감 검사는 한 번 실행해 **2,132/2,132**, 타입·린트 종료0, fail/skip/cancel0을 확인했고 기존 EpisodeProgressCard:71 경고1만 유지했다. 이후 제품·QA 소스는 바꾸지 않았다.
+
+격리 웹 export는 새 TMPDIR와 clear에서 통과했다. 사용자 화면·기기·기존 서버·운영·원격 조회·GitHub/Vercel·stage·커밋·push·배포는 하지 않았다. 실제 iOS/Android·OS 키보드·보조공학 낭독·계정 전환 UI는 미검증이다. 다음 독립 후보는107 T-8 중 목록 자체 조회 실패 후 상세에서 돌아올 때 위치·초점 복원이 유지되는지이며, 아직 결함으로 확정하지 않는다.
+
+증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-pinlist111-ns5livpj/evidence`.
+
 ## 출시 전 정리·묶음 커밋 (docs/110, 2026-11-27)
 
 시작 HEAD는 `2fe1470b2a1c7c20a96b38f5a3cd8f841724505e`, `git status --short`는127항목(인덱스0)이다. 명세 작성 시126항목과 달랐지만 허용 경로로 전부 분류했다. 첨부 폴더는 열지 않았고, `.gitignore` 한 줄과 `mobileIntegratedJourney.cjs:611`의 파일 끝 빈 줄1개만 고친 뒤 스냅샷을 고정했다.

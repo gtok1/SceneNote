@@ -6,6 +6,7 @@
 
 | 목적 | 읽을 문서 | 다음으로 확인할 근거 |
 |------|-----------|--------------------|
+| 다음 작업 고르기·챕터 진행 | [00 작업 방향 가이드](00_work_chapters.md) | 진행 중 챕터의 종료 조건·계획 명세·백로그. 범위 밖 요청과 새로 찾은 문제는 발견 목록·백로그로 |
 | 프로젝트 파악·실행 | [README](../README.md), [04 아키텍처](04_architecture.md) | `package.json`, `app/_layout.tsx`, `src/providers/AppProviders.tsx` |
 | 화면·기능 수정 | [11 화면 기준](11_screen_implementation_spec.md), 아래 해당 기능 명세, [08 프론트엔드](08_frontend_architecture.md) | 명세의 D-N·테스트 표와 해당 라우트/훅/서비스 |
 | 결함 수정 | 해당 후속 fixes 명세, [변경 종류별 검증](../README.md#변경-종류별-검증) | 재현 경로, 기존 순수 함수 테스트, 캐시·공통 모듈 사용처 |
@@ -90,7 +91,7 @@
 | [83 쓰지 않는 상태 파일 삭제](83_unused_state_files_cleanup_spec.md) | 아무도 불러오지 않는 store 2개·atom 2개 삭제, 현재 안내 문서의 미사용 경고 정리(동작 변화 없음) | 구현, 화면 미확인 |
 | [84 버튼 역할·후기 입력칸 이름](84_button_role_and_review_input_label_fixes_spec.md) | 낭독기에 버튼으로 알려지지 않던 13곳에 역할, 후기 입력칸 2개에 이름, `Pressable`·`TextInput`을 검사하는 `a11yRoleLabelGuard` | 구현, 화면 미확인 |
 | [85 최신 추천 첫 묶음 지연 정정](85_latest_recommendation_first_batch_latency_fixes_spec.md) | 최신 모드 첫 요청 탐색 예산을 이어 찾기와 같게(짧은 첫 응답·최대 6회 재호출 원인), 등록 작품 판정 라이브러리 색인(결과 동일). `latest_first` 예산은 64 D-3의 최신 첫 요청만 대체 | 구현·코드 검사 통과, 화면 미확인. 서버 반영은 재배포 대기 |
-| [86 감상 작성 중 이탈 보호](86_review_draft_leave_guard_fixes_spec.md) | 저장 안 한 감상이 뒤로가기·새로고침에 경고 없이 사라지는 문제와 늦게 온 기본값이 고친 본 시기를 덮는 문제 정정(`reviewDraft`, `confirmDiscard`) | 구현·코드 검사 통과, 화면 미확인 |
+| [86 감상 작성 중 이탈 보호](86_review_draft_leave_guard_fixes_spec.md) | 저장 안 한 감상이 뒤로가기·새로고침에 경고 없이 사라지는 문제와 늦게 온 기본값이 고친 본 시기를 덮는 문제 정정(`reviewDraft`, `confirmDiscard`) | 구현·코드 검사 통과, 화면 미확인 후속: 브라우저 이탈 소실 재현(113)·취소 가능한 웹 이력 보호 보완(114), 미지원/실기기 미확인 |
 | [87 애니 검색 제공처 중복 정정](87_search_anime_duplicate_fixes_spec.md) | 같은 방영 단위의 AniList·TMDB 검색 카드 병합, 등가 그룹·분할 방영·movie/tv ID 보호, 정확 등록 상태·애니 영화 필터 유지, 제목·메타 기수 복원 | 요구 계약: 실행·검증 및 운영 배포 상태는 development_next_steps 확인 |
 | [88 공유 링크 관리·중지](88_library_share_link_management_spec.md) | 만료 없이 영구 공개되던 라이브러리 공유 링크를 프로필에서 보고 링크별로 다시 보내거나 공유 중지(공유 링크 행 삭제에 기존 RLS 적용), 공유 성공 안내에 공개 범위 한 줄 | 구현·웹 M-1~M-3(합성 계정)·격리 RLS 확인. 운영 RLS·iOS M-4 미확인. [검증 기록](development_next_steps.md#공유-링크-관리중지-docs88-2026-11-20) |
 | [89 오프라인 저장 갇힘 정정](89_offline_save_trap_fixes_spec.md) | 오프라인에서 감상 저장이 "저장 중"에 멈추고 뒤로가기가 막히던 문제와 모든 저장의 오프라인 일시정지 정정(`networkMode`, `isNetworkOffline`, `ERROR_COPY.offlineSave`) | 구현·웹 M-1~M-3(합성 계정)·코드 검사 통과. iOS M-4 미확인. [검증 기록](development_next_steps.md#오프라인-저장-갇힘-정정-docs89-2026-11-20) |
@@ -111,10 +112,29 @@
 | [104 탐색 복귀 조건·검색 전 위치](104_navigation_return_and_draft_fixes_spec.md) | 같은 탭의 실제 라이브러리 출발·상세 새로고침 복귀, 직접/다른 계정 분리, 복합 history 후 검색 전 원점 | 로컬 구현·핵심21+추가3·핀3·기존 목록22·전체2,028건 통과. 실기기·운영 미검증 |
 | [105 핀 초안 선택 복구](105_pin_draft_recovery_spec.md) | 웹 같은 탭의 핀 초안 명시 복구/버리기, owner·작품·실시즌/회차·편집 기준 격리, 같은 생성 ID 재시도 | 구현·합성 웹 확인. 저장소 거부와 중복 재시도 확인, 실제 기기·운영 미검증 |
 | [106 방금 저장한 핀 보기](106_saved_pin_return_action_spec.md) | 신규 저장 성공의 정확한 핀을 목록 CTA로 명시 열기, owner/epoch·문맥·상세 focus | 구현·합성 웹 검증. 13.5에503/오프라인 조회 복구 후속, 실제 기기·운영 미검증 |
-| [107 핀 목록 상세 왕복 위치·초점](107_pin_list_return_position_spec.md) | 실제 핀 목록 출발·상세/작성 왕복의 ID/위치·행 초점, 문맥·history 격리 | 기준선6실패→합성 웹52건·전체2,071건 통과. 실기기·운영 및 일부 조합 미검증 |
+| [107 핀 목록 상세 왕복 위치·초점](107_pin_list_return_position_spec.md) | 실제 핀 목록 출발·상세/작성 왕복의 ID/위치·행 초점, 문맥·history 격리 | 기준선6실패→합성 웹52건·전체2,071건 통과. 실기기·운영 및 일부 조합 미검증 추가: 캐시 목록 조회 실패 복귀·재연결6건 합성 웹 확인(13.5) |
 | [108 카드의 마지막 시청 시즌·회차](108_library_last_watched_episode_spec.md) | 실제 회차의 watched_at 기준 최근 시청 표시, 기존 배치/시즌 범위·누적 진도 보존, 미확정 추정 금지 | 로컬 구현·합성 headless 4폭 검증. 운영·실기기 미검증 |
 | [109 라이브러리 최근 시청순](109_library_recent_watched_sort_spec.md) | 실제 회차 체크 시각을 독립 파생해 전체 목록 정렬, 기존 공개일 정렬·필터·복귀 보존 | 로컬 구현·합성 4폭 검증. 운영·실기기 미검증 |
 | [110 출시 전 정리·묶음 커밋](110_release_prep_cleanup_spec.md) | 미커밋 docs/95~109를 내용 변경 없이 파일 단위 묶음 커밋(코드 커밋마다 임시 worktree 검사), 작업 기록 맨 위 최신순·목차 상태 용어·docs/08 `byEpisode` 예제·`.codex-attachments/` 무시, 출시 전 사람이 할 일 모음 | 로컬 커밋 C1~C6 완료, 코드 검사 통과, push·배포 전 |
+| [111 핀 목록 첫 오프라인 조회](111_pin_list_offline_recovery_fixes_spec.md) | 응답 없는 paused 조회를 빈 핀 목록과 구분, 연결 안내·기존 재시도, 캐시 핀/빈 배열 보존 | 로컬 구현·합성 웹 고유14동선 확인, 실제 Query3건 통과. 코드 검사 통과(2,132건), 실기기·OS 키보드 미확인 |
+| [112 핀 목록 키보드 재시도 초점](112_pin_list_retry_keyboard_focus_fixes_spec.md) | 캐시 없는 오류의 Tab→Enter 재시도 전 제목으로 동기 초점 보존, 지연 응답의 초점 탈취 방지·캐시/paused 분기 유지 | 로컬 구현·합성 웹18건 확인·선택19건과 타입/린트 통과. 전체 앱 테스트 미재실행, 실기기·보조공학 미확인 |
+| [113 연도 창 입장 중 Esc](113_year_select_escape_during_entry_fixes_spec.md) | 연도 모달 입장 중 Esc를 논리 최상위에서 처리, 중첩 부모 초안·기존 적용/초점 보존 | 로컬 수정·합성 웹 모달13건 확인·선택11건/타입/린트 통과. 당시 브라우저 Back 초안 소실은 13.1에 기록, 지원 범위 후속은 114 참조 |
+| [114 브라우저 이력의 감상 초안 보호](114_review_browser_traversal_guard_fixes_spec.md) | 취소 가능한 같은 문서 Back/Forward에서 기존 버리기 확인 재사용, 초안·entry 보존·저장 중 차단, 이력/스토리지 쓰기 없음 | 로컬 반영·합성 웹 고유25동선 확인(24+1 재검사), 선택21건/타입/린트 통과. 미지원·비취소·실기기 미검증 |
+| [115 본 시기 월·일 입력 이름](115_watch_date_input_accessibility_labels_fixes_spec.md) | 처음/마지막 본 시기의 월·일 입력에 문맥별 접근성 이름, 짧은 표시·입력·날짜 저장 유지 | 로컬 반영·합성 웹 고유4동선 확인(1+3 재검사), 선택11건/타입/린트 통과. 실제 낭독기·실기기 미검증 |
+| [116 검색 누락의 작품 주소 등록](116_search_provider_lookup_fixes_spec.md) | 검색0건·무관한 결과·부분/오류에서 제공처 URL의 ID를 확인해 기존 등록·시즌/기록 경로 재사용, 계정별 늦은 등록 응답 차단 | 로컬 반영·공개 무키 카탈로그 실측·합성 웹 고유20동선(16+3+1) 확인, 선택43건/타입/린트 통과. 자유 metadata 등록·운영/실기기 미검증 |
+| [117 제공처 없는 비공개 직접 등록](117_private_manual_content_registration_spec.md) | 제목·애니/드라마·구분 정보로 본인 전용 작품 등록, 별도 라이브러리 검색·누적 시청 기록, RLS·중복/계정 보호 | 로컬 반영·PG17/18 각각 SQL/RLS34건, 합성 웹 고유15동선·전체2,162건 확인. 운영 migration·Auth/PostgREST·실기기 미검증 |
+| [118 공식 별칭·정확 ID 검색 보완](118_verified_title_alias_search_fixes_spec.md) | 한글 신작 누락에 공개 근거/ID 검증, 양성 별도 cache·정확 제목 우선·동명 신구작/출처 정책 보존 | 로컬 반영·handler 고유26·UI 고유15(추가 통합3)·Deno frozen check 확인. 13.1에 다섯 등록 분기 표, 운영·실기기 미검증 |
+| [119 스포일러 스위치 이름·웹 Space](119_spoiler_switch_accessibility_fixes_spec.md) | 후기 스위치 이름 누락·핀 Space 미동작 정정, checked·초안·저장·기본 가림 보존 | 로컬 반영·웹 AX/키보드 고유8동선(7+1)·관련33건/타입/린트/export 통과. 실제 낭독기·실기기·운영 미검증 |
+| [120 별점 선택기 접근성 이름](120_rating_input_accessibility_labels_fixes_spec.md) | 별점 숫자에 점수·만점 문맥 추가, pressed·키보드·미선택·기존 소수 점수·저장/취소 유지 | 로컬 반영·합성 웹7/7·관련49건/타입/린트/export 통과. 실제 낭독기·실기기·운영 미검증 |
+| [121 전체 감상 비움의 날짜 저장 안내](121_review_empty_save_feedback_fixes_spec.md) | 기존 감상을 비운 채 날짜만 저장했을 때 보존 사실을 정확히 알림, 쓰기·삭제·초안 정책 유지 | 로컬 반영·합성 웹 고유7동선+새로고침 보강3건·관련51건/타입/린트/export 통과. 실기기·운영 미검증 |
+| [122 감상 부분 실패·재시도](122_review_partial_save_retry_fixes_spec.md) | 성공한 후기 재전송 생략·날짜 실패 안내, 새 편집/불확실 응답·121 초안/전체 비움 계약 유지 | 로컬 반영·합성 웹7/7·관련60건/타입/린트/export 통과. 실제15초 abort·실기기·운영 미검증 |
+| [123 입력 수정 뒤 오류 안내](123_review_error_edit_feedback_fixes_spec.md) | 관련 날짜 수정 시 옛 오류만 숨김·재검증 유지, 새 미저장 후기/기존 저장 사실·서버 원문 구분 | 로컬 반영·합성 웹7/7·관련71건/타입/린트/export 통과. 실기기·운영·실제15초 abort 미검증 |
+| [124 직접 등록 기록 재조회](124_manual_progress_refresh_fixes_spec.md) | 새 회차를 예전 입력으로 덮던 문제 정정, dirty 원문/NULL0·ACK·계정/ID 보호·제목 정책 유지 | 로컬 반영·합성 웹 고유8동선(4+4)·관련58건/타입/린트/export 통과. 실제 DB·동시편집·실기기 미검증 |
+| [125 직접 등록 상세 캐시 실패 복구](125_manual_cached_read_recovery_fixes_spec.md) | 최신 조회 실패 경고·같은 화면 수동 읽기·중복 GET 방지·초안/키보드 초점·124 기록 보호 | 로컬 반영·최종v2 합성 웹8/8·관련58건/ARIA28 재검사·타입/린트/export 통과. 실제 DB·계정 전환·실기기 미검증 |
+| [126 직접 등록 목록 실패 복구](126_manual_list_read_recovery_fixes_spec.md) | 깊은 검색 목록 하단 수동 재조회·실패/빈 캐시 구분·검색/현재 항목/키보드 초점 보존 | 로컬 반영·합성 웹 고유8동선(7+1)·관련58건/타입/린트/export 통과. 기존 상세 왕복 위치 유실 별도 재현·미해결, 실기기/DB 미검증 |
+| [127 직접 등록 상세→목록 위치 복귀](127_manual_list_return_position_fixes_spec.md) | 실제 행 출발/owner/history에 묶인 검색·ID/상대 위치 복원, 사용자 조작 우선·직접 진입 기본값·명시 목록 복귀 | 로컬 반영·코드 검사 통과(관련86·최종 helper12/타입/린트/export)·최종v2 합성 웹 확인10/10. 실기기/실제 DB·삭제 성공 복귀 미검증 |
+| [128 직접 등록 삭제 후 캐시·검색 해제](128_manual_delete_return_cache_fixes_spec.md) | 삭제 ACK 후 본인 ID만 캐시 반영·옛 조회 취소,0건 검색 해제의 셀 재표시·이웃 복귀/실패·계정 보호 | 로컬 반영·합성 웹 확인 고유9동선(8+1)·관련42/후속21·타입/린트/export 통과. 실제 DB/삭제·실기기 미검증 |
+| [129 챕터 운영 도입·CH0 마무리](129_chapter_workflow_adoption_spec.md) | 직전 검증의 남은 경우가 다음 명세가 되던 연쇄(111~128)를 멈추고 [작업 방향 가이드](00_work_chapters.md)를 `AGENTS.md`·작성 패턴에 연결, 111~128 변경을 내용 그대로 묶음 커밋 | 실행 지시 작성(2026-11-28), 미실행 |
 | [장르 통계 설계](superpowers/specs/2026-05-03-genre-stats-design.md) | 장르 통계 설계 배경 | 참고: 현재 구현은 `src/hooks/useGenreStats.ts` 등과 대조 |
 
 ## 기록·과거 실행 지시

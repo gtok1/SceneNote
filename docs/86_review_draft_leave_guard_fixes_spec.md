@@ -134,6 +134,8 @@ export function rebaseReviewDraft(current: ReviewDraft, previousBaseline: Review
 ## 13. 확실하지 않음
 - `usePreventRemove`가 웹 브라우저 뒤로가기에서도 확인 창을 띄우는지는 PinComposer와 같은 조건으로 M-1에서 확인한다.
 
+2026-11-27 후속: 113에서 브라우저 Back/Forward 초안 소실을 확인했다. [114번](114_review_browser_traversal_guard_fixes_spec.md)은 기존 D-4의 확인 의미를 유지하며, 현재 감상 화면에서 취소 가능한 같은 문서 이력 이동에만 기존 `confirmDiscard`를 연결한다. 자동 저장·임시 복구·이력 재작성은 추가하지 않는다. 미지원·비취소 경로와 네이티브의 한계는 114의 13장에 남긴다. 아래 실행 기록의 과거 결과를 소급 변경하지 않는다.
+
 ## 14. Codex 실행 지시
 
 # ROLE & GOAL

@@ -1,14 +1,15 @@
 import type { SearchResult } from "@/types/content";
 import type { LibraryListItem } from "@/types/library";
 import type { PersonCredit } from "@/types/people";
+import { getSearchExternalKey } from "../../supabase/functions/_shared/searchResultMerge";
 
 export type PersonCreditFilter = "all" | "watched" | "library";
 export type PersonWorkStatus = "wishlist" | "watching" | "completed";
 
 export function createPersonCreditKey(
-  credit: Pick<PersonCredit, "external_source" | "external_id">
+  credit: Pick<PersonCredit, "external_source" | "external_id" | "content_type">
 ): string {
-  return `${credit.external_source}:${credit.external_id}`;
+  return getSearchExternalKey(credit);
 }
 
 export function dedupeValidPersonCredits(credits: readonly PersonCredit[]): PersonCredit[] {
@@ -23,7 +24,7 @@ export function dedupeValidPersonCredits(credits: readonly PersonCredit[]): Pers
   return Array.from(uniqueCredits.values());
 }
 
-export function getPersonWorkStatus(item: LibraryListItem | undefined): PersonWorkStatus | null {
+export function getPersonWorkStatus(item: Pick<LibraryListItem, "statuses"> | undefined): PersonWorkStatus | null {
   if (!item) return null;
   if (item.statuses.includes("completed")) return "completed";
   if (item.statuses.includes("watching")) return "watching";
@@ -31,6 +32,19 @@ export function getPersonWorkStatus(item: LibraryListItem | undefined): PersonWo
 
   // 추천/비추천 같은 보조 플래그만 남은 기존 데이터도 라이브러리 작품으로 취급한다.
   return "wishlist";
+}
+
+/** Interpret the saved row, never the status requested by an optimistic action. */
+export function personLibraryAddOutcome(response: {
+  status: LibraryListItem["status"];
+  statuses?: LibraryListItem["statuses"];
+  already_exists?: unknown;
+}): { status: PersonWorkStatus | null; alreadyExists: boolean } {
+  const statuses = response.statuses?.length ? response.statuses : [response.status];
+  return {
+    status: getPersonWorkStatus({ statuses }),
+    alreadyExists: response.already_exists === true
+  };
 }
 
 export function personCreditToSearchResult(credit: PersonCredit): SearchResult {

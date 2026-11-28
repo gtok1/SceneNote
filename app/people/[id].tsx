@@ -44,6 +44,8 @@ import { pickKoreanName } from "@/utils/personKoreanName";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { selectionAriaProps } from "@/utils/selectionAria";
+import { createRecommendationAddLock } from "@/utils/recommendationAddFlow";
+import { getSearchExternalKey } from "../../supabase/functions/_shared/searchResultMerge";
 import {
   createPersonCreditKey,
   dedupeValidPersonCredits,
@@ -51,6 +53,7 @@ import {
   matchesPersonCreditQuery,
   parsePersonCreditFilter,
   personCreditToSearchResult,
+  personLibraryAddOutcome,
   type PersonCreditFilter,
   type PersonWorkStatus
 } from "@/utils/personCredits";
@@ -74,6 +77,14 @@ const STATUS_OPTIONS: {
   { icon: "bookmark", label: "보고 싶어요", value: "wishlist" }
 ];
 
+interface CreditUIState {
+  lifetime: symbol;
+  selectedCredit: PersonCredit | null;
+  pendingKeys: Set<string>;
+  optimisticStatuses: Record<string, PersonWorkStatus | null>;
+}
+const emptyCreditUI = (lifetime: symbol): CreditUIState => ({ lifetime, selectedCredit: null, pendingKeys: new Set(), optimisticStatuses: {} });
+
 function PersonDetailScreen() {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -85,11 +96,6 @@ function PersonDetailScreen() {
   const addToast = useAppUIStore((state) => state.addToast);
   const [creditPage, setCreditPage] = useState(1);
   const [creditSearchQuery, setCreditSearchQuery] = useState("");
-  const [selectedCredit, setSelectedCredit] = useState<PersonCredit | null>(null);
-  const [pendingKeys, setPendingKeys] = useState<Set<string>>(() => new Set());
-  const [optimisticStatuses, setOptimisticStatuses] = useState<
-    Record<string, PersonWorkStatus | null>
-  >({});
   const params = useLocalSearchParams<{
     id?: string;
     source?: PersonSource;
@@ -99,6 +105,22 @@ function PersonDetailScreen() {
   }>();
   const parsed = parsePersonParams(params);
   const activeFilter = parsePersonCreditFilter(params.filter);
+  const owner = user?.id ?? null;
+  const creditScope = JSON.stringify([owner, parsed.source, parsed.externalId, parsed.category]);
+  const lifetime = useMemo(() => ({ owner, identity: Symbol(creditScope), lock: createRecommendationAddLock(),
+    tokens: new Map<string, symbol>(), readPending: false }), [owner, creditScope]);
+  const currentLifetime = useRef(lifetime), mounted = useRef(true);
+  currentLifetime.current = lifetime;
+  const [storedCreditUI, setCreditUI] = useState(() => emptyCreditUI(lifetime.identity));
+  const creditUI = storedCreditUI.lifetime === lifetime.identity ? storedCreditUI : emptyCreditUI(lifetime.identity);
+  const { selectedCredit, pendingKeys, optimisticStatuses } = creditUI;
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = (expected: typeof lifetime) => mounted.current && currentLifetime.current === expected &&
+    Boolean(expected.owner) && !useAuthStore.getState().isLoading && useAuthStore.getState().user?.id === expected.owner;
+  const updateCreditUI = (expected: typeof lifetime, update: (current: CreditUIState) => CreditUIState) => {
+    setCreditUI(current => isCurrent(expected) ? update(current.lifetime === expected.identity ? current : emptyCreditUI(expected.identity)) : current);
+  };
+  const setSelectedCredit = (credit: PersonCredit | null) => updateCreditUI(lifetime, current => ({ ...current, selectedCredit: credit }));
   const detail = usePersonDetail(parsed.source, parsed.externalId, parsed.category);
   const favorites = useFavoritePeople();
   const addFavorite = useAddFavoritePerson();
@@ -117,10 +139,50 @@ function PersonDetailScreen() {
     const items = new Map<string, LibraryListItem>();
     for (const item of library.data ?? []) {
       if (item.source_api === "manual" || !item.source_id) continue;
-      items.set(`${item.source_api}:${item.source_id}`, item);
+      items.set(getSearchExternalKey({ external_source: item.source_api, external_id: item.source_id,
+        content_type: item.content_type }), item);
     }
     return items;
   }, [library.data]);
+
+  const libraryKnown = library.data !== undefined;
+  const libraryState = useRef({ known: libraryKnown, failed: library.isError, fetching: library.isFetching });
+  libraryState.current = { known: libraryKnown, failed: library.isError, fetching: library.isFetching };
+  const stateWritesDisabled = Boolean(user && (!libraryKnown || library.isError));
+  const canWrite = (expected: typeof lifetime) => isCurrent(expected) && libraryState.current.known && !libraryState.current.failed;
+  type CreditOperation = { lifetime: typeof lifetime; key: string; token: symbol };
+  const isCurrentOperation = (operation: CreditOperation) => isCurrent(operation.lifetime) &&
+    operation.lifetime.tokens.get(operation.key) === operation.token;
+  const beginCreditOperation = (credit: PersonCredit, previous?: CreditOperation): CreditOperation | null => {
+    if (!canWrite(lifetime) || (previous && !isCurrentOperation(previous))) return null;
+    const key = createPersonCreditKey(credit);
+    if (!lifetime.lock.claim(key)) return null;
+    const operation = { lifetime, key, token: Symbol(key) };
+    lifetime.tokens.set(key, operation.token);
+    updateCreditUI(lifetime, current => ({ ...current, pendingKeys: new Set(current.pendingKeys).add(key), selectedCredit: null }));
+    return operation;
+  };
+  const setOptimisticStatus = (operation: CreditOperation, status: PersonWorkStatus | null | undefined) => {
+    updateCreditUI(operation.lifetime, current => {
+      if (!isCurrentOperation(operation)) return current;
+      const next = { ...current.optimisticStatuses };
+      if (status === undefined) delete next[operation.key]; else next[operation.key] = status;
+      return { ...current, optimisticStatuses: next };
+    });
+  };
+  const finishCreditOperation = (operation: CreditOperation) => {
+    operation.lifetime.lock.release(operation.key);
+    updateCreditUI(operation.lifetime, current => {
+      if (!isCurrentOperation(operation)) return current;
+      const pending = new Set(current.pendingKeys); pending.delete(operation.key);
+      return { ...current, pendingKeys: pending };
+    });
+  };
+  const retryLibraryRead = () => {
+    if (!isCurrent(lifetime) || lifetime.readPending || libraryState.current.fetching) return;
+    lifetime.readPending = true;
+    void library.refetch({ cancelRefetch: false }).finally(() => { lifetime.readPending = false; });
+  };
 
   const statusForCredit = (credit: PersonCredit): PersonWorkStatus | null => {
     const key = createPersonCreditKey(credit);
@@ -147,21 +209,16 @@ function PersonDetailScreen() {
   );
 
   useEffect(() => {
-    setOptimisticStatuses((current) => {
+    setCreditUI(current => {
+      if (current.lifetime !== lifetime.identity) return current;
+      const next = { ...current.optimisticStatuses };
       let changed = false;
-      const next = { ...current };
-
-      for (const [key, expectedStatus] of Object.entries(current)) {
-        const actualStatus = getPersonWorkStatus(libraryByCreditKey.get(key));
-        if (actualStatus === expectedStatus) {
-          delete next[key];
-          changed = true;
-        }
+      for (const [key, expected] of Object.entries(next)) {
+        if (getPersonWorkStatus(libraryByCreditKey.get(key)) === expected) { delete next[key]; changed = true; }
       }
-
-      return changed ? next : current;
+      return changed ? { ...current, optimisticStatuses: next } : current;
     });
-  }, [libraryByCreditKey]);
+  }, [libraryByCreditKey, lifetime, optimisticStatuses]);
 
   const setFilter = (filter: PersonCreditFilter) => {
     setCreditPage(1);
@@ -173,129 +230,83 @@ function PersonDetailScreen() {
     setCreditSearchQuery(value);
   };
 
-  const setOptimisticStatus = (key: string, status: PersonWorkStatus | null | undefined) => {
-    setOptimisticStatuses((current) => {
-      if (status === undefined) {
-        const next = { ...current };
-        delete next[key];
-        return next;
-      }
-      return { ...current, [key]: status };
-    });
-  };
-
-  const setPending = (key: string, pending: boolean) => {
-    setPendingKeys((current) => {
-      const next = new Set(current);
-      if (pending) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  };
-
   const promptSignIn = () => {
     addToast("로그인하면 감상 상태를 저장할 수 있어요.", "info");
     router.push("/sign-in");
   };
 
-  const changeStatus = (credit: PersonCredit, nextStatus: PersonWorkStatus) => {
-    if (!user) {
-      setSelectedCredit(null);
-      promptSignIn();
-      return;
-    }
-
+  const changeStatus = async (credit: PersonCredit, nextStatus: PersonWorkStatus) => {
+    if (!user) { setSelectedCredit(null); promptSignIn(); return; }
     const key = createPersonCreditKey(credit);
     const libraryItem = libraryByCreditKey.get(key);
     const previousStatus = statusForCredit(credit);
-    setSelectedCredit(null);
-    if (previousStatus === nextStatus && libraryItem) return;
-
-    setOptimisticStatus(key, nextStatus);
-    setPending(key, true);
-
-    if (libraryItem) {
-      updateLibraryStatus.mutate(
-        { libraryItemId: libraryItem.library_item_id, status: nextStatus },
-        {
-          onSuccess: () => {
-            addToast(
-              "감상 상태를 변경했어요",
-              "success",
-              previousStatus
-                ? {
-                    actionLabel: "실행 취소",
-                    durationMs: 5_000,
-                    onAction: () => {
-                      setOptimisticStatus(key, previousStatus);
-                      updateLibraryStatus.mutate({
-                        libraryItemId: libraryItem.library_item_id,
-                        status: previousStatus
-                      });
-                    }
-                  }
-                : undefined
-            );
-          },
-          onError: () => {
-            setOptimisticStatus(key, undefined);
-            addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
-          },
-          onSettled: () => setPending(key, false)
+    if (previousStatus === nextStatus && libraryItem) { setSelectedCredit(null); return; }
+    const operation = beginCreditOperation(credit);
+    if (!operation) return;
+    setOptimisticStatus(operation, nextStatus);
+    try {
+      if (libraryItem) {
+        await updateLibraryStatus.mutateAsync({ libraryItemId: libraryItem.library_item_id, status: nextStatus });
+        if (!isCurrentOperation(operation)) return;
+        addToast("감상 상태를 변경했어요", "success", previousStatus ? {
+          actionLabel: "실행 취소", durationMs: 5_000,
+          onAction: () => {
+            const undo = beginCreditOperation(credit, operation);
+            if (!undo) return;
+            setOptimisticStatus(undo, previousStatus);
+            void updateLibraryStatus.mutateAsync({ libraryItemId: libraryItem.library_item_id, status: previousStatus })
+              .catch(() => {
+                if (!isCurrentOperation(undo)) return;
+                setOptimisticStatus(undo, nextStatus);
+                addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
+              }).finally(() => finishCreditOperation(undo));
+          }
+        } : undefined);
+      } else {
+        const data = await addToLibrary.mutateAsync({ result: personCreditToSearchResult(credit), status: nextStatus });
+        if (!isCurrentOperation(operation)) return;
+        const outcome = personLibraryAddOutcome(data);
+        setOptimisticStatus(operation, outcome.status);
+        if (outcome.alreadyExists) {
+          addToast("이미 내 작품에 있어요. 저장된 감상 상태를 표시해요.", "info");
+          return;
         }
-      );
-      return;
-    }
-
-    addToLibrary.mutate(
-      { result: personCreditToSearchResult(credit), status: nextStatus },
-      {
-        onSuccess: (data) => {
-          addToast("내 작품에 추가했어요", "success", {
-            actionLabel: "실행 취소",
-            durationMs: 5_000,
-            onAction: () => {
-              setOptimisticStatus(key, null);
-              deleteLibraryItem.mutate(
-                { libraryItemId: data.library_item_id },
-                { onError: () => setOptimisticStatus(key, nextStatus) }
-              );
-            }
-          });
-        },
-        onError: () => {
-          setOptimisticStatus(key, undefined);
-          addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
-        },
-        onSettled: () => setPending(key, false)
+        addToast("내 작품에 추가했어요", "success", {
+          actionLabel: "실행 취소", durationMs: 5_000,
+          onAction: () => {
+            const undo = beginCreditOperation(credit, operation);
+            if (!undo) return;
+            setOptimisticStatus(undo, null);
+            void deleteLibraryItem.mutateAsync({ libraryItemId: data.library_item_id }).catch(() => {
+              if (!isCurrentOperation(undo)) return;
+              setOptimisticStatus(undo, outcome.status);
+              addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
+            }).finally(() => finishCreditOperation(undo));
+          }
+        });
       }
-    );
+    } catch {
+      if (!isCurrentOperation(operation)) return;
+      setOptimisticStatus(operation, undefined);
+      addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
+    } finally { finishCreditOperation(operation); }
   };
 
-  const removeFromLibrary = (credit: PersonCredit) => {
-    if (!user) {
-      setSelectedCredit(null);
-      promptSignIn();
-      return;
-    }
-
-    const key = createPersonCreditKey(credit);
-    const libraryItem = libraryByCreditKey.get(key);
+  const removeFromLibrary = async (credit: PersonCredit) => {
+    if (!user) { setSelectedCredit(null); promptSignIn(); return; }
+    const libraryItem = libraryByCreditKey.get(createPersonCreditKey(credit));
     if (!libraryItem) return;
-    setSelectedCredit(null);
-    setOptimisticStatus(key, null);
-    setPending(key, true);
-    deleteLibraryItem.mutate(
-      { libraryItemId: libraryItem.library_item_id },
-      {
-        onSuccess: () => addToast("내 작품에서 제거했어요", "success"),
-        onError: () => {
-          setOptimisticStatus(key, undefined);
-          addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
-        },
-        onSettled: () => setPending(key, false)
-      }
-    );
+    const operation = beginCreditOperation(credit);
+    if (!operation) return;
+    setOptimisticStatus(operation, null);
+    try {
+      await deleteLibraryItem.mutateAsync({ libraryItemId: libraryItem.library_item_id });
+      if (isCurrentOperation(operation)) addToast("내 작품에서 제거했어요", "success");
+    } catch {
+      if (!isCurrentOperation(operation)) return;
+      setOptimisticStatus(operation, undefined);
+      addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
+    } finally { finishCreditOperation(operation); }
   };
 
   const openContent = (credit: PersonCredit) => {
@@ -450,6 +461,8 @@ function PersonDetailScreen() {
             <Pressable
               accessibilityHint="봤어요로 표시한 작품만 필터링합니다"
               accessibilityRole="button"
+              aria-disabled={Boolean(user && !libraryKnown)}
+              disabled={Boolean(user && !libraryKnown)}
               onPress={() => setFilter("watched")}
               style={({ pressed }) => [
                 styles.watchSummary,
@@ -465,6 +478,7 @@ function PersonDetailScreen() {
                     </View>
                     <Text style={styles.summaryLabel}>내가 본 작품</Text>
                   </View>
+                  {libraryKnown ? <>
                   <View style={styles.summaryNumbers}>
                     <Text style={styles.summaryValue}>{watchedCount}</Text>
                     <Text style={styles.summaryTotal}> / {credits.length}개</Text>
@@ -476,9 +490,9 @@ function PersonDetailScreen() {
                     <Text style={styles.summaryPercent}>감상률 {watchedPercent}%</Text>
                     <Text style={styles.summaryAction}>본 작품만 보기</Text>
                   </View>
-                  {library.isLoading ? (
-                    <Text style={styles.summaryLoading}>감상 기록을 불러오는 중...</Text>
-                  ) : null}
+                  </> : <Text accessibilityLiveRegion="polite" style={styles.summaryLoading}>
+                    {library.isError ? "감상 기록을 확인하지 못했어요." : "감상 기록을 불러오는 중…"}
+                  </Text>}
                 </>
               ) : (
                 <View style={styles.signedOutSummary}>
@@ -491,6 +505,17 @@ function PersonDetailScreen() {
               )}
             </Pressable>
           </View>
+
+          {user ? <View style={styles.metadataRefresh}>
+            {library.isError ? <Text accessibilityLiveRegion="polite" style={styles.metadataRefreshHint}>
+              {libraryKnown ? "최신 감상 기록을 불러오지 못했어요. 이전에 불러온 기록을 표시해요." : "감상 기록을 확인하지 못했어요."}
+            </Text> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="감상 기록 다시 불러오기"
+              aria-busy={library.isFetching} onPress={retryLibraryRead}
+              style={({ pressed }) => [styles.metadataRefreshButton, library.isFetching ? styles.buttonDisabled : null, pressed ? styles.pressed : null]}>
+              <Text style={styles.metadataRefreshLabel}>{library.isFetching ? "감상 기록 불러오는 중…" : "감상 기록 다시 불러오기"}</Text>
+            </Pressable>
+          </View> : null}
 
           <View style={styles.creditsSurface}>
             <View style={styles.creditsHeader}>
@@ -535,6 +560,8 @@ function PersonDetailScreen() {
                   <Pressable
                     accessibilityRole="tab"
                     aria-selected={selected}
+                    aria-disabled={Boolean(user && !libraryKnown && option.value !== "all")}
+                    disabled={Boolean(user && !libraryKnown && option.value !== "all")}
                     key={option.value}
                     onPress={() => setFilter(option.value)}
                     style={[styles.filter, selected ? styles.filterSelected : null]}
@@ -547,7 +574,9 @@ function PersonDetailScreen() {
               })}
             </View>
 
-            {visibleCredits.length ? (
+            {user && !libraryKnown && activeFilter !== "all" ? (
+              <View style={styles.emptyFilter}><Text style={styles.metadataRefreshHint}>감상 기록을 확인하면 조건에 맞는 작품을 보여드려요.</Text></View>
+            ) : visibleCredits.length ? (
               <View style={styles.creditList}>
                 {visibleCredits.map((credit, index) => {
                   const key = createPersonCreditKey(credit);
@@ -556,6 +585,8 @@ function PersonDetailScreen() {
                       credit={credit}
                       isLast={index === visibleCredits.length - 1}
                       isPending={pendingKeys.has(key)}
+                      statusUnknown={Boolean(user && !libraryKnown)}
+                      statusDisabled={stateWritesDisabled}
                       isWide={isWide}
                       key={key}
                       onOpen={() => openContent(credit)}
@@ -610,7 +641,7 @@ function PersonDetailScreen() {
       <StatusMenu
         credit={selectedCredit}
         currentStatus={selectedStatus}
-        isPending={selectedCredit ? pendingKeys.has(createPersonCreditKey(selectedCredit)) : false}
+        isPending={stateWritesDisabled || (selectedCredit ? pendingKeys.has(createPersonCreditKey(selectedCredit)) : false)}
         isWide={isWide}
         onClose={() => setSelectedCredit(null)}
         onRemove={removeFromLibrary}
@@ -635,6 +666,8 @@ function CreditRow({
   credit,
   isLast,
   isPending,
+  statusUnknown,
+  statusDisabled,
   isWide,
   onOpen,
   onStatusPress,
@@ -643,6 +676,8 @@ function CreditRow({
   credit: PersonCredit;
   isLast: boolean;
   isPending: boolean;
+  statusUnknown: boolean;
+  statusDisabled: boolean;
   isWide: boolean;
   onOpen: () => void;
   onStatusPress: () => void;
@@ -702,15 +737,17 @@ function CreditRow({
       </Pressable>
 
       <Pressable
-        accessibilityLabel={`${credit.title} 감상 상태 ${status ? "변경" : "추가"}`}
+        accessibilityLabel={`${credit.title} 감상 상태 ${statusUnknown ? "확인 필요" : status ? "변경" : "추가"}`}
         accessibilityRole="button"
-        disabled={isPending}
+        aria-disabled={isPending || statusDisabled}
+        aria-busy={isPending}
+        disabled={isPending || statusDisabled}
         onPress={onStatusPress}
         style={({ pressed }) => [
           styles.statusButton,
           status ? styles.statusButtonAdded : null,
           !isWide ? styles.statusButtonMobile : null,
-          isPending ? styles.buttonDisabled : null,
+          isPending || statusDisabled ? styles.buttonDisabled : null,
           pressed ? styles.pressed : null
         ]}
       >
@@ -724,7 +761,7 @@ function CreditRow({
           />
         )}
         <Text style={[styles.statusButtonText, status ? { color: statusMeta.color } : null]}>
-          {isPending ? "저장 중" : status ? statusMeta.label : "작품 추가"}
+          {isPending ? "저장 중" : statusUnknown ? "기록 확인 필요" : status ? statusMeta.label : "작품 추가"}
         </Text>
         {!isPending ? (
           <Ionicons

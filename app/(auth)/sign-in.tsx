@@ -1,10 +1,11 @@
 import { KeyboardScreen } from "@/components/common/KeyboardScreen";
 import { PasswordInput } from "@/components/common/PasswordInput";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useId, useRef, useState, type BaseSyntheticEvent } from "react";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useRouter, type Href } from "expo-router";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, type UseFormHandleSubmit } from "react-hook-form";
 import { z } from "zod";
 
 import { colors, radius, spacing } from "@/constants/theme";
@@ -18,17 +19,45 @@ const forgotPasswordHref = "/forgot-password" as Href;
 export default function SignInScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
+  const formId = useId();
+  const emailErrorId = `${formId}-email-error`;
+  const passwordErrorId = `${formId}-password-error`;
+  const passwordInputRef = useRef<TextInput>(null);
+  const revisionRef = useRef(0);
+  const validSubmitRevision = useRef(0);
+  const [revision, setRevision] = useState(0);
+  const [failedRevision, setFailedRevision] = useState<number | null>(null);
+  const markEdited = () => {
+    revisionRef.current += 1;
+    setRevision(revisionRef.current);
+  };
   const { control, handleSubmit, formState, setFocus } = useForm<AuthFormValues>({
     resolver: zodResolver(authSchema),
     defaultValues: { email: "", password: "" }
   });
 
-  const submit = useAuthFormSubmit(handleSubmit, (values, onSettled) => {
+  const stampedHandleSubmit: UseFormHandleSubmit<AuthFormValues> = (onValid, onInvalid) => event => {
+    // Capture the edit version before the resolver awaits, separately for each attempt.
+    const attemptRevision = revisionRef.current;
+    return handleSubmit((values, validEvent) => {
+      validSubmitRevision.current = attemptRevision;
+      return onValid(values, validEvent);
+    }, onInvalid)(event);
+  };
+  const submitForm = useAuthFormSubmit(stampedHandleSubmit, (values, onSettled) => {
+    const attemptRevision = validSubmitRevision.current;
     signIn.mutate(values, {
       onSettled,
+      onError: () => setFailedRevision(attemptRevision),
       onSuccess: () => router.replace("/")
     });
   });
+  const submit = (event?: BaseSyntheticEvent) => {
+    if (Platform.OS === "web" && (event?.currentTarget as HTMLElement | null)?.contains(document.activeElement)) {
+      (passwordInputRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    }
+    return submitForm(event);
+  };
 
   return (
     <KeyboardScreen contentContainerStyle={styles.container}>
@@ -48,6 +77,7 @@ export default function SignInScreen() {
                 ref={field.ref}
                 accessibilityLabel="이메일"
                 aria-invalid={Boolean(fieldState.error)}
+                {...(fieldState.error ? { "aria-describedby": emailErrorId } : {})}
                 autoComplete="email"
                 returnKeyType="next"
                 onSubmitEditing={() => setFocus("password")}
@@ -55,12 +85,12 @@ export default function SignInScreen() {
                 autoCorrect={false}
                 keyboardType="email-address"
                 onBlur={field.onBlur}
-                onChangeText={field.onChange}
+                onChangeText={value => { markEdited(); field.onChange(value); }}
                 placeholder="name@example.com"
                 style={styles.input}
                 value={field.value}
               />
-              {fieldState.error ? <Text accessibilityRole="alert" style={styles.error}>{fieldState.error.message}</Text> : null}
+              {fieldState.error ? <Text nativeID={emailErrorId} accessibilityRole="alert" style={styles.error}>{fieldState.error.message}</Text> : null}
             </View>
           )}
         />
@@ -71,23 +101,25 @@ export default function SignInScreen() {
             <View style={styles.field}>
               <Text style={{ color: colors.text, fontWeight: "700" }}>비밀번호</Text>
               <PasswordInput
-                inputRef={field.ref}
+                inputRef={node => { field.ref(node); passwordInputRef.current = node; }}
                 accessibilityLabel="비밀번호"
                 aria-invalid={Boolean(fieldState.error)}
+                {...(fieldState.error ? { "aria-describedby": passwordErrorId } : {})}
                 autoComplete="current-password"
                 returnKeyType="done"
+                {...(Platform.OS === "web" ? { blurOnSubmit: false } : {})}
                 onSubmitEditing={submit}
                 onBlur={field.onBlur}
-                onChangeText={field.onChange}
+                onChangeText={value => { markEdited(); field.onChange(value); }}
                 placeholder="비밀번호"
                 style={styles.input}
                 value={field.value}
               />
-              {fieldState.error ? <Text accessibilityRole="alert" style={styles.error}>{fieldState.error.message}</Text> : null}
+              {fieldState.error ? <Text nativeID={passwordErrorId} accessibilityRole="alert" style={styles.error}>{fieldState.error.message}</Text> : null}
             </View>
           )}
         />
-        {signIn.error ? <Text accessibilityRole="alert" style={styles.error}>{signIn.error.message}</Text> : null}
+        {signIn.error && failedRevision === revision ? <Text accessibilityRole="alert" style={styles.error}>{signIn.error.message}</Text> : null}
         <Pressable
           accessibilityRole="button"
           aria-disabled={formState.isSubmitting || signIn.isPending}

@@ -141,6 +141,7 @@
 | [134 인물 탭의 즐겨찾기 조회·저장 복구와 계정 경계](134_people_tab_workflow_fixes_spec.md) | 검색·분류·즐겨찾기·상세 왕복·저장/복구를 한 화면으로 점검 | 로컬 반영·코드 검사·합성 웹12동선 통과(320/390/1440). 캐시/ACK·조회/저장복구·옛계정Undo 보호,실기기·실Auth/RLS 미검증 |
 | [135 프로필 감상 기록 요약의 조회 실패·미집계 표시와 복구](135_profile_summary_read_recovery_fixes_spec.md) | 정상/캐시·초기오류/재시도·계정/상세 왕복에서 실제 집계와 미확인 구분 | 코드 검사 통과·합성 웹 확인(12동선),실기기/실DB 미확인 |
 | [136 홈 최근 핀 영역의 조회 상태와 재시도 복구](136_home_recent_pins_read_recovery_fixes_spec.md) | 최초/paused·오류·캐시 갱신·빈 결과·상세 왕복을 한 화면으로 확인 | 코드 검사 통과·합성 웹 확인(최종12동선),실기기/실DB 미확인 |
+| [137 구독 OTT 설정의 조회·선택·저장 복구 정합성](137_subscribed_ott_settings_recovery_fixes_spec.md) | 조회·선택·직렬 저장·읽기/쓰기 실패·화면 이탈을 함께 확인 | 코드 검사 통과·합성 웹 확인(13동선),실기기/실DB 미확인 |
 | [장르 통계 설계](superpowers/specs/2026-05-03-genre-stats-design.md) | 장르 통계 설계 배경 | 참고: 현재 구현은 `src/hooks/useGenreStats.ts` 등과 대조 |
 
 ## 기록·과거 실행 지시

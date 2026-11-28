@@ -21,6 +21,7 @@ const emptySubscribe = (_listener: () => void) => () => undefined;
 interface SaveController {
   query: object;
   getSnapshot: () => SubscribedOttSaveState;
+  getPendingGroups: () => string[] | null;
   subscribe: (listener: () => void) => () => void;
   setGroups: (desired: readonly string[]) => void;
 }
@@ -64,6 +65,8 @@ function getSaveController(queryClient: QueryClient, userId: string, query: obje
       // Cache clearing gives this account a new Query object. A late write must
       // neither recreate the old cache nor continue its queued selection.
       if (!isCurrent()) return;
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
+      if (!isCurrent()) return;
       saved = result;
       inFlight = null;
       if (nextSubscribedOttWrite({ inFlight, desired, saved }) !== null) {
@@ -73,6 +76,8 @@ function getSaveController(queryClient: QueryClient, userId: string, query: obje
         setState("saved");
       }
     } catch {
+      if (!isCurrent()) return;
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
       if (!isCurrent()) return;
       inFlight = null;
       desired = saved;
@@ -85,6 +90,7 @@ function getSaveController(queryClient: QueryClient, userId: string, query: obje
   const controller: SaveController = {
     query,
     getSnapshot: () => state,
+    getPendingGroups: () => isCurrent() && inFlight !== null ? desired : null,
     subscribe: listener => {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -107,6 +113,7 @@ export function useSubscribedOtts(): {
   groups: string[];
   isReady: boolean;
   isLoading: boolean;
+  isFetching: boolean;
   isError: boolean;
   refetch: () => void;
   saveState: SubscribedOttSaveState;
@@ -118,7 +125,12 @@ export function useSubscribedOtts(): {
   const key = queryKeys.profile.subscribedOtts(userId ?? "anonymous");
   const query = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => getSubscribedOtts(userId!, signal),
+    queryFn: async ({ signal }) => {
+      // A new observer must not replace the shared queue's latest choice with an older read.
+      const pending = userId ? controllers.get(queryClient)?.get(userId)?.getPendingGroups() : null;
+      if (pending !== null && pending !== undefined) return pending;
+      return getSubscribedOtts(userId!, signal);
+    },
     enabled,
     staleTime: 5 * 60_000,
     retry: 1,
@@ -137,8 +149,11 @@ export function useSubscribedOtts(): {
   const isReady = enabled && query.isSuccess;
   const { refetch: refetchQuery } = query;
   const refetch = useCallback(() => {
-    if (enabled) void refetchQuery();
-  }, [enabled, refetchQuery]);
+    if (!enabled || !userId || useAuthStore.getState().user?.id !== userId || !cacheQuery) return;
+    const current = queryClient.getQueryCache().find({ queryKey: queryKeys.profile.subscribedOtts(userId), exact: true });
+    if (current !== cacheQuery || current.state.fetchStatus === "fetching") return;
+    void refetchQuery({ cancelRefetch: false });
+  }, [enabled, userId, queryClient, cacheQuery, refetchQuery]);
   const setGroups = useCallback((desired: readonly string[]) => {
     if (isReady) controller?.setGroups(desired);
   }, [controller, isReady]);
@@ -147,6 +162,7 @@ export function useSubscribedOtts(): {
     groups: isReady ? query.data ?? EMPTY_GROUPS : EMPTY_GROUPS,
     isReady,
     isLoading: enabled && query.isLoading,
+    isFetching: enabled && query.isFetching,
     isError: enabled && query.isError,
     refetch,
     saveState,

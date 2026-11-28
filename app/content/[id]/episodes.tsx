@@ -1,6 +1,6 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
 
@@ -12,10 +12,12 @@ import { EpisodeSelector } from "@/components/content/EpisodeSelector";
 import { SeasonSelector } from "@/components/content/SeasonSelector";
 import { colors, spacing, typography } from "@/constants/theme";
 import { useAppUIStore } from "@/stores/appUIStore";
+import { useAuthStore } from "@/stores/authStore";
 import { MANUAL_PROGRESS_COPY, manualProgressSavedToast } from "@/utils/contentDetailView";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import { selectLibraryProgressSeasons } from "@/utils/episodeProgress";
 import { ERROR_COPY } from "@/utils/errorCopy";
+import { useEpisodeScreenReturn } from "@/hooks/useEpisodeScreenReturn";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import {
   useEpisodeProgress,
@@ -30,10 +32,15 @@ export default function EpisodesScreen() {
   const { id, libraryItemId, season: requestedSeason } = useLocalSearchParams<{ id: string; libraryItemId?: string; season?: string }>();
   const router = useRouter();
   const addToast = useAppUIStore((state) => state.addToast);
+  const owner = useAuthStore((state) => state.user?.id);
+  const pendingWrites = useRef(new Set<string>());
+  const [pendingWriteKeys, setPendingWriteKeys] = useState<ReadonlySet<string>>(new Set());
+  const writeKey = (episodeId: string) => JSON.stringify([owner, id, episodeId]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { gutter } = getHomeLayout(width);
   const [selectedSeasonId, setSeason] = useState<string | null>(null);
+  const episodeHeadingRef = useRef<Text>(null);
   const seasons = useSeasons(id);
   const progress = useEpisodeProgress(id);
   const library = useLibrary("all");
@@ -51,6 +58,12 @@ export default function EpisodesScreen() {
     if (!validSelection) setSeason(selectableSeasons.find(season => season.season_number === Number(requestedSeason ?? libraryItem?.season_number))?.id ?? selectableSeasons[0]?.id ?? null);
   }, [selectableSeasons, selectedSeasonId, setSeason, requestedSeason, libraryItem?.season_number]);
 
+  const episodeReturn = useEpisodeScreenReturn({
+    scope: owner && selectedSeason ? { owner, contentId: id, seasonId: selectedSeason.id } : null,
+    episodes: episodes.data ?? [],
+    ready: episodes.data !== undefined && !episodes.isFetching && !library.isLoading && !library.isFetching && !progress.isFetching
+  });
+
   if (seasons.isLoading) return <ScreenStateFrame><LoadingSkeleton variant="episode-row" /></ScreenStateFrame>;
   if (seasons.isError) return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(seasons.error, ERROR_COPY.seasonsLoad)} onRetry={() => seasons.refetch()} /></ScreenStateFrame>;
   if (!selectableSeasons.length) {
@@ -64,47 +77,70 @@ export default function EpisodesScreen() {
     );
   }
 
+  const retryRead = (query: typeof episodes | typeof progress) => {
+    // A retry can remove its focused error action, including after a cached read fails.
+    // Later results do not move focus again, so subsequent user input wins.
+    if (Platform.OS === "web" && query.fetchStatus !== "paused") {
+      const focused = document.activeElement;
+      if (focused?.getAttribute("role") === "button" && focused.textContent?.trim() === "다시 시도") {
+        (episodeHeadingRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+      }
+    }
+    void query.refetch({ cancelRefetch: false });
+  };
+
   let listNotice = null;
   if (episodes.isPending) {
     listNotice = <LoadingSkeleton variant="episode-row" accessibilityLabel="회차 목록을 불러오는 중입니다" />;
   } else if (episodes.isError) {
-    listNotice = <ErrorState message={userFacingErrorMessage(episodes.error, ERROR_COPY.episodesLoad)} onRetry={() => void episodes.refetch({ cancelRefetch: false })} />;
+    listNotice = <ErrorState message={userFacingErrorMessage(episodes.error, ERROR_COPY.episodesLoad)} onRetry={() => retryRead(episodes)} />;
   } else if (!episodes.data.length) {
     listNotice = <EmptyState title="이 시즌에는 등록된 회차가 없어요." />;
   } else if (progress.isError) {
-    listNotice = <ErrorState message={userFacingErrorMessage(progress.error, "시청 기록을 불러오지 못했어요.")} onRetry={() => void progress.refetch({ cancelRefetch: false })} />;
+    listNotice = (
+      <View>
+        <ErrorState message={userFacingErrorMessage(progress.error, "시청 기록을 불러오지 못했어요.")} onRetry={() => retryRead(progress)} />
+        {progress.data !== undefined ? <Text accessibilityLiveRegion="polite" style={styles.notice}>마지막으로 불러온 체크 상태예요. 다시 불러온 뒤 체크를 변경할 수 있어요.</Text> : null}
+      </View>
+    );
   } else if (progress.isPending) {
     listNotice = <Text accessibilityLiveRegion="polite" style={styles.notice}>시청 기록을 불러오는 중이에요.</Text>;
   }
 
   return (
     <View style={[styles.container, { paddingBottom: spacing.xl + insets.bottom, paddingLeft: Math.max(gutter, insets.left) - spacing.lg, paddingRight: Math.max(gutter, insets.right) - spacing.lg }]}>
-      <Text style={styles.notice}>{libraryItem?.title_primary ?? "에피소드"} · {selectedSeason ? `시즌 ${selectedSeason.season_number}` : "시즌 선택"}</Text>
+      <Text ref={episodeHeadingRef} testID="episode-screen-heading" {...(Platform.OS === "web" ? { tabIndex: -1 as const, accessibilityRole: "header" as const } : {})} style={styles.notice}>{libraryItem?.title_primary ?? "에피소드"} · {selectedSeason ? `시즌 ${selectedSeason.season_number}` : "시즌 선택"}</Text>
       <SeasonSelector seasons={selectableSeasons} selectedSeasonId={selectedSeasonId} onSelect={setSeason} />
       <EpisodeSelector
+        key={JSON.stringify([owner, id, selectedSeason?.id ?? null])}
+        position={episodeReturn.position}
         episodes={episodes.data ?? []}
+        progressReadError={progress.isError}
+        pendingEpisodeIds={new Set((episodes.data ?? []).filter(episode => pendingWriteKeys.has(writeKey(episode.id))).map(episode => episode.id))}
         listNotice={listNotice}
         {...(libraryItem ? { libraryItem } : {})}
-        onAddPin={(episode) =>
+        onAddPin={(episode) => {
+          episodeReturn.capture(episode, "create");
           router.push({
             pathname: "/pins/new",
             params: {
               contentId: id,
               episodeId: episode.id
             }
-          })
-        }
-        onOpenPins={(episode) =>
+          });
+        }}
+        onOpenPins={(episode) => {
+          episodeReturn.capture(episode, "pins");
           router.push({
             pathname: "/content/[id]/pins",
             params: { id, episodeId: episode.id }
-          })
-        }
+          });
+        }}
         onOpenProgressSetting={() =>
           router.push({ pathname: "/content/[id]", params: { id, ...(libraryItemId ? { libraryItemId } : {}), ...(requestedSeason ? { season: requestedSeason } : {}), focus: "progress" } })
         }
         onSetManualProgress={(episode) => {
-          if (!libraryItem || !selectedSeason || episode.season_id !== selectedSeason.id) return;
+          if (!libraryItem || !selectedSeason || episode.season_id !== selectedSeason.id || pendingWrites.current.has(writeKey(episode.id))) return;
           if (libraryItem.statuses.includes("completed")) {
             addToast(MANUAL_PROGRESS_COPY.completedNotice, "info");
             return;
@@ -127,11 +163,20 @@ export default function EpisodesScreen() {
           });
         }}
         onToggleProgress={async (episode, watched) => {
-          if (progress.data === undefined || !selectedSeason || episode.season_id !== selectedSeason.id) return;
+          if (progress.data === undefined || progress.isError || !selectedSeason || episode.season_id !== selectedSeason.id) return;
+          const key = writeKey(episode.id);
+          if (pendingWrites.current.has(key)) return;
+          pendingWrites.current.add(key);
+          setPendingWriteKeys(new Set(pendingWrites.current));
           try {
             await toggleProgress.mutateAsync({ episode, watched, ...(libraryItem ? { libraryItem } : {}) });
           } catch {
-            addToast("시청 기록을 저장하지 못했어요. 다시 시도해 주세요.", "error");
+            if (useAuthStore.getState().user?.id === owner) {
+              addToast("시청 기록을 저장하지 못했어요. 다시 시도해 주세요.", "error");
+            }
+          } finally {
+            pendingWrites.current.delete(key);
+            setPendingWriteKeys(new Set(pendingWrites.current));
           }
         }}
         progress={progress.data}

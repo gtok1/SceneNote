@@ -6,11 +6,15 @@ import { FlashList } from "@shopify/flash-list";
 import { colors, radius, spacing } from "@/constants/theme";
 import type { Episode } from "@/types/content";
 import type { EpisodeProgress, LibraryListItem } from "@/types/library";
+import type { EpisodeScreenPosition } from "@/hooks/useEpisodeScreenReturn";
 
 interface EpisodeSelectorProps {
   episodes: Episode[];
+  position?: EpisodeScreenPosition;
   progress: EpisodeProgress[] | undefined;
   listNotice: ReactElement | null;
+  pendingEpisodeIds: ReadonlySet<string>;
+  progressReadError: boolean;
   onToggleProgress: (episode: Episode, watched: boolean) => void;
   onOpenPins: (episode: Episode) => void;
   onAddPin: (episode: Episode) => void;
@@ -21,8 +25,11 @@ interface EpisodeSelectorProps {
 
 export function EpisodeSelector({
   episodes,
+  position,
   progress,
   listNotice,
+  pendingEpisodeIds,
+  progressReadError,
   onToggleProgress,
   onOpenPins,
   onAddPin,
@@ -47,15 +54,28 @@ export function EpisodeSelector({
         </View>
       ) : null}
       <FlashList
+        {...(position ? {
+          ref: position.listRef,
+          onLoad: position.onLoad,
+          onLayout: position.onLayout,
+          onContentSizeChange: position.onContentSizeChange,
+          onCommitLayoutEffect: position.onCommitLayoutEffect,
+          onScrollBeginDrag: position.onScrollBeginDrag,
+          onScroll: position.onScroll
+        } : {})}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={listNotice}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         data={episodes}
+        extraData={{ watchedIds, pendingEpisodeIds, progressReadError }}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <EpisodeRow
             episode={item}
+            position={position}
             watched={watchedIds?.has(item.id)}
+            pending={pendingEpisodeIds.has(item.id)}
+            progressReadError={progressReadError}
             onAddPin={() => onAddPin(item)}
             onLongPress={() => onSetManualProgress(item)}
             onOpenPins={() => onOpenPins(item)}
@@ -68,8 +88,11 @@ export function EpisodeSelector({
 }
 
 interface EpisodeRowProps {
+  position: EpisodeScreenPosition | undefined;
   episode: Episode;
   watched: boolean | undefined;
+  pending: boolean;
+  progressReadError: boolean;
   onToggle: (watched: boolean) => void;
   onOpenPins: () => void;
   onAddPin: () => void;
@@ -78,7 +101,10 @@ interface EpisodeRowProps {
 
 const EpisodeRow = memo(function EpisodeRow({
   episode,
+  position,
   watched,
+  pending,
+  progressReadError,
   onToggle,
   onOpenPins,
   onAddPin,
@@ -95,8 +121,11 @@ const EpisodeRow = memo(function EpisodeRow({
           accessibilityLabel={`${episode.episode_number}화 시청 완료`}
           accessibilityRole="checkbox"
           aria-checked={watched}
+          aria-busy={pending}
+          aria-disabled={pending || progressReadError}
+          disabled={pending || progressReadError}
           onPress={() => onToggle(watched)}
-          style={styles.checkboxButton}
+          style={[styles.checkboxButton, (pending || progressReadError) && styles.disabledControl]}
         >
           <View style={[styles.checkbox, watched && styles.checkboxChecked]}>
             <Text style={styles.checkboxText}>{watched ? "✓" : ""}</Text>
@@ -104,6 +133,8 @@ const EpisodeRow = memo(function EpisodeRow({
         </Pressable>
       )}
       <Pressable
+        nativeID={position?.itemNativeID(episode.id, "pins")}
+        ref={node => { position?.itemRef(episode.id, "pins", node); }}
         accessibilityHint="길게 누르면 이 회차까지 봤음으로 설정합니다"
         accessibilityRole="button"
         onLongPress={onLongPress}
@@ -113,13 +144,13 @@ const EpisodeRow = memo(function EpisodeRow({
         <Text style={styles.title}>
           {episode.episode_number}화 {episode.title ?? ""}
         </Text>
-        <Text style={styles.meta}>
-          {[episode.air_date, episode.duration_seconds ? `${Math.round(episode.duration_seconds / 60)}분` : null]
+        <Text accessibilityLiveRegion="polite" style={styles.meta}>
+          {pending ? "시청 기록 저장 중…" : [episode.air_date, episode.duration_seconds ? `${Math.round(episode.duration_seconds / 60)}분` : null]
             .filter(Boolean)
             .join(" · ")}
         </Text>
       </Pressable>
-      <Pressable accessibilityLabel={`${episode.episode_number}화 핀 추가`} accessibilityRole="button" onPress={onAddPin} style={styles.pinButton}>
+      <Pressable nativeID={position?.itemNativeID(episode.id, "create")} ref={node => { position?.itemRef(episode.id, "create", node); }} accessibilityLabel={`${episode.episode_number}화 핀 추가`} accessibilityRole="button" onPress={onAddPin} style={styles.pinButton}>
         <Text style={styles.pinText}>핀 추가</Text>
       </Pressable>
     </View>
@@ -168,6 +199,7 @@ const styles = StyleSheet.create({
     width: 28
   },
   checkboxButton: { alignItems: "center", height: 44, justifyContent: "center", width: 44 },
+  disabledControl: { opacity: 0.5 },
   checkboxChecked: {
     backgroundColor: colors.primary,
     borderColor: colors.primary

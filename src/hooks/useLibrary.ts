@@ -249,14 +249,12 @@ export function useToggleEpisodeProgress(contentId: string | undefined) {
         }
       }
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       if (user && contentId) {
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.progress.byContent(user.id, contentId)
-        });
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.library.all(user.id)
-        });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.progress.byContent(user.id, contentId) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.library.all(user.id) })
+        ]);
       }
     }
   });

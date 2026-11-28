@@ -6,6 +6,7 @@ import { runWithSaveDeadline } from "@/utils/saveDeadline";
 import { hasKnownEpisodeCount, isEpisodeListReusable } from "../../supabase/functions/_shared/episodeCache";
 import { requestMediaType } from "../../supabase/functions/_shared/contentIdentity";
 import { getLibraryProgressFields, type LibraryProgressRow } from "@/utils/libraryProgress";
+import { readLibraryStatsCounts } from "@/utils/libraryStatsRead";
 import { parseStoredCrew } from "../../supabase/functions/_shared/contentCrew";
 import { getPrimaryWatchStatus, normalizeWatchStatuses } from "@/constants/status";
 import { supabase } from "@/lib/supabase";
@@ -747,7 +748,7 @@ export async function getLibraryStats(): Promise<{
   pins: number;
   tags: number;
 }> {
-  const [{ count: total }, { count: completed }, { count: pins }, { count: tags }] =
+  const [total, completed, pins, tags] =
     await Promise.all([
       supabase.from("user_library_items").select("id", { count: "exact", head: true }),
       supabase
@@ -758,10 +759,5 @@ export async function getLibraryStats(): Promise<{
       supabase.from("tags").select("id", { count: "exact", head: true })
     ]);
 
-  return {
-    total: total ?? 0,
-    completed: completed ?? 0,
-    pins: pins ?? 0,
-    tags: tags ?? 0
-  };
+  return readLibraryStatsCounts({ total, completed, pins, tags });
 }

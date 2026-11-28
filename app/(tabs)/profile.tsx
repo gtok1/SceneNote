@@ -1,5 +1,5 @@
 import { EXTENDED_FEATURES_ENABLED, SHARE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -35,6 +35,7 @@ import { queryClient, queryKeys } from "@/lib/query";
 import { LIBRARY_SHARE_LINKS_AVAILABLE } from "@/services/libraryShare";
 import { getProfile, updateProfileDisplayName } from "@/services/profile";
 import { useAppUIStore } from "@/stores/appUIStore";
+import { useAuthStore } from "@/stores/authStore";
 import { useRecommendationUiStore } from "@/stores/recommendationUiStore";
 import { confirmDestructive } from "@/utils/confirmDestructive";
 import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
@@ -63,6 +64,28 @@ export default function ProfileScreen() {
   const stats = useLibraryStats();
   const library = useLibrary("all");
   const genreStats = useGenreStats();
+  const summaryOwner = user?.id ?? null;
+  const readScope = useMemo(() => ({ owner: summaryOwner, active: true }), [summaryOwner]);
+  const currentReadScope = useRef(readScope);
+  currentReadScope.current = readScope;
+  const readPending = useRef<{ scope: typeof readScope } | null>(null);
+  useEffect(() => {
+    readScope.active = true;
+    return () => { readScope.active = false; };
+  }, [readScope]);
+  const summaryFetching = library.isFetching || stats.isFetching;
+  const refreshSummary = () => {
+    const auth = useAuthStore.getState();
+    if (!readScope.owner || !readScope.active || currentReadScope.current !== readScope ||
+        auth.isLoading || auth.user?.id !== readScope.owner || readPending.current?.scope === readScope) return;
+    const failed = [library.isError ? library : null, stats.isError ? stats : null].filter(source => source !== null);
+    const sources = failed.length ? failed : [library, stats];
+    const operation = { scope: readScope };
+    readPending.current = operation;
+    void Promise.allSettled(sources.map(source => source.refetch({ cancelRefetch: false }))).finally(() => {
+      if (readPending.current === operation) readPending.current = null;
+    });
+  };
   const subscribedOtts = useSubscribedOtts();
   const libraryShares = useMyLibraryShares();
   const { width } = useWindowDimensions();
@@ -256,10 +279,23 @@ export default function ProfileScreen() {
           {EXTENDED_FEATURES_ENABLED && !hasLibraryItems ? (
             <Text style={styles.shareHint}>작품을 추가하면 내 취향 카드를 만들 수 있어요.</Text>
           ) : null}
+          <View style={styles.summaryRead}>
+            {library.isError && library.data !== undefined ? <Text accessibilityLiveRegion="polite" style={styles.summaryNotice}>
+              최신 감상 기록을 불러오지 못했어요. 이전에 불러온 통계를 표시해요.
+            </Text> : null}
+            {stats.isError ? <Text accessibilityLiveRegion="polite" style={styles.summaryNotice}>
+              {stats.data === undefined ? "핀 수를 확인하지 못했어요. 다시 불러와 주세요." : "최신 핀 수를 불러오지 못했어요. 이전 집계를 표시해요."}
+            </Text> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="감상 기록 다시 불러오기"
+              aria-busy={summaryFetching} onPress={refreshSummary}
+              style={({ pressed }) => [styles.summaryRetry, summaryFetching ? styles.actionDisabled : null, pressed ? styles.actionDisabled : null]}>
+              <Text style={styles.summaryRetryText}>{summaryFetching ? "감상 기록 불러오는 중…" : "감상 기록 다시 불러오기"}</Text>
+            </Pressable>
+          </View>
           {library.isLoading && !library.data ? (
             <ProfileSkeleton layout={layout} />
           ) : library.isError && !library.data ? (
-            <ErrorState message="통계를 불러오지 못했어요." onRetry={() => library.refetch()} />
+            <ErrorState message="통계를 불러오지 못했어요." />
           ) : (
             <>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: layout.gap }}>
@@ -398,6 +434,10 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  summaryRead: { alignItems: "flex-start", gap: spacing.sm },
+  summaryNotice: { ...typography.caption, color: colors.textMuted },
+  summaryRetry: { minHeight: 44, justifyContent: "center", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  summaryRetryText: { ...typography.label, color: colors.primary },
   screenTitle: {
     ...typography.display,
     color: colors.text

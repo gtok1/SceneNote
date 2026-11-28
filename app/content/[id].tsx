@@ -1,7 +1,7 @@
 import { getLibraryReturnTarget } from "@/stores/librarySearchReturnStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PEOPLE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
-import { KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, ScrollView, View, type GestureResponderEvent } from "react-native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,6 +10,7 @@ import { useQueryClient, type MutationFilters } from "@tanstack/react-query";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useNetworkState } from "expo-network";
+import { queryKeys } from "@/lib/query";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -227,6 +228,45 @@ export default function ContentDetailScreen() {
     if (mounted.current) updateWriteState(value => value + 1);
   };
   const itemWritePending = pendingItemMutations > 0 || Boolean(itemWriteScope.key && itemWriteLocks.current.has(itemWriteScope.key));
+  const additionSource = params.source ?? dbDetailSource;
+  const additionExternalId = params.externalId ?? dbContent?.source_id;
+  const additionMediaType = (externalDetail.data?.content.content_type ?? params.contentType ?? dbContent?.content_type) === "movie" ? "movie" : "tv";
+  const additionContext = JSON.stringify([userId ?? null, params.id, additionSource ?? null, additionExternalId ?? null, additionMediaType, requestedSeason]);
+  const additionScope = useMemo(() => ({ owner: userId ?? null, context: additionContext, focused: isFocused }),
+    [userId, additionContext, isFocused]);
+  const currentAdditionScope = useRef(additionScope);
+  currentAdditionScope.current = additionScope;
+  const additionHeadingRef = useRef<Text>(null);
+  const additionOperation = useRef<{ scope: typeof additionScope; token: symbol } | null>(null);
+  const libraryReadOperation = useRef<{ scope: typeof additionScope; token: symbol } | null>(null);
+  const [libraryRecoveryContext, setLibraryRecoveryContext] = useState<string | null>(null);
+  useEffect(() => {
+    if (library.isError) setLibraryRecoveryContext(additionContext);
+  }, [additionContext, library.isError]);
+  const isCurrentAdditionScope = (scope: typeof additionScope) => {
+    const auth = useAuthStore.getState();
+    return mounted.current && scope.focused && currentAdditionScope.current === scope &&
+      Boolean(scope.owner) && !auth.isLoading && auth.user?.id === scope.owner;
+  };
+  const retryLibraryRead = async () => {
+    if (!isCurrentAdditionScope(additionScope) || library.isFetching ||
+        libraryReadOperation.current?.scope === additionScope) return;
+    const queryKey = queryKeys.library.byStatus(additionScope.owner ?? "anonymous", "all");
+    const query = client.getQueryCache().find({ queryKey, exact: true });
+    if (!query) return;
+    const operation = { scope: additionScope, token: Symbol("content-library-read") };
+    libraryReadOperation.current = operation;
+    setLibraryRecoveryContext(additionContext);
+    try {
+      if (isCurrentAdditionScope(operation.scope) && client.getQueryCache().find({ queryKey, exact: true }) === query) {
+        await library.refetch({ cancelRefetch: false });
+      }
+    } finally {
+      if (libraryReadOperation.current === operation) libraryReadOperation.current = null;
+    }
+  };
+  const libraryAddReady = library.data !== undefined && !library.isError;
+  const showLibraryRecovery = library.isError || libraryRecoveryContext === additionContext;
   const openLibraryList = () => {
     router.replace(getLibraryReturnTarget(userId, params.libraryReturn, params.id));
   };
@@ -300,7 +340,7 @@ export default function ContentDetailScreen() {
       }
     : null;
 
-  const toggleStatus = async (status: WatchStatus) => {
+  const toggleStatus = async (status: WatchStatus, event?: GestureResponderEvent) => {
     if (libraryItem) {
       const nextStatuses = createNextWatchStatuses(selectedStatuses, status);
       if (areSameWatchStatuses(selectedStatuses, nextStatuses)) return;
@@ -322,14 +362,26 @@ export default function ContentDetailScreen() {
     }
 
     const resultToAdd = externalDetail.data?.content ?? externalResult;
-    if (!resultToAdd) return;
-    addToLibrary.mutate(
-      { result: resultToAdd, status, ...(requestedSeason !== null ? { seasonNumber: requestedSeason } : {}) },
-      {
-        onSuccess: (response) => router.replace({ pathname: "/content/[id]", params: { id: response.content_id, ...(params.season ? { season: params.season } : {}) } }),
-        onError: () => addToast("내 목록에 추가하지 못했어요. 잠시 후 다시 시도해 주세요.", "error")
+    if (!resultToAdd || !libraryAddReady || !isCurrentAdditionScope(additionScope) ||
+        additionOperation.current?.scope === additionScope || addToLibrary.isPending) return;
+    const operation = { scope: additionScope, token: Symbol("content-library-add") };
+    additionOperation.current = operation;
+    if (Platform.OS === "web" && event &&
+        (event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
+      (additionHeadingRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    }
+    try {
+      const response = await addToLibrary.mutateAsync(
+        { result: requestedSeason !== null ? { ...resultToAdd, season_number: requestedSeason } : resultToAdd, status },
+      );
+      if (isCurrentAdditionScope(operation.scope)) {
+        router.replace({ pathname: "/content/[id]", params: { id: response.content_id, ...(params.season ? { season: params.season } : {}) } });
       }
-    );
+    } catch {
+      if (isCurrentAdditionScope(operation.scope)) addToast("내 목록에 추가하지 못했어요. 잠시 후 다시 시도해 주세요.", "error");
+    } finally {
+      if (additionOperation.current === operation) additionOperation.current = null;
+    }
   };
 
   const removeFromLibrary = () => {
@@ -503,7 +555,15 @@ export default function ContentDetailScreen() {
             genres={view.genres} poster={layout.poster} warning={externalDetail.isError ? externalDetail.data || dbContent
               ? "작품 정보를 새로 불러오지 못해 저장된 정보로 표시하고 있어요."
               : "상세 정보 일부를 불러오지 못해 검색 결과 기준으로 표시합니다." : null}>
-            {externalResult || libraryItem ? <WatchStatusControl model={createWatchStatusControlModel(selectedStatuses, Boolean(libraryItem))} pending={statusPending} onSelect={toggleStatus} /> : null}
+            {externalResult || libraryItem ? <>
+              {libraryItem || libraryAddReady ? <WatchStatusControl model={createWatchStatusControlModel(selectedStatuses, Boolean(libraryItem))} pending={statusPending} onSelect={toggleStatus} {...(!libraryItem ? { focusRef: additionHeadingRef } : {})} /> : <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: library.isError ? colors.warning : colors.textMuted }]}>
+                {library.isError ? "내 목록 등록 여부를 확인하지 못했어요. 다시 불러온 뒤 추가해 주세요." : "내 목록 등록 여부를 확인하고 있어요."}
+              </Text>}
+              {showLibraryRecovery ? <Pressable accessibilityRole="button" accessibilityLabel="내 목록 다시 불러오기" aria-busy={library.isFetching}
+                onPress={() => void retryLibraryRead()} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, opacity: library.isFetching ? 0.6 : 1 }}>
+                <Text style={[typography.label, { color: colors.text }]}>{library.isFetching ? "내 목록 불러오는 중…" : "내 목록 다시 불러오기"}</Text>
+              </Pressable> : null}
+            </> : null}
             {!externalResult || libraryItem ? <ContentActionBar isMovie={view.contentType === "movie"} pinCount={libraryItem?.pin_count}
               onOpenEpisodes={() => router.push({ pathname: "/content/[id]/episodes", params: { id: libraryItem?.content_id ?? params.id, ...(libraryItem ? { libraryItemId: libraryItem.library_item_id } : {}), ...(params.season ? { season: params.season } : {}) } })}
               onAddMoviePin={() => router.push({ pathname: "/pins/new", params: { contentId: libraryItem?.content_id ?? params.id } })}

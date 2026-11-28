@@ -5,6 +5,13 @@
 
 
 
+## 작품 상세의 라이브러리 추가·실패 복구와 화면 경계 (docs/146, 2026-11-28)
+- 서재 미확인/실패를 미등록과 구분하고 옛 등록 응답의 이동/알림·키보드 재시도를 한 화면으로 보완했다.
+- [146](146_content_library_add_recovery_fixes_spec.md): 최종 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.
+- 116 필수시즌1줄만 함께 선별하고 나머지20항목/인덱스·142/등록 정책·117/출시/추천 제외 결정을 보존한다.
+- 증거: /private/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-libraryadd146-29q2f1hf/evidence.
+- 챕터 CH0 종료2/4 유지;실기기/실서비스·Tab순서 미확인,새 후속 계획은 만들지 않았다.
+
 ## 추천 목록의 조회·오류 복구와 탐색 유지 (docs/145, 2026-11-28)
 - 추천 첫 실패를 성공0개와 구분하고 명시 재시도 초점·옛 추천의 늦은 알림을 한 화면으로 보완했다.
 - [145](145_recommendation_read_recovery_fixes_spec.md): 최종 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.

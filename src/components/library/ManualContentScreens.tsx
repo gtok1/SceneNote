@@ -2,8 +2,8 @@ import { FlashList } from "@shopify/flash-list";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useNavigation, usePreventRemove, useRoute } from "@react-navigation/native";
 import { usePathname, useRouter } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import { AccessibilityInfo, findNodeHandle, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -20,33 +20,40 @@ import { currentManualListEntry, getManualListDetailReturn } from "@/stores/manu
 import { confirmDestructive } from "@/utils/confirmDestructive";
 import { confirmDiscard } from "@/utils/confirmDiscard";
 import { getHomeLayout } from "@/utils/homeLayout";
-import { createManualProgressSnapshot, MANUAL_CATEGORY_OPTIONS, MANUAL_STATUS_OPTIONS, parseManualEpisodeCount, rebaseManualProgressDraft, validateManualContentInput, type ManualCategory, type ManualContent, type ManualWatchStatus } from "@/utils/manualContent";
+import { createManualProgressSnapshot, getManualContentValidationIssue, MANUAL_CATEGORY_OPTIONS, MANUAL_STATUS_OPTIONS, parseManualEpisodeCount, rebaseManualProgressDraft, type ManualCategory, type ManualContent, type ManualContentDraft, type ManualContentValidationIssue, type ManualWatchStatus } from "@/utils/manualContent";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { guardReviewBrowserTraversal } from "@/utils/reviewBrowserTraversalGuard";
 import { selectionAriaProps } from "@/utils/selectionAria";
 
-function Action({ label, onPress, disabled = false, selected, danger = false, loading, nativeID }: {
+interface InlineValidationError { id: string; message: string }
+
+function Action({ label, onPress, disabled = false, selected, danger = false, loading, nativeID, focusRef, validationError }: {
   label: string; onPress: () => void; disabled?: boolean; selected?: boolean; danger?: boolean; loading?: boolean; nativeID?: string;
+  focusRef?: RefObject<View | null> | undefined; validationError?: InlineValidationError | undefined;
 }) {
-  return <Pressable nativeID={nativeID} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} aria-disabled={disabled} aria-busy={loading}
+  return <Pressable ref={focusRef} nativeID={nativeID} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} aria-disabled={disabled} aria-busy={loading}
+    aria-invalid={validationError ? true : undefined} aria-describedby={validationError?.id} accessibilityHint={validationError?.message}
     {...(selected === undefined ? {} : selectionAriaProps("button", selected, Platform.OS))}
-    onPress={onPress} style={({ pressed }) => [styles.button, selected && styles.selected, danger && styles.dangerButton, disabled && styles.disabled, pressed && styles.pressed]}>
+    onPress={onPress} style={({ pressed }) => [styles.button, selected && styles.selected, danger && styles.dangerButton, validationError && styles.invalid, disabled && styles.disabled, pressed && styles.pressed]}>
     <Text style={[styles.buttonText, selected && styles.selectedText, danger && styles.dangerText]}>{label}</Text>
   </Pressable>;
 }
 
 type InputHandle = TextInput | null;
-function Field({ label, value, onChange, inputRef, onSubmit, disabled = false, numeric = false, maxLength, next = false }: {
+function Field({ label, value, onChange, inputRef, onSubmit, disabled = false, numeric = false, maxLength, next = false, validationError, required = false }: {
   label: string; value: string; onChange: (value: string) => void; inputRef?: RefObject<InputHandle>;
   onSubmit: () => void; disabled?: boolean; numeric?: boolean; maxLength?: number; next?: boolean;
+  validationError?: InlineValidationError | undefined; required?: boolean;
 }) {
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
     <TextInput ref={inputRef} accessibilityLabel={label} value={value} editable={!disabled}
+      aria-required={required || undefined} aria-invalid={validationError ? true : undefined} aria-describedby={validationError?.id} accessibilityHint={validationError?.message}
       onChangeText={onChange} autoCapitalize="none" autoCorrect={false} maxLength={maxLength}
       inputMode={numeric ? "numeric" : "text"} keyboardType={numeric ? "number-pad" : "default"}
       returnKeyType={next ? "next" : "done"} onSubmitEditing={onSubmit}
-      placeholderTextColor={colors.textSubtle} style={[styles.input, numeric && styles.numbers]} />
+      placeholderTextColor={colors.textSubtle} style={[styles.input, numeric && styles.numbers, validationError && styles.invalid]} />
+    {validationError ? <Text nativeID={validationError.id} accessibilityLiveRegion="polite" style={styles.error}>{validationError.message}</Text> : null}
     {value ? <Action label={`${label} 지우기`} disabled={disabled} onPress={() => { onChange(""); inputRef?.current?.focus(); }} /> : null}
   </View>;
 }
@@ -161,16 +168,45 @@ export function ManualContentNewScreen({ owner }: { owner: string }) {
   const [category, setCategory] = useState<ManualCategory | null>(null);
   const [edition, setEdition] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [validation, setValidation] = useState<ManualContentValidationIssue | null>(null);
+  const [focusTarget, setFocusTarget] = useState<ManualContentValidationIssue["field"] | null>(null);
+  const formId = useId();
   const titleInput = useRef<TextInput>(null);
   const editionInput = useRef<TextInput>(null);
+  const categoryInput = useRef<View>(null);
   const dirty = Boolean(title || category || edition);
   const guard = useDraftGuard(owner, dirty, create.isPending, lock);
+  const fieldError = (field: ManualContentValidationIssue["field"]): InlineValidationError | undefined => validation?.field === field
+    ? { id: `manual-registration-${formId}-${field}-error`, message: validation.message } : undefined;
+  const categoryError = fieldError("category");
+  const revalidateEditedField = (field: ManualContentValidationIssue["field"], draft: ManualContentDraft) => {
+    setValidation(previous => {
+      if (previous?.field !== field) return previous;
+      const next = getManualContentValidationIssue(draft);
+      return next?.field === field ? next : null;
+    });
+  };
+  useEffect(() => {
+    if (!focusTarget) return;
+    if (alive.current && useAuthStore.getState().user?.id === owner && validation?.field === focusTarget) {
+      if (focusTarget === "title") titleInput.current?.focus();
+      else if (focusTarget === "edition") editionInput.current?.focus();
+      else if (Platform.OS === "web") (categoryInput.current as unknown as HTMLElement | null)?.focus();
+      else {
+        const handle = findNodeHandle(categoryInput.current);
+        if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
+      }
+    }
+    setFocusTarget(null);
+  }, [focusTarget, validation, owner, alive]);
   const submit = async () => {
     if (lock.current) return;
-    if (!category) { setError("애니 또는 드라마를 선택해 주세요."); return; }
+    const issue = getManualContentValidationIssue({ title, category, edition });
+    setValidation(issue);
+    if (issue) { setError(null); setFocusTarget(issue.field); return; }
+    // The validator requires a real selection; never synthesize a category for the mutation.
+    if (!category) return;
     const input = { title, category, edition };
-    const validation = validateManualContentInput(input);
-    if (validation) { setError(validation); return; }
     lock.current = true;
     setError(null);
     try {
@@ -182,10 +218,17 @@ export function ManualContentNewScreen({ owner }: { owner: string }) {
   };
   return <KeyboardScreen contentContainerStyle={styles.form}>
     <Text style={styles.body}>제공처나 작품 주소 없이 애니·드라마를 등록해요. 입력한 정보는 이 계정에서만 볼 수 있어요.</Text>
-    <Field label="작품 제목" value={title} onChange={setTitle} inputRef={titleInput} maxLength={200} next onSubmit={() => editionInput.current?.focus()} disabled={create.isPending} />
+    <Field label="작품 제목" value={title} onChange={value => { setTitle(value); revalidateEditedField("title", { title: value, category, edition }); }}
+      inputRef={titleInput} validationError={fieldError("title")} required maxLength={200} next onSubmit={() => editionInput.current?.focus()} disabled={create.isPending} />
     <Text style={styles.label}>분류</Text>
-    <View style={styles.actions}>{MANUAL_CATEGORY_OPTIONS.map(option => <Action key={option.value} label={option.label} selected={category === option.value} onPress={() => setCategory(option.value)} disabled={create.isPending} />)}</View>
-    <Field label="구분 정보 (선택)" value={edition} onChange={setEdition} inputRef={editionInput} maxLength={80} onSubmit={() => void submit()} disabled={create.isPending} />
+    <View role="group" accessibilityLabel="분류" aria-invalid={categoryError ? true : undefined} aria-describedby={categoryError?.id} accessibilityHint={categoryError?.message} style={styles.actions}>
+      {MANUAL_CATEGORY_OPTIONS.map((option, index) => <Action key={option.value} label={option.label} selected={category === option.value}
+        focusRef={index === 0 ? categoryInput : undefined} validationError={categoryError}
+        onPress={() => { setCategory(option.value); revalidateEditedField("category", { title, category: option.value, edition }); }} disabled={create.isPending} />)}
+    </View>
+    {categoryError ? <Text nativeID={categoryError.id} accessibilityLiveRegion="polite" style={styles.error}>{categoryError.message}</Text> : null}
+    <Field label="구분 정보 (선택)" value={edition} onChange={value => { setEdition(value); revalidateEditedField("edition", { title, category, edition: value }); }}
+      inputRef={editionInput} validationError={fieldError("edition")} maxLength={80} onSubmit={() => void submit()} disabled={create.isPending} />
     <Text style={styles.note}>동명 신구작은 ‘1994년판’, ‘2026년판’처럼 구분해 주세요. 같은 제목·분류·구분 정보는 기존 기록을 열며 덮어쓰지 않아요.</Text>
     <Text style={styles.note}>제목을 잘못 입력했다면 작품을 삭제한 뒤 다시 등록할 수 있어요. 실제 시즌·회차 정보나 외부 작품 ID는 만들지 않아요.</Text>
     {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
@@ -319,6 +362,7 @@ const styles = StyleSheet.create({
   dangerButton: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
   dangerText: { color: colors.danger },
   error: { ...typography.caption, color: colors.danger },
+  invalid: { borderColor: colors.danger },
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.72 }
 });

@@ -2,6 +2,8 @@
 export type ManualCategory = "anime" | "drama";
 export type ManualWatchStatus = "wishlist" | "watching" | "completed" | "dropped";
 export interface ManualContentInput { title: string; category: ManualCategory; edition: string }
+export type ManualContentDraft = Omit<ManualContentInput, "category"> & { category: ManualCategory | null };
+export interface ManualContentValidationIssue { field: "title" | "category" | "edition"; message: string }
 export interface ManualContent extends ManualContentInput {
   id: string;
   user_id: string;
@@ -19,10 +21,14 @@ export const MANUAL_STATUS_OPTIONS = [
 ] as const;
 
 export function validateManualContentInput(input: ManualContentInput): string | null {
-  if (!input.title.trim()) return "작품 제목을 입력해 주세요.";
-  if (Array.from(input.title).length > 200) return "작품 제목은 200자 이내로 입력해 주세요.";
-  if (!MANUAL_CATEGORY_OPTIONS.some(option => option.value === input.category)) return "애니 또는 드라마를 선택해 주세요.";
-  if (Array.from(input.edition).length > 80) return "구분 정보는 80자 이내로 입력해 주세요.";
+  return getManualContentValidationIssue(input)?.message ?? null;
+}
+
+export function getManualContentValidationIssue(input: ManualContentDraft): ManualContentValidationIssue | null {
+  if (!input.title.trim()) return { field: "title", message: "작품 제목을 입력해 주세요." };
+  if (Array.from(input.title).length > 200) return { field: "title", message: "작품 제목은 200자 이내로 입력해 주세요." };
+  if (!MANUAL_CATEGORY_OPTIONS.some(option => option.value === input.category)) return { field: "category", message: "애니 또는 드라마를 선택해 주세요." };
+  if (Array.from(input.edition).length > 80) return { field: "edition", message: "구분 정보는 80자 이내로 입력해 주세요." };
   return null;
 }
 

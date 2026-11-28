@@ -1,6 +1,6 @@
 import { PEOPLE_FEATURES_ENABLED, SEARCH_RECOMMENDATIONS_ENABLED } from "@/constants/features";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
@@ -179,10 +179,11 @@ export default function SearchScreen() {
     retainedRecommendationSlots.scope === recommendationSlotScope
       ? retainedRecommendationSlots.slots.map(slot => slot.item.canonical_id)
       : [], [retainedRecommendationSlots, recommendationSlotScope]);
+  const recommendationRequestEnabled = searchFilterPreferences.isReady && recommendationPreferences.isReady && canRunSearchRecommendations({ enabled: SEARCH_RECOMMENDATIONS_ENABLED, signedIn: Boolean(user), focused, online, libraryReady: library.isSuccess, query, similarityMode: Boolean(similarIntent) });
   const personalizedRecommendations = usePersonalizedRecommendations(
     mediaType,
     library.data ?? [],
-    { enabled: searchFilterPreferences.isReady && recommendationPreferences.isReady && canRunSearchRecommendations({ enabled: SEARCH_RECOMMENDATIONS_ENABLED, signedIn: Boolean(user), focused, online, libraryReady: library.isSuccess, query, similarityMode: Boolean(similarIntent) }), exclusions: recommendationExclusions, additionsInFlight: pendingAddIds.size > 0, retainedIds: retainedRecommendationIds, year: normalizeYearFilter(year), genres: genreFilters, countries: countryFilters, mediaTypes }
+    { enabled: recommendationRequestEnabled, exclusions: recommendationExclusions, additionsInFlight: pendingAddIds.size > 0, retainedIds: retainedRecommendationIds, year: normalizeYearFilter(year), genres: genreFilters, countries: countryFilters, mediaTypes }
   );
   const addToLibrary = useAddToLibrary({ libraryRefresh: similarIntent ? "immediate" : "debounced" });
   const addFavoritePerson = useAddFavoritePerson();
@@ -309,6 +310,40 @@ export default function SearchScreen() {
     decision: personalizedRecommendations.continuationDecision
   });
   const showRecommendationFeed = SEARCH_RECOMMENDATIONS_ENABLED && !isSimilarityMode && shouldShowRecommendationFeed(query);
+  const recommendationHeadingRef = useRef<Text>(null);
+  const recommendationReadScope = useMemo(() => ({ owner: user?.id ?? null, feed: recommendationSlotScope, active: recommendationRequestEnabled }),
+    [user?.id, recommendationSlotScope, recommendationRequestEnabled]);
+  const currentRecommendationReadScope = useRef(recommendationReadScope);
+  currentRecommendationReadScope.current = recommendationReadScope;
+  const recommendationReadPending = useRef<{ scope: typeof recommendationReadScope } | null>(null);
+  useEffect(() => {
+    recommendationReadScope.active = recommendationRequestEnabled;
+    return () => { recommendationReadScope.active = false; };
+  }, [recommendationReadScope, recommendationRequestEnabled]);
+  const isCurrentRecommendationRead = (scope = recommendationReadScope) => {
+    const auth = useAuthStore.getState();
+    return scope.active && activeScreen.current && currentRecommendationReadScope.current === scope &&
+      Boolean(scope.owner) && !auth.isLoading && auth.user?.id === scope.owner;
+  };
+  const beginRecommendationRead = () => {
+    if (!isCurrentRecommendationRead() || recommendationReadPending.current?.scope === recommendationReadScope) return null;
+    const operation = { scope: recommendationReadScope };
+    recommendationReadPending.current = operation;
+    return operation;
+  };
+  const preserveRecommendationRetryFocus = (event?: GestureResponderEvent) => {
+    if (Platform.OS !== "web" || !event || !isCurrentRecommendationRead()) return;
+    if ((event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
+      (recommendationHeadingRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    }
+  };
+  const retryInitialRecommendations = async (event?: GestureResponderEvent) => {
+    const operation = beginRecommendationRead();
+    if (!operation) return;
+    preserveRecommendationRetryFocus(event);
+    try { await personalizedRecommendations.refetch(); }
+    finally { if (recommendationReadPending.current === operation) recommendationReadPending.current = null; }
+  };
   const recommendationRestartRequired = [personalizedRecommendations.error, personalizedRecommendations.loadMoreError,
     personalizedRecommendations.refreshError, personalizedRecommendations.refillError].some(recommendationRequiresRestart);
   useEffect(() => {
@@ -614,14 +649,22 @@ export default function SearchScreen() {
     });
   };
 
-  const refreshRecommendations = async (restartFromBeginning = false) => {
+  const refreshRecommendations = async (restartFromBeginning = false, event?: GestureResponderEvent) => {
     if (recommendationActionsDisabled) return;
-    const refreshed = await (restartFromBeginning ? personalizedRecommendations.restart() : personalizedRecommendations.refresh());
-    if (!refreshed) {
-      addToast("새 추천을 불러오지 못했습니다. 다시 시도해 주세요.", "error");
-    } else {
-      setRetainedRecommendationSlots({ scope: recommendationSlotScope, slots: [] });
-      if (restartFromBeginning) recommendationScrollState.current = { previousOffsetY: null, lastRequestedCursor: null };
+    const operation = beginRecommendationRead();
+    if (!operation) return;
+    preserveRecommendationRetryFocus(event);
+    try {
+      const refreshed = await (restartFromBeginning ? personalizedRecommendations.restart() : personalizedRecommendations.refresh());
+      if (!isCurrentRecommendationRead(operation.scope)) return;
+      if (!refreshed) {
+        addToast("새 추천을 불러오지 못했습니다. 다시 시도해 주세요.", "error");
+      } else {
+        setRetainedRecommendationSlots({ scope: recommendationSlotScope, slots: [] });
+        if (restartFromBeginning) recommendationScrollState.current = { previousOffsetY: null, lastRequestedCursor: null };
+      }
+    } finally {
+      if (recommendationReadPending.current === operation) recommendationReadPending.current = null;
     }
   };
 
@@ -720,7 +763,7 @@ export default function SearchScreen() {
       <Text style={styles.inlineErrorText}>{message}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="최신 추천 처음부터 다시 찾기"
         aria-disabled={recommendationActionsDisabled} disabled={recommendationActionsDisabled}
-        onPress={() => void refreshRecommendations(true)} style={styles.inlineRetryButton}>
+        onPress={event => void refreshRecommendations(true, event)} style={styles.inlineRetryButton}>
         <Text style={styles.inlineRetryText}>처음부터 다시 찾기</Text>
       </Pressable>
     </View>
@@ -1059,7 +1102,9 @@ export default function SearchScreen() {
         <View style={[styles.resultsHeader, displayedAsGallery && styles.compactRecommendationHeader]}>
           <View style={[styles.recommendationHeaderRow, displayedAsGallery && styles.compactRecommendationHeading]}>
             <View style={[styles.recommendationHeaderText, displayedAsGallery && styles.compactRecommendationText]}>
-              <Text style={styles.recommendationTitle}>내 취향 최신 추천</Text>
+              <Text ref={recommendationHeadingRef}
+                {...(Platform.OS === "web" ? { tabIndex: -1 as const, accessibilityRole: "header" as const } : {})}
+                style={styles.recommendationTitle}>내 취향 최신 추천</Text>
               {!displayedAsGallery ? <Text style={styles.resultsHint}>
                 최근 공개작을 최신순으로 찾아요. 미등록 작품을 최대 12개씩 보여줘요.
               </Text> : null}
@@ -1070,7 +1115,7 @@ export default function SearchScreen() {
               aria-busy={personalizedRecommendations.isRefreshing}
               aria-disabled={recommendationActionsDisabled}
               disabled={recommendationActionsDisabled}
-              onPress={() => void refreshRecommendations()}
+              onPress={event => void refreshRecommendations(false, event)}
               style={({ pressed }) => [
                 styles.refreshButton,
                 pressed ? styles.refreshButtonPressed : null,
@@ -1127,7 +1172,11 @@ export default function SearchScreen() {
               ? "새 추천 12개를 불러오는 중입니다."
               : personalizedRecommendations.isRefilling
                 ? "빈 자리에 표시할 새 추천을 불러오는 중입니다."
-                : `추천 작품 ${activeRecommendations.length}개가 표시되었습니다.`}
+                : library.isError || recommendationPreferences.isError || personalizedRecommendations.isError
+                  ? "추천 작품을 불러오지 못했어요. 아래에서 다시 시도해 주세요."
+                  : !searchFilterPreferences.isReady || !recommendationPreferences.isReady || !library.isSuccess || !personalizedRecommendations.data
+                    ? "추천 작품을 아직 확인하지 못했어요."
+                    : `추천 작품 ${activeRecommendations.length}개가 표시되었습니다.`}
           </Text>
         </View>
       ) : null}
@@ -1183,7 +1232,7 @@ export default function SearchScreen() {
         recommendationRestartRequired ? renderRecommendationRestart(userFacingErrorMessage(personalizedRecommendations.error, ERROR_COPY.recommendationLoad)) :
         <ErrorState
           message={userFacingErrorMessage(personalizedRecommendations.error, ERROR_COPY.recommendationLoad)}
-          onRetry={() => void personalizedRecommendations.refetch()}
+          onRetry={retryInitialRecommendations}
         />
       ) : null}
       {showRecommendationFeed &&
@@ -1218,7 +1267,7 @@ export default function SearchScreen() {
           <Pressable
             accessibilityLabel={recommendationRestartRequired ? "최신 추천 처음부터 다시 찾기" : "새 추천 12개 다시 시도"}
             accessibilityRole="button"
-            onPress={() => void refreshRecommendations(recommendationRestartRequired)}
+            onPress={event => void refreshRecommendations(recommendationRestartRequired, event)}
             style={styles.inlineRetryButton}
           >
             <Text style={styles.inlineRetryText}>{recommendationRestartRequired ? "처음부터 다시 찾기" : "다시 시도"}</Text>
@@ -1232,7 +1281,7 @@ export default function SearchScreen() {
             accessibilityLabel={recommendationRestartRequired ? "최신 추천 처음부터 다시 찾기" : "빈 추천 자리 다시 채우기"}
             accessibilityRole="button"
             disabled={personalizedRecommendations.isRefilling}
-            onPress={() => { if (recommendationRestartRequired) void refreshRecommendations(true); else void retryRecommendationRefill(); }}
+            onPress={event => { if (recommendationRestartRequired) void refreshRecommendations(true, event); else void retryRecommendationRefill(); }}
             style={styles.inlineRetryButton}
           >
             <Text style={styles.inlineRetryText}>{recommendationRestartRequired ? "처음부터 다시 찾기" : "1개 다시 불러오기"}</Text>
@@ -1446,7 +1495,7 @@ export default function SearchScreen() {
                 <Text style={styles.loadMoreErrorText}>{personalizedRecommendations.loadMoreError}</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel={recommendationRestartRequired ? "최신 추천 처음부터 다시 찾기" : "다음 추천 다시 시도"}
                   aria-disabled={recommendationActionsDisabled} disabled={recommendationActionsDisabled}
-                  onPress={() => { if (recommendationRestartRequired) void refreshRecommendations(true); else void personalizedRecommendations.retryEmptyContinuation(); }} style={styles.inlineRetryButton}>
+                  onPress={event => { if (recommendationRestartRequired) void refreshRecommendations(true, event); else void personalizedRecommendations.retryEmptyContinuation(); }} style={styles.inlineRetryButton}>
                   <Text style={styles.inlineRetryText}>{recommendationRestartRequired ? "처음부터 다시 찾기" : "다시 시도"}</Text>
                 </Pressable>
               </View>

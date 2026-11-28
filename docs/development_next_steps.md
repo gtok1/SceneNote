@@ -5,6 +5,13 @@
 
 
 
+## 추천 목록의 조회·오류 복구와 탐색 유지 (docs/145, 2026-11-28)
+- 추천 첫 실패를 성공0개와 구분하고 명시 재시도 초점·옛 추천의 늦은 알림을 한 화면으로 보완했다.
+- [145](145_recommendation_read_recovery_fixes_spec.md): 최종 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.
+- 실기기/실서비스·Tab순서·필터Apply 미확인;기존21항목/인덱스·추천/제외/저장 정책·117/출시 결정을 보존한다.
+- 증거: /private/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-recommendations145-79qqejlq/evidence.
+- 챕터 CH0 종료2/4 유지;새 독립 결함·후속 계획은 확정하지 않았고 기존 발견/결정은 그대로다.
+
 ## 핀 상세 메모·태그 편집의 저장·취소·응답 정합성 (docs/144, 2026-11-28)
 - 기존 편집의 확정 응답을 정확 캐시에 반영하고 옛 편집의 후속 요청/알림을 막아 취소·재시도와 함께 보완했다.
 - [144](144_pin_detail_editing_recovery_fixes_spec.md): 합성13동선·순수42·후보2338/원본2349 test/type/lint·격리 export 통과,실제commit 검사는 증거에 기록한다.

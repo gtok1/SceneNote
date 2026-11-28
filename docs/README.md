@@ -149,6 +149,7 @@
 | [142 작품 상세 시청 상태·본 횟수의 저장·복구](142_watch_status_count_recovery_fixes_spec.md) | 작품 상세 시청 상태·본 횟수의 저장·복구 정합성 | 코드 검사 통과·합성 웹 확인(15동선),실기기/DB 미확인 |
 | [143 홈 이어보기의 조회·복구·상세 왕복](143_home_continue_watching_recovery_fixes_spec.md) | 첫 조회/캐시·재시도·정확한 시즌/상태 복귀 | 코드 검사 통과·합성 웹 확인(13동선),실기기/DB 미확인 |
 | [144 핀 상세 메모·태그 편집의 저장·응답 정합성](144_pin_detail_editing_recovery_fixes_spec.md) | 기존 핀 초안/취소·저장·재시도·지연 응답 경계 | 코드 검사 통과·합성 웹 확인(13동선),실기기/DB 미확인 |
+| [145 추천 목록의 조회·오류 복구](145_recommendation_read_recovery_fixes_spec.md) | 추천 첫 조회/빈/실패·캐시 갱신·키보드 재시도·늦은 응답의 화면 정합성 | 코드 검사 통과·합성 웹 확인(13동선);실기기/실서비스 미확인 |
 | [장르 통계 설계](superpowers/specs/2026-05-03-genre-stats-design.md) | 장르 통계 설계 배경 | 참고: 현재 구현은 `src/hooks/useGenreStats.ts` 등과 대조 |
 
 ## 기록·과거 실행 지시

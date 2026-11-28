@@ -255,3 +255,28 @@ it("71 T-14: manual mode without published episodes keeps its unbounded summary"
 it("71 T-15: saved progress beyond the published frontier does not overflow the bar", () => {
   assert.deepEqual(choiceContract.episodeProgressHeader({ watchedThrough: 9, draftEpisodeNumber: 9, totalEpisodes: null, mode: spec71ReleasedMode, hasSeasonSelector: false }), { summary: "9 / 공개 7화", barMax: 7, barNow: 7 });
 });
+
+
+it("150: an unresolved season read is not confirmed empty episode metadata", () => {
+  const mode = { kind: "manual" as const };
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: false, isError: false, isPending: true }), "공개된 회차를 확인하고 있어요.");
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: false, isError: false, isPending: true, isPaused: true }), "인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: false, isError: true, isPending: true }), "공개 회차를 불러오지 못했어요.");
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: false, isError: true, isPaused: true }), "인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: false, isError: false, isPending: false }), choiceContract.EPISODE_CHOICE_MANUAL_COPY);
+});
+
+it("150: a failed refresh reports stale published choices without discarding their identity", () => {
+  const numbers = Object.freeze([1, 3]);
+  const mode = { kind: "released" as const, numbers: [...numbers] };
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: false, isError: true }), "공개 회차를 새로 불러오지 못했어요. 이전에 불러온 회차를 표시해요.");
+  assert.deepEqual(mode.numbers, numbers);
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: true, isError: false }), "공개된 회차 2개 · 최근 3화 · 총 화수 미정");
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: null, isFetching: false, isError: false }), "공개된 회차 2개 · 최근 3화 · 총 화수 미정");
+});
+
+it("150: fixed-count choices still omit remote-read feedback in all states", () => {
+  const mode = { kind: "count" as const, numbers: [1, 2] };
+  assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: 2, isFetching: true, isError: true, isPending: true, isPaused: true }), null);
+  assert.deepEqual(mode.numbers, [1, 2]);
+});

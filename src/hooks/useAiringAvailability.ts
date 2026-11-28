@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 
 import { useSeasons } from "@/hooks/useLibrary";
 import { getEpisodeAvailability } from "@/services/library";
@@ -30,11 +31,14 @@ export function useAiringAvailability(item: LibraryListItem): { availableCount: 
 }
 
 /** Also available before viewing starts, for ongoing works with no final episode total. */
-export function useEpisodeAvailability(contentId: string, seasonNumber: number | null, enabled = true) {
+export function useEpisodeAvailability(contentId: string, seasonNumber: number | null, enabled = true, scopeId?: string) {
   const userId = useAuthStore((state) => state.user?.id);
-  const seasons = useSeasons(enabled && seasonNumber !== null ? contentId : undefined);
+  const readContext = useMemo(() => ({ owner: userId, contentId, seasonNumber, scopeId }), [userId, contentId, seasonNumber, scopeId]);
+  const [recoveryContext, setRecoveryContext] = useState<typeof readContext | null>(null);
+  const recovering = recoveryContext === readContext;
+  const seasons = useSeasons((enabled || recovering) && seasonNumber !== null ? contentId : undefined);
   const season = seasons.data?.find(candidate => candidate.season_number === seasonNumber);
-  return useQuery({
+  const availability = useQuery({
     ...EDGE_LIST_QUERY_OPTIONS,
     queryKey: ["airing-availability", "published-list-v1", userId, contentId, season?.id],
     queryFn: () => getEpisodeAvailability(contentId, season!.id),
@@ -42,4 +46,26 @@ export function useEpisodeAvailability(contentId: string, seasonNumber: number |
     staleTime: REFRESH_INTERVAL_MS,
     refetchInterval: (query) => enabled && !isAvailabilitySettled(query.state.data, season?.episode_count) ? REFRESH_INTERVAL_MS : false
   });
+  const readRequired = Boolean(enabled && userId && seasonNumber !== null);
+  const readActive = readRequired || recovering;
+  const metadataRead = readActive && (!season || !enabled);
+  const readState = {
+    isPending: readActive && (metadataRead ? seasons.data === undefined && seasons.isPending : availability.isPending),
+    isFetching: readActive && (metadataRead ? seasons.isFetching : availability.isFetching),
+    isError: readActive && (metadataRead ? seasons.isError : availability.isError),
+    isPaused: readActive && (metadataRead ? seasons.isPaused : availability.isPaused)
+  };
+  useEffect(() => {
+    if (readRequired && readState.isError) setRecoveryContext(readContext);
+  }, [readRequired, readState.isError, readContext]);
+  const retryRead = async () => {
+    const auth = useAuthStore.getState();
+    if (!readActive || auth.isLoading || auth.user?.id !== userId || readState.isFetching || readState.isPaused) return;
+    setRecoveryContext(readContext);
+    // Resolving the season naturally enables the correct availability Query after render.
+    // Do not refetch the old disabled Query, whose season ID is still undefined.
+    if (metadataRead) return seasons.refetch({ cancelRefetch: false });
+    return availability.refetch({ cancelRefetch: false });
+  };
+  return { ...availability, readState, retryRead };
 }

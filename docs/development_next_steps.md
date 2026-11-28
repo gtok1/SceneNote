@@ -5,6 +5,13 @@
 
 
 
+## 작품 상세의 시즌 선택·공개 회차 읽기 복구 (docs/150, 2026-11-28)
+- 작품 상세에서 시즌 조회 실패를 화수 없음으로 보이던 안내와 캐시 회차 갱신 실패의 수동 복구를 보완했다.
+- [150](150_content_season_read_recovery_fixes_spec.md): 합성9동선·후보2341/원본2352 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.
+- 초안/등록 범위·저장·기존20항목/인덱스·117/출시/추천 제외 결정을 유지하며 가상31분은 실기기 경과 확인과 구분한다.
+- 증거: /private/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-seasonread150-zv7h394w/evidence.
+- CH0 종료2/4 유지;실기기/실DB·공유 서재 모달/실네트워크 재연결 미확인,새 후속 계획은 만들지 않았다.
+
 ## 검색 결과의 유형 필터·숨김 안내와 해제 동선 (docs/149, 2026-11-28)
 - 검색의 ‘필터 없이 보기’ 후 기존 토글에 초점을 유지해 숨김 작품 탐색을 이어가도록 보완했다.
 - [149](149_search_hidden_filter_recovery_fixes_spec.md): 합성8동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.

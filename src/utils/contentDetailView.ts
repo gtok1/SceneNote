@@ -4,6 +4,7 @@ import { createSeasonOffsetsByNumber, selectLibraryProgressSeasons, toAbsoluteEp
 import { WATCH_STATUS_LABEL } from "@/constants/status";
 import { getHomeLayout } from "@/utils/homeLayout";
 import { CONTENT_TYPE_LABELS } from "@/utils/libraryFilters";
+import { PIN_LIST_OFFLINE_MESSAGE } from "@/utils/pinListReadState";
 
 export const CONTENT_DETAIL_SIDE_WIDTH = 360;
 export const EPISODE_PROGRESS_COMPLETED_COPY = {
@@ -113,13 +114,18 @@ export function episodeChoiceInfoText(input: {
   totalEpisodes: number | null;
   isFetching: boolean;
   isError: boolean;
+  isPending?: boolean;
+  isPaused?: boolean;
 }): string | null {
   if (input.mode.kind === "count") return null;
+  if (input.isPaused) return PIN_LIST_OFFLINE_MESSAGE;
+  if (input.isError) return input.mode.kind === "released"
+    ? "공개 회차를 새로 불러오지 못했어요. 이전에 불러온 회차를 표시해요."
+    : "공개 회차를 불러오지 못했어요.";
   if (input.mode.kind === "released") {
     return `공개된 회차 ${input.mode.numbers.length}개 · 최근 ${input.mode.numbers.at(-1)}화${input.totalEpisodes === null ? " · 총 화수 미정" : ""}`;
   }
-  if (input.isError) return "공개 회차를 불러오지 못했어요.";
-  if (input.isFetching) return "공개된 회차를 확인하고 있어요.";
+  if (input.isFetching || input.isPending) return "공개된 회차를 확인하고 있어요.";
   return EPISODE_CHOICE_MANUAL_COPY;
 }
 

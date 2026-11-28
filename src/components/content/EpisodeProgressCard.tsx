@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useIsFocused } from "@react-navigation/native";
 import {
   Platform,
   Pressable,
@@ -15,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useEpisodeAvailability } from "@/hooks/useAiringAvailability";
+import { useAuthStore } from "@/stores/authStore";
 import { confirmDestructive } from "@/utils/confirmDestructive";
 import { EPISODE_PROGRESS_COMPLETED_COPY, MANUAL_PROGRESS_COPY, resolveEpisodeChoiceMode, episodeChoiceInfoText, episodeChoiceSeasonNumber, isEpisodeProgressCompletedMode, createEpisodeProgressDraft, progressDraftWatchedThrough, needsReleasedEpisodeLookup, episodeProgressHeader } from "@/utils/contentDetailView";
 import type { LibraryListItem } from "@/types/library";
@@ -71,20 +73,45 @@ export function EpisodeProgressCard({
   }, [item.library_item_id, initialDraft.seasonNumber, initialDraft.episodeNumber, completedMode, isSaving]);
 
   const selectedSeason = seasons.find((season) => season.season_number === selectedSeasonNumber);
-  const availability = useEpisodeAvailability(
-    item.content_id, episodeChoiceSeasonNumber(selectedSeasonNumber, item.season_number, seasons),
-    !completedMode && seasons.length > 0 && needsReleasedEpisodeLookup({
-      seasonEpisodeCount: selectedSeason?.episode_count,
-      totalEpisodes
-    })
-  );
+  const choiceSeasonNumber = episodeChoiceSeasonNumber(selectedSeasonNumber, item.season_number, seasons);
+  const readEnabled = !completedMode && seasons.length > 0 && needsReleasedEpisodeLookup({
+    seasonEpisodeCount: selectedSeason?.episode_count,
+    totalEpisodes
+  });
+  const availability = useEpisodeAvailability(item.content_id, choiceSeasonNumber, readEnabled, item.library_item_id);
+  const owner = useAuthStore(state => state.user?.id);
+  const focused = useIsFocused();
+  const readScope = useMemo(() => ({ owner, itemId: item.library_item_id, contentId: item.content_id, seasonNumber: choiceSeasonNumber }),
+    [owner, item.library_item_id, item.content_id, choiceSeasonNumber]);
+  const currentRead = useRef({ scope: readScope, focused, completed: completedMode });
+  currentRead.current = { scope: readScope, focused, completed: completedMode };
+  const mounted = useRef(false);
+  const readOperation = useRef<{ scope: typeof readScope; token: symbol } | null>(null);
+  const [retryScope, setRetryScope] = useState<typeof readScope | null>(null);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (availability.readState.isError) setRetryScope(readScope);
+  }, [availability.readState.isError, readScope]);
+  const retryRead = async () => {
+    const now = currentRead.current, auth = useAuthStore.getState();
+    if (!mounted.current || now.scope !== readScope || !now.focused || now.completed || !readScope.owner ||
+        auth.isLoading || auth.user?.id !== readScope.owner || isOffline || availability.readState.isPaused ||
+        availability.readState.isFetching || (!readEnabled && retryScope !== readScope) ||
+        readOperation.current?.scope === readScope) return;
+    const operation = { scope: readScope, token: Symbol("episode-choice-read") };
+    readOperation.current = operation;
+    setRetryScope(readScope);
+    try { await availability.retryRead(); }
+    finally { if (readOperation.current === operation) readOperation.current = null; }
+  };
+  const showReadRetry = !completedMode && (availability.readState.isError || retryScope === readScope);
   const choiceMode = resolveEpisodeChoiceMode({
     seasonEpisodeCount: selectedSeason?.episode_count,
     totalEpisodes,
     releasedEpisodes: availability.data?.releasedEpisodes ?? []
   });
   const choiceInfo = episodeChoiceInfoText({
-    mode: choiceMode, totalEpisodes, isFetching: availability.isFetching, isError: availability.isError
+    mode: choiceMode, totalEpisodes, ...availability.readState, isPaused: availability.readState.isPaused || isOffline
   });
   const upperBound = selectedSeason?.episode_count
     ?? totalEpisodes
@@ -199,11 +226,12 @@ export function EpisodeProgressCard({
         </View>
       ) : null}
 
-      {!completedMode && choiceInfo !== null ? (
+      {!completedMode && (choiceInfo !== null || showReadRetry) ? (
         <View style={styles.availabilityInfo}>
           <Text accessibilityLiveRegion="polite" style={styles.availabilityText}>{choiceInfo}</Text>
-          {choiceMode.kind === "manual" && availability.isError ? <Pressable accessibilityRole="button" onPress={() => void availability.refetch()} style={styles.quickButton}>
-            <Text style={styles.availabilityText}>다시 시도</Text>
+          {showReadRetry ? <Pressable accessibilityRole="button" accessibilityLabel="공개 회차 다시 불러오기"
+            aria-busy={availability.readState.isFetching} onPress={() => void retryRead()} style={styles.quickButton}>
+            <Text style={styles.availabilityText}>{availability.readState.isFetching ? "불러오는 중…" : availability.readState.isError ? "다시 시도" : "다시 불러오기"}</Text>
           </Pressable> : null}
         </View>
       ) : null}

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -18,18 +18,44 @@ import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useLibrary, useUpcomingAiring } from "@/hooks/useLibrary";
 import { useAllPins } from "@/hooks/useTimelinePins";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { useHydrated } from "@/hooks/useHydrated";
+import { useAuthStore } from "@/stores/authStore";
 import type { LibraryListItem, WatchStatus } from "@/types/library";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH, type HomeLayout } from "@/utils/homeLayout";
 import { formatUpcomingAiringLabel, isAiringToday } from "@/utils/upcomingAiring";
+import { isInitialPinListReadPaused, PIN_LIST_OFFLINE_MESSAGE } from "@/utils/pinListReadState";
 
 export default function HomeScreen() {
   const router = useRouter();
   const library = useLibrary("all");
   const pins = useAllPins();
+  const owner = useAuthStore(state => state.user?.id ?? null);
+  const pinReadScope = useMemo(() => ({ owner, active: false }), [owner]);
+  const currentPinReadScope = useRef(pinReadScope);
+  currentPinReadScope.current = pinReadScope;
+  const pinReadPending = useRef<{ scope: typeof pinReadScope } | null>(null);
+  useFocusEffect(useCallback(() => {
+    pinReadScope.active = true;
+    return () => { pinReadScope.active = false; };
+  }, [pinReadScope]));
+  const retryRecentPins = () => {
+    const auth = useAuthStore.getState();
+    if (!pinReadScope.owner || !pinReadScope.active || currentPinReadScope.current !== pinReadScope ||
+        auth.isLoading || auth.user?.id !== pinReadScope.owner || pinReadPending.current?.scope === pinReadScope) return;
+    const operation = { scope: pinReadScope };
+    pinReadPending.current = operation;
+    void pins.refetch({ cancelRefetch: false }).finally(() => {
+      if (pinReadPending.current === operation) pinReadPending.current = null;
+    });
+  };
+  const initialPinReadPaused = isInitialPinListReadPaused(pins);
+  const hasPinCache = pins.data !== undefined;
   const pullToRefresh = usePullToRefresh([library.refetch, pins.refetch]);
   const [revealedSpoilers, setRevealedSpoilers] = useAtom(revealedSpoilerPinIdsAtom);
   const { width } = useWindowDimensions();
+  const hydrated = useHydrated();
   const layout = getHomeLayout(width);
+  const pinLoadingLayout = getHomeLayout(hydrated ? width : 0);
   const insets = useSafeAreaInsets();
   const upcomingAiringItems = useUpcomingAiring(library.data);
   const watchingItems = useMemo(
@@ -59,42 +85,59 @@ export default function HomeScreen() {
             <Text style={styles.searchPlaceholder}>작품·배우 검색</Text>
           </Pressable>
         </View>
-        {pins.isError ? <ErrorState message="최근 핀을 새로 불러오지 못했습니다." onRetry={() => pins.refetch()} /> : null}
-        {recentPins.length ? (
-          <>
-            <SectionHeader
-              title="최근 핀"
-              action="전체 보기"
-              onAction={() => router.push("/pins")}
-            />
-            <View style={[styles.grid, { gap: layout.posterGap }]}>
-              {recentPins.map((pin) => (
-                <View key={pin.id} style={[styles.pinCell, { width: layout.pinWidth }]}>
-                  <RecentPinCard
-                    isSpoilerRevealed={revealedSpoilers.has(pin.id)}
-                    onPress={() => router.push({ pathname: "/pins/[id]", params: { id: pin.id } })}
-                    onRevealSpoiler={() =>
-                      setRevealedSpoilers((previous) => new Set([...previous, pin.id]))
-                    }
-                    pin={pin}
-                  />
+        <SectionHeader title="최근 핀"
+          {...(recentPins.length ? { action: "전체 보기", onAction: () => router.push("/pins") } : {})} />
+        <View style={styles.pinRead}>
+          <Pressable accessibilityRole="button" accessibilityLabel="최근 핀 다시 불러오기"
+            aria-busy={pins.isFetching} onPress={retryRecentPins}
+            style={({ pressed }) => [styles.pinRetry, pins.isFetching ? styles.pinReading : null, pressed ? styles.pinReading : null]}>
+            <Text style={styles.pinRetryText}>{pins.isFetching ? "최근 핀 불러오는 중…" : "최근 핀 다시 불러오기"}</Text>
+          </Pressable>
+        </View>
+        {initialPinReadPaused ? (
+          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
+        ) : !hasPinCache && pins.isPending ? (
+          <View accessibilityLabel="최근 핀을 불러오는 중이에요" accessibilityLiveRegion="polite" aria-busy>
+            <View style={[styles.grid, { gap: pinLoadingLayout.posterGap }]} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {[0, 1, 2].map(index => (
+                <View key={index} style={[styles.pinCell, { width: pinLoadingLayout.pinWidth }]}>
+                  <LoadingSkeleton variant="pin-item" count={1} />
                 </View>
               ))}
             </View>
-          </>
-        ) : !pins.isLoading && !pins.isError ? (
-          <>
-            <SectionHeader title="최근 핀" />
-            <View style={styles.pinIntroduction}>
-              <Ionicons color={colors.primary} name="pin-outline" size={22} />
-              <View style={styles.pinIntroductionBody}>
-                <Text style={styles.pinIntroductionTitle}>첫 장면을 핀으로 남겨보세요</Text>
-                <Text style={styles.pinIntroductionDescription}>
-                  이어보기에서 회차를 고르고 시간과 메모를 남기면 여기에 모여요.
-                </Text>
+          </View>
+        ) : pins.isError ? (
+          hasPinCache
+            ? <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>최신 핀을 불러오지 못했어요. 이전에 불러온 핀을 표시해요.</Text>
+            : <ErrorState message="최근 핀을 불러오지 못했어요. 다시 시도해 주세요." />
+        ) : null}
+        {recentPins.length ? (
+          <View style={[styles.grid, { gap: layout.posterGap }]}>
+            {recentPins.map((pin) => (
+              <View key={pin.id} style={[styles.pinCell, { width: layout.pinWidth }]}>
+                <RecentPinCard
+                  isSpoilerRevealed={revealedSpoilers.has(pin.id)}
+                  onPress={() => router.push({ pathname: "/pins/[id]", params: { id: pin.id } })}
+                  onRevealSpoiler={() =>
+                    setRevealedSpoilers((previous) => new Set([...previous, pin.id]))
+                  }
+                  pin={pin}
+                />
               </View>
+            ))}
+          </View>
+        ) : hasPinCache && !pins.isError ? (
+          <View style={styles.pinIntroduction}>
+            <Ionicons color={colors.primary} name="pin-outline" size={22} />
+            <View style={styles.pinIntroductionBody}>
+              <Text style={styles.pinIntroductionTitle}>첫 장면을 핀으로 남겨보세요</Text>
+              <Text style={styles.pinIntroductionDescription}>
+                이어보기에서 회차를 고르고 시간과 메모를 남기면 여기에 모여요.
+              </Text>
             </View>
-          </>
+          </View>
+        ) : hasPinCache && pins.isError ? (
+          <Text style={styles.pinReadNotice}>이전에 불러온 핀이 없어요.</Text>
         ) : null}
 
         <SectionHeader
@@ -217,6 +260,11 @@ function SectionHeader({
 }
 
 const styles = StyleSheet.create({
+  pinRead: { alignItems: "flex-start", marginBottom: spacing.md },
+  pinRetry: { minHeight: 44, justifyContent: "center", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  pinRetryText: { ...typography.label, color: colors.primary },
+  pinReading: { opacity: 0.6 },
+  pinReadNotice: { ...typography.caption, color: colors.textMuted, marginBottom: spacing.md },
   scroll: {
     backgroundColor: colors.background,
     flex: 1

@@ -16,6 +16,8 @@ import {
 
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query";
 
 import { AppImage as Image } from "@/components/common/AppImage";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -77,13 +79,16 @@ const STATUS_OPTIONS: {
   { icon: "bookmark", label: "보고 싶어요", value: "wishlist" }
 ];
 
+type ConfirmedCreditRow = { libraryItemId: string; contentId: string };
+
 interface CreditUIState {
   lifetime: symbol;
   selectedCredit: PersonCredit | null;
   pendingKeys: Set<string>;
   optimisticStatuses: Record<string, PersonWorkStatus | null>;
+  confirmedRows: Record<string, ConfirmedCreditRow>;
 }
-const emptyCreditUI = (lifetime: symbol): CreditUIState => ({ lifetime, selectedCredit: null, pendingKeys: new Set(), optimisticStatuses: {} });
+const emptyCreditUI = (lifetime: symbol): CreditUIState => ({ lifetime, selectedCredit: null, pendingKeys: new Set(), optimisticStatuses: {}, confirmedRows: {} });
 
 function PersonDetailScreen() {
   const router = useRouter();
@@ -113,7 +118,7 @@ function PersonDetailScreen() {
   currentLifetime.current = lifetime;
   const [storedCreditUI, setCreditUI] = useState(() => emptyCreditUI(lifetime.identity));
   const creditUI = storedCreditUI.lifetime === lifetime.identity ? storedCreditUI : emptyCreditUI(lifetime.identity);
-  const { selectedCredit, pendingKeys, optimisticStatuses } = creditUI;
+  const { selectedCredit, pendingKeys, optimisticStatuses, confirmedRows } = creditUI;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const isCurrent = (expected: typeof lifetime) => mounted.current && currentLifetime.current === expected &&
     Boolean(expected.owner) && !useAuthStore.getState().isLoading && useAuthStore.getState().user?.id === expected.owner;
@@ -127,6 +132,9 @@ function PersonDetailScreen() {
   const favoriteAddLock = useRef(false);
   const setKoreanName = useSetFavoriteKoreanName();
   const library = useLibrary("all");
+  const client = useQueryClient();
+  const libraryQueryKey = useMemo(() => queryKeys.library.byStatus(owner ?? "anonymous", "all"), [owner]);
+  const libraryQuery = client.getQueryCache().find({ queryKey: libraryQueryKey, exact: true });
   const addToLibrary = useAddToLibrary();
   const updateLibraryStatus = useUpdateLibraryStatus();
   const deleteLibraryItem = useDeleteLibraryItem();
@@ -150,14 +158,14 @@ function PersonDetailScreen() {
   libraryState.current = { known: libraryKnown, failed: library.isError, fetching: library.isFetching };
   const stateWritesDisabled = Boolean(user && (!libraryKnown || library.isError));
   const canWrite = (expected: typeof lifetime) => isCurrent(expected) && libraryState.current.known && !libraryState.current.failed;
-  type CreditOperation = { lifetime: typeof lifetime; key: string; token: symbol };
+  type CreditOperation = { lifetime: typeof lifetime; key: string; token: symbol; query: typeof libraryQuery };
   const isCurrentOperation = (operation: CreditOperation) => isCurrent(operation.lifetime) &&
     operation.lifetime.tokens.get(operation.key) === operation.token;
   const beginCreditOperation = (credit: PersonCredit, previous?: CreditOperation): CreditOperation | null => {
     if (!canWrite(lifetime) || (previous && !isCurrentOperation(previous))) return null;
     const key = createPersonCreditKey(credit);
     if (!lifetime.lock.claim(key)) return null;
-    const operation = { lifetime, key, token: Symbol(key) };
+    const operation = { lifetime, key, token: Symbol(key), query: libraryQuery };
     lifetime.tokens.set(key, operation.token);
     updateCreditUI(lifetime, current => ({ ...current, pendingKeys: new Set(current.pendingKeys).add(key), selectedCredit: null }));
     return operation;
@@ -170,12 +178,43 @@ function PersonDetailScreen() {
       return { ...current, optimisticStatuses: next };
     });
   };
+  const currentLibraryItem = (key: string) => {
+    let match: LibraryListItem | undefined;
+    for (const item of client.getQueryData<LibraryListItem[]>(libraryQueryKey) ?? []) {
+      if (item.source_api !== "manual" && item.source_id && getSearchExternalKey({
+        external_source: item.source_api, external_id: item.source_id, content_type: item.content_type
+      }) === key) match = item;
+    }
+    return match;
+  };
+  const rememberConfirmedRow = (operation: CreditOperation, row: ConfirmedCreditRow, status: PersonWorkStatus | null) => {
+    if (!operation.query || client.getQueryCache().find({ queryKey: libraryQueryKey, exact: true }) !== operation.query) return;
+    updateCreditUI(operation.lifetime, current => {
+      if (!isCurrentOperation(operation) || client.getQueryCache().find({ queryKey: libraryQueryKey, exact: true }) !== operation.query) return current;
+      const cached = currentLibraryItem(operation.key);
+      const next = { ...current.confirmedRows };
+      if (cached) delete next[operation.key];
+      else if (row.libraryItemId.trim() && row.contentId.trim()) next[operation.key] = row;
+      return { ...current, confirmedRows: next, optimisticStatuses: {
+        ...current.optimisticStatuses, [operation.key]: cached ? getPersonWorkStatus(cached) : status
+      } };
+    });
+  };
+  const forgetConfirmedRow = (operation: CreditOperation, libraryItemId: string) => {
+    updateCreditUI(operation.lifetime, current => {
+      if (!isCurrentOperation(operation) || current.confirmedRows[operation.key]?.libraryItemId !== libraryItemId) return current;
+      const next = { ...current.confirmedRows }; delete next[operation.key];
+      return { ...current, confirmedRows: next };
+    });
+  };
   const finishCreditOperation = (operation: CreditOperation) => {
     operation.lifetime.lock.release(operation.key);
     updateCreditUI(operation.lifetime, current => {
       if (!isCurrentOperation(operation)) return current;
       const pending = new Set(current.pendingKeys); pending.delete(operation.key);
-      return { ...current, pendingKeys: pending };
+      const rows = { ...current.confirmedRows };
+      if (currentLibraryItem(operation.key)?.library_item_id === rows[operation.key]?.libraryItemId) delete rows[operation.key];
+      return { ...current, pendingKeys: pending, confirmedRows: rows };
     });
   };
   const retryLibraryRead = () => {
@@ -220,6 +259,26 @@ function PersonDetailScreen() {
     });
   }, [libraryByCreditKey, lifetime, optimisticStatuses]);
 
+  useEffect(() => {
+    if (!libraryQuery || !lifetime.owner) return;
+    return client.getQueryCache().subscribe(event => {
+      // Cache writes from onMutate are not a completed server read.
+      if (event.type !== "updated" || event.query !== libraryQuery || event.action.type !== "success" || event.action.manual === true) return;
+      const auth = useAuthStore.getState();
+      if (!mounted.current || currentLifetime.current !== lifetime || auth.isLoading || auth.user?.id !== lifetime.owner) return;
+      setCreditUI(current => {
+        if (current.lifetime !== lifetime.identity) return current;
+        const rows = { ...current.confirmedRows }, statuses = { ...current.optimisticStatuses };
+        let changed = false;
+        for (const key of Object.keys(rows)) {
+          if (current.pendingKeys.has(key)) continue;
+          delete rows[key]; delete statuses[key]; changed = true;
+        }
+        return changed ? { ...current, confirmedRows: rows, optimisticStatuses: statuses } : current;
+      });
+    });
+  }, [client, libraryQuery, lifetime]);
+
   const setFilter = (filter: PersonCreditFilter) => {
     setCreditPage(1);
     router.setParams({ filter });
@@ -238,15 +297,15 @@ function PersonDetailScreen() {
   const changeStatus = async (credit: PersonCredit, nextStatus: PersonWorkStatus) => {
     if (!user) { setSelectedCredit(null); promptSignIn(); return; }
     const key = createPersonCreditKey(credit);
-    const libraryItem = libraryByCreditKey.get(key);
+    const libraryItemId = currentLibraryItem(key)?.library_item_id ?? confirmedRows[key]?.libraryItemId;
     const previousStatus = statusForCredit(credit);
-    if (previousStatus === nextStatus && libraryItem) { setSelectedCredit(null); return; }
+    if (previousStatus === nextStatus && libraryItemId) { setSelectedCredit(null); return; }
     const operation = beginCreditOperation(credit);
     if (!operation) return;
     setOptimisticStatus(operation, nextStatus);
     try {
-      if (libraryItem) {
-        await updateLibraryStatus.mutateAsync({ libraryItemId: libraryItem.library_item_id, status: nextStatus });
+      if (libraryItemId) {
+        await updateLibraryStatus.mutateAsync({ libraryItemId, status: nextStatus });
         if (!isCurrentOperation(operation)) return;
         addToast("감상 상태를 변경했어요", "success", previousStatus ? {
           actionLabel: "실행 취소", durationMs: 5_000,
@@ -254,7 +313,7 @@ function PersonDetailScreen() {
             const undo = beginCreditOperation(credit, operation);
             if (!undo) return;
             setOptimisticStatus(undo, previousStatus);
-            void updateLibraryStatus.mutateAsync({ libraryItemId: libraryItem.library_item_id, status: previousStatus })
+            void updateLibraryStatus.mutateAsync({ libraryItemId, status: previousStatus })
               .catch(() => {
                 if (!isCurrentOperation(undo)) return;
                 setOptimisticStatus(undo, nextStatus);
@@ -266,7 +325,7 @@ function PersonDetailScreen() {
         const data = await addToLibrary.mutateAsync({ result: personCreditToSearchResult(credit), status: nextStatus });
         if (!isCurrentOperation(operation)) return;
         const outcome = personLibraryAddOutcome(data);
-        setOptimisticStatus(operation, outcome.status);
+        rememberConfirmedRow(operation, { libraryItemId: data.library_item_id, contentId: data.content_id }, outcome.status);
         if (outcome.alreadyExists) {
           addToast("이미 내 작품에 있어요. 저장된 감상 상태를 표시해요.", "info");
           return;
@@ -277,7 +336,9 @@ function PersonDetailScreen() {
             const undo = beginCreditOperation(credit, operation);
             if (!undo) return;
             setOptimisticStatus(undo, null);
-            void deleteLibraryItem.mutateAsync({ libraryItemId: data.library_item_id }).catch(() => {
+            void deleteLibraryItem.mutateAsync({ libraryItemId: data.library_item_id }).then(() => {
+              forgetConfirmedRow(undo, data.library_item_id);
+            }).catch(() => {
               if (!isCurrentOperation(undo)) return;
               setOptimisticStatus(undo, outcome.status);
               addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
@@ -287,24 +348,27 @@ function PersonDetailScreen() {
       }
     } catch {
       if (!isCurrentOperation(operation)) return;
-      setOptimisticStatus(operation, undefined);
+      setOptimisticStatus(operation, libraryItemId && confirmedRows[key]?.libraryItemId === libraryItemId ? previousStatus : undefined);
       addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
     } finally { finishCreditOperation(operation); }
   };
 
   const removeFromLibrary = async (credit: PersonCredit) => {
     if (!user) { setSelectedCredit(null); promptSignIn(); return; }
-    const libraryItem = libraryByCreditKey.get(createPersonCreditKey(credit));
-    if (!libraryItem) return;
+    const key = createPersonCreditKey(credit);
+    const libraryItemId = currentLibraryItem(key)?.library_item_id ?? confirmedRows[key]?.libraryItemId;
+    if (!libraryItemId) return;
+    const previousStatus = statusForCredit(credit);
     const operation = beginCreditOperation(credit);
     if (!operation) return;
     setOptimisticStatus(operation, null);
     try {
-      await deleteLibraryItem.mutateAsync({ libraryItemId: libraryItem.library_item_id });
+      await deleteLibraryItem.mutateAsync({ libraryItemId });
+      forgetConfirmedRow(operation, libraryItemId);
       if (isCurrentOperation(operation)) addToast("내 작품에서 제거했어요", "success");
     } catch {
       if (!isCurrentOperation(operation)) return;
-      setOptimisticStatus(operation, undefined);
+      setOptimisticStatus(operation, confirmedRows[key]?.libraryItemId === libraryItemId ? previousStatus : undefined);
       addToast("저장하지 못했어요. 다시 시도해 주세요.", "error");
     } finally { finishCreditOperation(operation); }
   };

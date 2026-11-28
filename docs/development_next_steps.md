@@ -5,6 +5,13 @@
 
 
 
+## 배우 상세의 서재 상태·감상 요약과 작품 왕복 (docs/147, 2026-11-28)
+- 등록 ACK 뒤 서재 GET 전 같은 작품의 상태변경/제거가 실제 행 ID를 쓰도록 연결하고 실패 복구를 보완했다.
+- [147](147_person_library_status_return_fixes_spec.md): 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.
+- wishlist는본작품수불변이정상;집계/JSX/공용hook/서버·기존20항목/인덱스·117/출시/추천 제외 결정을 보존한다.
+- 증거: /private/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-actorstate147-85r91kfq/evidence.
+- 챕터 CH0 종료2/4 유지;실기기/실DB·동시외부쓰기선형성 미확인,새 후속 계획은 만들지 않았다.
+
 ## 작품 상세의 라이브러리 추가·실패 복구와 화면 경계 (docs/146, 2026-11-28)
 - 서재 미확인/실패를 미등록과 구분하고 옛 등록 응답의 이동/알림·키보드 재시도를 한 화면으로 보완했다.
 - [146](146_content_library_add_recovery_fixes_spec.md): 최종 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.

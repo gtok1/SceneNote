@@ -25,6 +25,9 @@ import { normalizeSearchCachePayload } from "../_shared/searchCacheMetadata.ts";
 import { discoveryFilterKey, normalizeDiscoveryFilters, type DiscoveryFilterInput, type DiscoveryFilters } from "../_shared/discoveryFilters.ts";
 import { createPersistentRecommendationCache } from "../_shared/recommendationCache.ts";
 import { parseJson } from "../_shared/http.ts";
+import { resolveVerifiedTitleAliases } from "./verifiedTitleAliasResolution.ts";
+import { lookupVerifiedTitleAlias } from "./verifiedTitleAliasLookup.ts";
+import { verifiedTitleAliasCacheScope, type VerifiedTitleAlias } from "./verifiedTitleAliases.ts";
 
 interface SearchRequest extends DiscoveryFilterInput {
   query?: string;
@@ -164,10 +167,19 @@ Deno.serve(async (req: Request) => {
     ? { ...filters, mediaTypes: [mediaType] } : filters;
   const targetSources = getTargetSources(fetchMediaType);
   const primary = await searchQueryVariants(adminClient, targetSources, queryVariants, fetchMediaType, page, ADAPTER_TIMEOUT_MS);
+  // Existing empty/unrelated query-cache rows cannot hide a confirmed public title identity.
+  const aliases = await resolveVerifiedTitleAliases({ query: normalizedQuery, page, sources: targetSources, primaryResults: primary.results }, {
+    ...createVerifiedAliasCache(adminClient, requestDeadline),
+    deadlineMs: requestDeadline, signal: req.signal,
+    lookup: (reference, signal) => lookupVerifiedTitleAlias(reference, signal, {
+      anilistUrl: Deno.env.get("ANILIST_API_URL") ?? "https://graphql.anilist.co",
+      tvmazeUrl: Deno.env.get("TVMAZE_API_URL") ?? "https://api.tvmaze.com"
+    })
+  });
   const plan = planKoreanWordSplitFallback({
     query: normalizedQuery, page, sources: targetSources,
     remainingMs: requestDeadline - Date.now(),
-    primaryVariants: queryVariants, primaryResults: compactResults(primary.results)
+    primaryVariants: queryVariants, primaryResults: compactResults(aliases.results)
   });
   const fallback: VariantSearchOutcome = plan.reason === "run"
     ? await searchQueryVariants(adminClient, ["tmdb"], plan.variants, fetchMediaType, page,
@@ -185,13 +197,13 @@ Deno.serve(async (req: Request) => {
     query: normalizedQuery, page, sources: targetSources,
     remainingMs: requestDeadline - Date.now(),
     existingVariants: [...queryVariants, ...plan.variants, ...followUp.variants],
-    priorResults: compactResults([...primary.results, ...fallback.results, ...animeFollowUp.results])
+    priorResults: compactResults([...aliases.results, ...fallback.results, ...animeFollowUp.results])
   });
   const relaxed: VariantSearchOutcome = relaxedPlan.reason === "run"
     ? await searchQueryVariants(adminClient, ["tmdb"], relaxedPlan.variants, fetchMediaType, page,
       Math.min(ADAPTER_TIMEOUT_MS, requestDeadline - Date.now() - 1000))
     : { results: [], totals: [], hasNextPage: false, successfulSources: [], failedSources: [], misses: 0 };
-  const unfilteredResults = compactResults([...primary.results, ...fallback.results, ...animeFollowUp.results, ...relaxed.results]);
+  const unfilteredResults = compactResults([...aliases.results, ...fallback.results, ...animeFollowUp.results, ...relaxed.results]);
   // Keep the provider page cache independent of the viewer's selected filters.
   // Only the small, reusable production-country evidence is cached separately.
   const countryCache = createSearchMetadataCache(adminClient, requestDeadline);
@@ -201,9 +213,13 @@ Deno.serve(async (req: Request) => {
   const hasFilters = searchFilters.genres.length + searchFilters.countries.length + searchFilters.mediaTypes.length > 0;
   const annotated = annotateFilterMatches(unfilteredResults, filtered.results, hasFilters);
   const results = annotated.results;
-  const successfulSources = [...primary.successfulSources, ...fallback.successfulSources, ...animeFollowUp.successfulSources, ...relaxed.successfulSources];
-  const failedSources = [...primary.failedSources, ...fallback.failedSources, ...animeFollowUp.failedSources, ...relaxed.failedSources]
-    .filter(source => !successfulSources.includes(source));
+  const successfulSources = [...primary.successfulSources, ...aliases.successfulSources, ...fallback.successfulSources, ...animeFollowUp.successfulSources, ...relaxed.successfulSources];
+  const failedSources = [
+    ...[...primary.failedSources, ...fallback.failedSources, ...animeFollowUp.failedSources, ...relaxed.failedSources]
+      .filter(source => !successfulSources.includes(source)),
+    // A successful ordinary page does not prove its separate exact-ID lookup succeeded.
+    ...aliases.failedSources
+  ];
 
   if (results.length === 0 && successfulSources.length === 0 && failedSources.length > 0) {
     return jsonError(503, "ALL_APIS_FAILED", "All external APIs failed");
@@ -213,7 +229,7 @@ Deno.serve(async (req: Request) => {
     results,
     sources: [...new Set(successfulSources)],
     failedSources: [...new Set(failedSources)],
-    cached: primary.misses + fallback.misses + animeFollowUp.misses + relaxed.misses === 0,
+    cached: primary.misses + aliases.lookupCount + fallback.misses + animeFollowUp.misses + relaxed.misses === 0 && aliases.failedSources.length === 0,
     query,
     normalizedQuery,
     total: Math.max(results.length, ...primary.totals, ...fallback.totals, ...animeFollowUp.totals, ...relaxed.totals),
@@ -334,6 +350,33 @@ async function searchQueryVariants(
     successfulSources: [...sourcesFromCache, ...freshResponses.map(response => response.source)],
     failedSources: failedSourceCandidates,
     misses: missedSearches.length
+  };
+}
+
+function createVerifiedAliasCache(adminClient: SupabaseClient, deadlineMs: number) {
+  const key = async (reference: VerifiedTitleAlias) => {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifiedTitleAliasCacheScope(reference)));
+    return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
+  };
+  const signal = () => AbortSignal.timeout(Math.max(1, Math.min(500, deadlineMs - Date.now())));
+  return {
+    async read(reference: VerifiedTitleAlias): Promise<unknown> {
+      if (Date.now() >= deadlineMs) return null;
+      const { data, error } = await adminClient.from("external_search_cache").select("response_json")
+        .eq("query_hash", await key(reference)).eq("source", reference.source)
+        .gt("expires_at", new Date().toISOString()).abortSignal(signal()).maybeSingle();
+      if (error) return null;
+      const payload: unknown = data?.response_json;
+      return payload && typeof payload === "object" && !Array.isArray(payload) && "result" in payload ? payload.result : null;
+    },
+    async write(reference: VerifiedTitleAlias, result: SearchResult): Promise<void> {
+      if (Date.now() >= deadlineMs) return;
+      const hash = await key(reference);
+      await adminClient.from("external_search_cache").upsert({
+        query_hash: hash, query_text: `verified-title:${reference.source}:${reference.externalId}`,
+        source: reference.source, response_json: { result }, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+      }, { onConflict: "query_hash,source" }).abortSignal(signal());
+    }
   };
 }
 

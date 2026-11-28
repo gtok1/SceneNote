@@ -16,3 +16,6 @@ export const SEARCH_RECOMMENDATIONS_ENABLED = true;
 
 /** docs/74: 계정에 저장한 구독 OTT 설정과 작품 상세 바로가기. */
 export const SUBSCRIBED_OTT_FEATURES_ENABLED = true;
+
+/** docs/117·152 D-2: 직접 등록은 2026-11-29 사람 결정으로 숨긴다. 코드·마이그레이션은 보존하고 진입만 막는다. */
+export const MANUAL_CONTENT_ENABLED = false;

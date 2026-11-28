@@ -1,5 +1,5 @@
 import { useIsFocused } from "@react-navigation/native";
-import { EXTENDED_FEATURES_ENABLED, SHARE_FEATURES_ENABLED } from "@/constants/features";
+import { EXTENDED_FEATURES_ENABLED, MANUAL_CONTENT_ENABLED, SHARE_FEATURES_ENABLED } from "@/constants/features";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModalFocus } from "@/hooks/useModalFocus";
 import { KeyboardAvoidingView, Platform ,
@@ -522,11 +522,11 @@ function LibraryScreen() {
             </Text>
           </Pressable> : null}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="직접 등록 작품"
+        {MANUAL_CONTENT_ENABLED ? <Pressable accessibilityRole="button" accessibilityLabel="직접 등록 작품"
           onPress={() => router.push("/library/manual")}
           style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingVertical: spacing.sm, opacity: pressed ? 0.72 : 1 })}>
           <Text style={{ ...typography.label, color: colors.primary }}>직접 등록 작품</Text>
-        </Pressable>
+        </Pressable> : null}
       </View>
       <View style={styles.filterSection}>
         <View style={styles.searchField}>

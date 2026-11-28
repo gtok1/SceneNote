@@ -1,4 +1,4 @@
-import { PEOPLE_FEATURES_ENABLED, SEARCH_RECOMMENDATIONS_ENABLED } from "@/constants/features";
+import { MANUAL_CONTENT_ENABLED, PEOPLE_FEATURES_ENABLED, SEARCH_RECOMMENDATIONS_ENABLED } from "@/constants/features";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 
@@ -932,7 +932,7 @@ export default function SearchScreen() {
           onContentSizeChange={scrollRestoration.onContentSizeChange}
           onScrollBeginDrag={() => { searchReturn.cancel(); scrollRestoration.onScrollBeginDrag(); }}
           ListHeaderComponent={<View style={{ paddingHorizontal: displayedAsGallery ? spacing.sm : spacing.lg }}>
-          {!isSimilarityMode ? <Pressable accessibilityRole="button" accessibilityLabel="직접 등록"
+          {MANUAL_CONTENT_ENABLED && !isSimilarityMode ? <Pressable accessibilityRole="button" accessibilityLabel="직접 등록"
             onPress={() => router.push("/library/manual/new")}
             style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingVertical: spacing.sm, opacity: pressed ? 0.72 : 1 })}>
             <Text style={{ ...typography.label, color: colors.primary }}>원하는 작품이 없나요? 직접 등록</Text>

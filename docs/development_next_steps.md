@@ -5,6 +5,13 @@
 
 
 
+## 검색 결과의 유형 필터·숨김 안내와 해제 동선 (docs/149, 2026-11-28)
+- 검색의 ‘필터 없이 보기’ 후 기존 토글에 초점을 유지해 숨김 작품 탐색을 이어가도록 보완했다.
+- [149](149_search_hidden_filter_recovery_fixes_spec.md): 합성8동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.
+- 148의320px 일본드라마+상태 복귀 보충1건도 통과;기존 분류/필터·20항목/인덱스·117/출시/추천 제외 결정 유지.
+- 증거: /private/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-searchfilters149-0n5o5g18/evidence.
+- CH0 종료2/4 유지;실기기/실DB·낭독기 미확인,새 후속 계획은 만들지 않았다.
+
 ## 일반 서재의 상태 필터·작품 복귀와 조회 복구 (docs/148, 2026-11-28)
 - 일반 서재 갱신 실패의 목록 밀림과 재시도 초점 유실,상세 새로고침 뒤 오류 복귀의 위치 소모를 보완했다.
 - [148](148_library_status_return_recovery_fixes_spec.md): 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.

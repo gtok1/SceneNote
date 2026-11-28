@@ -153,6 +153,7 @@
 | [146 작품 상세의 라이브러리 추가](146_content_library_add_recovery_fixes_spec.md) | 미등록 추가의 조회/저장 복구·작품/계정/응답 경계 | 코드 검사 통과·합성 웹 확인(최종13동선);실기기/실서비스 미확인 |
 | [147 배우의 저장 상태·작품 왕복](147_person_library_status_return_fixes_spec.md) | wishlist/완료 요약 구분·추가/조회 후 배우 복귀 | 코드 검사 통과·합성 웹 확인(13동선);실기기/실서비스 미확인 |
 | [148 일반 서재 상태 필터·복귀](148_library_status_return_recovery_fixes_spec.md) | 상태 변경 후 목록 복귀·조회 오류/재시도·실제 빈 목록 구분 | 코드 검사 통과·합성 웹 확인(13동선);실기기/실서비스 미확인 |
+| [149 검색 결과의 유형 필터·숨김 해제](149_search_hidden_filter_recovery_fixes_spec.md) | 응답에 있는 신작의 숨김 안내·기존 해제/재적용과 정확한 상세 진입 | 코드 검사 통과·합성 웹 확인(8동선);실기기/실서비스 미확인 |
 | [장르 통계 설계](superpowers/specs/2026-05-03-genre-stats-design.md) | 장르 통계 설계 배경 | 참고: 현재 구현은 `src/hooks/useGenreStats.ts` 등과 대조 |
 
 ## 기록·과거 실행 지시

@@ -203,6 +203,18 @@ export default function SearchScreen() {
   const [anchorResolutionError, setAnchorResolutionError] = useState<string | null>(null);
   const [selectedSimilar, setSelectedSimilar] = useState<SimilarContentResult | null>(null);
   const [showHiddenResults, setShowHiddenResults] = useState(false);
+  const hiddenResultsEmptyRef = useRef<View>(null);
+  const hiddenResultsToggleRef = useRef<View>(null);
+  const revealHiddenResults = () => {
+    if (Platform.OS === "web" && focused) {
+      const auth = useAuthStore.getState();
+      const empty = hiddenResultsEmptyRef.current as unknown as HTMLElement | null;
+      if (user?.id && !auth.isLoading && auth.user?.id === user.id && empty?.contains(document.activeElement)) {
+        (hiddenResultsToggleRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+      }
+    }
+    setShowHiddenResults(true);
+  };
   const appliedDiscoveryFilterKey = discoveryFilterKey(discoveryFilters);
   useEffect(() => { setShowHiddenResults(false); }, [query, appliedDiscoveryFilterKey, statusFilter, year]);
   useEffect(() => {
@@ -1300,12 +1312,14 @@ export default function SearchScreen() {
         </Text>
       ) : null}
       {!isSimilarityMode && keywordEmptyReady && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length > 0 && !showHiddenResults ? (
-        <EmptyState
-          title="필터 조건에 맞는 작품이 없어요"
-          description={`검색 결과 ${hiddenResults.length}개가 현재 필터 때문에 숨겨졌어요.`}
-          actionLabel="필터 없이 보기"
-          onAction={() => setShowHiddenResults(true)}
-        />
+        <View ref={hiddenResultsEmptyRef}>
+          <EmptyState
+            title="필터 조건에 맞는 작품이 없어요"
+            description={`검색 결과 ${hiddenResults.length}개가 현재 필터 때문에 숨겨졌어요.`}
+            actionLabel="필터 없이 보기"
+            onAction={revealHiddenResults}
+          />
+        </View>
       ) : null}
       {!isSimilarityMode && keywordEmptyReady && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length === 0 ? (
         <EmptyState
@@ -1349,7 +1363,7 @@ export default function SearchScreen() {
               ? `필터 밖 결과 ${hiddenResults.length}개를 함께 보여주고 있어요.`
               : `필터 조건에 맞지 않아 ${hiddenResults.length}개를 숨겼어요.`}
           </Text>
-          <Pressable accessibilityRole="button" onPress={() => setShowHiddenResults(value => !value)} style={styles.hiddenResultsButton}>
+          <Pressable ref={hiddenResultsToggleRef} accessibilityRole="button" onPress={() => setShowHiddenResults(value => !value)} style={styles.hiddenResultsButton}>
             <Text style={styles.inlineRetryText}>{showHiddenResults ? "필터 적용" : "모두 보기"}</Text>
           </Pressable>
         </View>

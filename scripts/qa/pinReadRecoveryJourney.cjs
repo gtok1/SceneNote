@@ -1,4 +1,4 @@
-// SCN108 pin detail recovery QA. Never run concurrently with another 8081 QA.
+// SCN108 detail / SCN111 first-list recovery QA. Never run concurrently with another 8081 QA.
 // Headless Chromium only. No screenshots, video, tracing, visible windows or OS input.
 // Run sequentially with other UI QA: Node 24 --test scripts/qa/pinReadRecoveryJourney.cjs
 const { test, before, after } = require("node:test");
@@ -136,7 +136,9 @@ async function fixture(profile, result, savedMemo, options = {}) {
         readOnly(); reads.push({ phase, table: "pins", query: Object.fromEntries(url.searchParams) });
         const isDetail = Boolean(equal("id"));
         if (!isDetail && listMode === "hold") await new Promise(resolve => gates.push(resolve));
+        if (!isDetail && listMode === "error400") return route.fulfill({ status: 400, headers, body: JSON.stringify({ message: "synthetic list lookup failure" }) });
         let rows = pins.filter(pin => pin.user_id === actorId);
+        if (!isDetail && listMode === "empty") rows = [];
         if (!isDetail && options.omitCreatedFromLists !== false) rows = rows.filter(pin => baselinePinIds.has(pin.id));
         if (isDetail) {
           const entry = { phase, id: equal("id"), actor, mode: detailMode, offline, retryCount: request.headers()["x-retry-count"] ?? null, status: null, at: Date.now() }; detailRequests.push(entry);
@@ -244,11 +246,12 @@ async function fixture(profile, result, savedMemo, options = {}) {
       }, selected);
     }, setPhase(value) { phase = value; }, confirmClick,
     setDetailMode(value) { detailMode = value; },
+    setListMode(value) { listMode = value; },
     waitForDetailGate() { return detailGateReady; }, releaseDetail() { for (const resolve of detailGates.splice(0)) resolve(); },
     async setOffline(value) { offline = value; await context.setOffline(value); await page.waitForFunction(expected => navigator.onLine === expected, !value); },
     waitForSave() { return firstSave; },
     releaseSave() { for (const resolve of saveGates.splice(0)) resolve(); },
-    releaseLists() { listMode = "normal"; for (const resolve of gates.splice(0)) resolve(); },
+    releaseLists(mode = "normal") { listMode = mode; for (const resolve of gates.splice(0)) resolve(); },
     async close() { for (const resolve of detailGates.splice(0)) resolve(); listMode = "normal"; for (const resolve of gates.splice(0)) resolve(); for (const resolve of saveGates.splice(0)) resolve(); await context.close(); } };
 }
 const cta = page => button(page, "방금 저장한 핀 보기");
@@ -273,8 +276,8 @@ async function readState(p) {
     networkEvents: await p.evaluate(() => window.__qa108NetworkEvents), body: (await p.locator("body").innerText()).slice(0,1200) };
 }
 function runCase(name, width, run, options = {}) {
-  const profile = profiles.find(profile => profile.width === width);
-  test("108 " + recoveryMode + " " + name + " " + width, { timeout: 60000 }, async () => {
+  const profile = options.profile ?? profiles.find(profile => profile.width === width);
+  test((options.spec ?? "108") + " " + recoveryMode + " " + name + " " + width, { timeout: 60000 }, async () => {
     const result = { name, ...profile, mode: recoveryMode, passed: false, mockedOrigin: api, guiOrScreenCaptureUsed: false, actualOperatingRequests: 0 }; let f;
     try {
       f = await fixture(profile, result, options.memo || name, { failFirst: false, ...options }); await run(f, result);
@@ -579,3 +582,194 @@ runCase("deep episode list restores after detail read error and retry",390,async
   f.setDetailMode("normal");await tap(button(p,"다시 시도"));await visibleText(p,pin.memo).waitFor();await button(p,"뒤로").click();await p.waitForURL(url=>url.pathname==="/content/"+cid+"/pins");
   result.deepAfter=await recoverySnapshot(p,row.marker);const anchor=result.deepAfter.rows.find(item=>item.visible&&item.marker===row.marker);assert.ok(anchor);assert.equal(result.deepAfter.focusedMarker,row.marker);result.deepOffsetDelta=anchor.offset-row.offset;assert.ok(Math.abs(result.deepOffsetDelta)<=8);assert.equal(f.attempts.length,1);
 },{deepPins:true});
+
+// 111: distinguish an unanswered offline list from a confirmed empty result.
+const listOfflineCopy = "인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+const episodeListPinMemo = "같은 회차 같은 시간 다른 ID 기존 핀";
+async function openEpisodeScreen(f) {
+  await f.page.goto(base + "/content/" + cid + "/episodes?libraryItemId=" + libraryId + "&season=1");
+  await f.page.getByRole("button").filter({ hasText: "2화 합성 회차 2" }).waitFor();
+}
+async function openEpisodeList(f, number = 2) {
+  await tap(f.page.getByRole("button").filter({ hasText: number + "화 합성 회차 " + number }));
+  await f.page.waitForURL(url => url.pathname === "/content/" + cid + "/pins" && url.searchParams.get("episodeId") === (number === 2 ? episode2Id : episode1Id));
+}
+function listReads(f) { return f.reads.filter(read => read.table === "pins").length; }
+async function verifyUnansweredList(f, result) {
+  const p = f.page;
+  await visibleText(p, listOfflineCopy).waitFor();
+  assert.ok(await visibleText(p, listOfflineCopy).locator('xpath=ancestor::*[@aria-live="polite"]').count(), "Connection guidance must be in a polite live region");
+  assert.equal(await p.evaluate(() => navigator.onLine), false);
+  assert.equal(await visibleText(p, "아직 핀이 없어요").count(), 0);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  const retry = button(p, "다시 시도"), rect = await retry.boundingBox();
+  assert.ok(rect && rect.width >= 44 && rect.height >= 44 && rect.x >= 0 && rect.x + rect.width <= result.width && rect.y >= 0 && rect.y + rect.height <= result.height);
+  const before = listReads(f);
+  await retry.focus(); await p.keyboard.press("Enter"); await settle(p);
+  await retry.press("Enter"); await settle(p);
+  assert.equal(listReads(f), before, "Offline retry must not force list HTTP requests");
+  await visibleText(p, listOfflineCopy).waitFor();
+  assert.deepEqual(f.attempts, [], "List recovery must not save pins");
+  result.offline = { retryBounds: rect, empty: 0, listReads: before, explicitRetries: 2 };
+}
+for (const profile of [...profiles, { width: 375, height: 812 }, { width: 768, height: 1024 }]) {
+  runCase("first offline episode list offers recovery and resumes existing pin", profile.width, async (f, result) => {
+    await openEpisodeScreen(f); assert.equal(listReads(f), 0);
+    await f.setOffline(true);
+    result.transportRejected = await f.page.evaluate(async () => { try { await fetch("/__qa111-offline-probe?" + crypto.randomUUID(), { cache: "no-store" }); return false; } catch { return true; } });
+    assert.equal(result.transportRejected, true);
+    await openEpisodeList(f); await verifyUnansweredList(f, result);
+    await f.setOffline(false); await visibleText(f.page, episodeListPinMemo).waitFor();
+    assert.equal(listReads(f), 1); assert.deepEqual(f.attempts, []);
+    assert.equal(await visibleText(f.page, listOfflineCopy).count(), 0);
+    result.reconnectedPinId = f.pins.find(pin => pin.memo === episodeListPinMemo).id;
+  }, { spec: "111", profile });
+}
+runCase("first offline movie list resumes its own saved pin", 390, async (f, result) => {
+  const p = f.page;
+  const moviePins = p.getByRole("button", { name: /핀 목록/ });
+  await p.goto(base + "/content/" + otherCid); await moviePins.waitFor();
+  assert.equal(listReads(f), 0); await f.setOffline(true); await tap(moviePins);
+  await p.waitForURL(url => url.pathname === "/content/" + otherCid + "/pins" && !url.searchParams.has("episodeId"));
+  await verifyUnansweredList(f, result); await f.setOffline(false);
+  await visibleText(p, "다른 작품 보존 메모").waitFor(); assert.equal(await visibleText(p, episodeListPinMemo).count(), 0);
+  assert.deepEqual(f.attempts, []);
+}, { spec: "111" });
+for (const empty of [false, true]) {
+  runCase("cached " + (empty ? "empty list" : "pin") + " remains readable offline", 390, async (f, result) => {
+    const p = f.page; if (empty) f.setListMode("empty");
+    await openEpisodeScreen(f); await openEpisodeList(f);
+    const expected = empty ? "아직 핀이 없어요" : episodeListPinMemo;
+    await visibleText(p, expected).waitFor(); const before = listReads(f);
+    await button(p, "뒤로").click(); await p.waitForURL(url => url.pathname.endsWith("/episodes"));
+    await f.setOffline(true); await openEpisodeList(f); await visibleText(p, expected).waitFor();
+    assert.equal(await visibleText(p, listOfflineCopy).count(), 0); assert.equal(listReads(f), before); assert.deepEqual(f.attempts, []);
+    result.cachedListReads = before; await f.setOffline(false);
+  }, { spec: "111" });
+}
+runCase("online list error keeps its existing retry and is not called offline or empty", 390, async (f, result) => {
+  const p = f.page; f.setListMode("error400"); await openEpisodeScreen(f); await openEpisodeList(f);
+  await visibleText(p, "문제가 발생했습니다. 다시 시도해 주세요.").waitFor();
+  assert.equal(await visibleText(p, listOfflineCopy).count(), 0); assert.equal(await visibleText(p, "아직 핀이 없어요").count(), 0);
+  f.setListMode("normal"); await button(p, "다시 시도").press("Enter"); await visibleText(p, episodeListPinMemo).waitFor();
+  result.listReadsAfterRetry = listReads(f); assert.deepEqual(f.attempts, []);
+}, { spec: "111" });
+runCase("leaving a paused list and changing episode resumes only the current scope", 390, async (f, result) => {
+  const p = f.page; await openEpisodeScreen(f); await f.setOffline(true); await openEpisodeList(f);
+  await visibleText(p, listOfflineCopy).waitFor(); await button(p, "뒤로").click();
+  await p.waitForURL(url => url.pathname.endsWith("/episodes")); await openEpisodeList(f, 1);
+  await visibleText(p, listOfflineCopy).waitFor(); await f.setOffline(false);
+  await visibleText(p, "기존 1화 보존 메모").waitFor(); assert.equal(await visibleText(p, episodeListPinMemo).count(), 0);
+  assert.equal(new URL(p.url()).searchParams.get("episodeId"), episode1Id); assert.deepEqual(f.attempts, []);
+  result.activeEpisode = episode1Id;
+}, { spec: "111" });
+
+// 107 T-8: a cached list query failure must preserve its real return anchor.
+async function deepReadOnlyDeparture(f,result){
+ const p=f.page;await openEpisodeScreen(f);await openEpisodeList(f);
+ await p.getByRole("button",{name:/107-PIN-001/}).waitFor();await stableSnapshot(p);
+ await p.locator('[data-qa107-scroll-host="true"]').evaluate(el=>{el.scrollTop=el.scrollHeight*.62;});
+ result.before=await stableSnapshot(p);
+ const rows=result.before.rows.filter(row=>row.visible&&row.offset>=0&&row.offset+row.height<=result.before.clientHeight&&!f.pins.find(pin=>pin.memo.startsWith(row.marker+" ")).is_spoiler);
+ assert.ok(rows.length);const row=rows[Math.floor(rows.length/2)],pin=f.pins.find(pin=>pin.memo.startsWith(row.marker+" "));
+ result.target={id:pin.id,marker:row.marker,offset:row.offset};await p.getByRole("button",{name:new RegExp(escapeRegex(row.marker))}).click();
+ await p.waitForURL(u=>u.pathname==="/pins/"+pin.id);await visibleText(p,pin.memo).waitFor();return pin;
+}
+for(const profile of profiles)for(const navigation of ["header","browser"]){
+ runCase("list query failure return and reconnect "+navigation,profile.width,async(f,result)=>{
+  const p=f.page,pin=await deepReadOnlyDeparture(f,result);f.setPhase("detail-before-list-error");
+  await p.clock.install();await p.clock.fastForward(31_100);f.setListMode("error400");f.setPhase("return-list-error");
+  const failedRead=p.waitForResponse(response=>response.url().includes("/timeline_pins?")&&!new URL(response.url()).searchParams.has("id")&&response.status()===400,{timeout:6000});
+  await p.evaluate(()=>window.dispatchEvent(new Event("visibilitychange")));
+  if(navigation==="header")await button(p,"뒤로").click();else await p.goBack();
+  await p.waitForURL(u=>u.pathname==="/content/"+cid+"/pins");const failedResponse=await failedRead;result.listFailureStatus=failedResponse.status();
+  const cachedError="저장된 핀을 표시합니다. 다시 불러와 주세요.";
+  await p.getByText(/^(저장된 핀을 표시합니다\. 다시 불러와 주세요\.|문제가 발생했습니다\. 다시 시도해 주세요\.)$/).filter({visible:true}).waitFor();
+  result.errorCached=await visibleText(p,cachedError).count()>0;assert.equal(result.errorCached,true,"This regression covers an actual cached list error, not fabricated cache eviction");
+  assert.equal(await visibleText(p,"아직 핀이 없어요").count(),0);
+   result.duringError=await recoverySnapshot(p,result.target.marker);
+   const duringAnchor=result.duringError.rows.find(row=>row.visible&&row.marker===result.target.marker);assert.ok(duringAnchor);result.errorOffsetDelta=duringAnchor.offset-result.target.offset;assert.ok(Math.abs(result.errorOffsetDelta)<=8);
+   await f.setOffline(true);f.setListMode("normal");f.setPhase("reconnect-list-success");
+   const response=p.waitForResponse(response=>response.url().includes("/timeline_pins?")&&!new URL(response.url()).searchParams.has("id")&&response.status()===200);
+   await f.setOffline(false);await response;await visibleText(p,cachedError).waitFor({state:"hidden"});
+  result.after=await recoverySnapshot(p,result.target.marker);const anchor=result.after.rows.find(row=>row.visible&&row.marker===result.target.marker);assert.ok(anchor);result.finalOffsetDelta=anchor.offset-result.target.offset;assert.ok(Math.abs(result.finalOffsetDelta)<=8);
+  assert.equal(result.after.focusedMarker,result.target.marker);assert.deepEqual(f.attempts,[]);result.pinId=pin.id;
+ },{spec:"107",deepPins:true});
+}
+
+// 112: explicit uncached retries keep a stable keyboard position without delayed focus.
+async function retryFocusSnapshot112(page) {
+  return page.evaluate(() => {
+    const element = document.activeElement;
+    return { body: element === document.body, role: element?.getAttribute("role"), text: element?.textContent?.slice(0, 120), scrollY };
+  });
+}
+async function tabToRetry112(page) {
+  for (let tabs = 0; tabs < 14; tabs++) {
+    if (await button(page, "다시 시도").evaluate(element => element === document.activeElement)) return tabs;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error("Retry button is not reachable by Tab");
+}
+async function startHeldKeyboardRetry112(f, result) {
+  const page = f.page;
+  f.setListMode("error400"); await openEpisodeScreen(f); await openEpisodeList(f);
+  await visibleText(page, "문제가 발생했습니다. 다시 시도해 주세요.").waitFor();
+  result.tabsToRetry = await tabToRetry112(page); result.beforeRetry = await retryFocusSnapshot112(page);
+  f.setListMode("hold");
+  const requested = page.waitForRequest(request => request.url().includes("/timeline_pins?") && !new URL(request.url()).searchParams.has("id"));
+  await page.keyboard.press("Enter"); await requested; await settle(page);
+  result.loadingFocus = await retryFocusSnapshot112(page);
+  assert.equal(result.loadingFocus.body, false);
+  assert.equal(result.loadingFocus.role, "heading");
+  assert.equal(result.loadingFocus.text, content.title_primary);
+  assert.equal(result.loadingFocus.scrollY, result.beforeRetry.scrollY, "Heading focus must not scroll the page");
+}
+async function finishHeldRetry112(f, outcome) {
+  f.releaseLists(outcome);
+  if (outcome === "normal") await visibleText(f.page, episodeListPinMemo).waitFor();
+  else await visibleText(f.page, "문제가 발생했습니다. 다시 시도해 주세요.").waitFor();
+  await settle(f.page);
+}
+const retryFocusProfiles112 = [...profiles, { width: 375, height: 812 }, { width: 768, height: 1024 }];
+for (const profile of retryFocusProfiles112) for (const outcome of ["normal", "error400"]) {
+  runCase("keyboard retry retains focus during loading and " + outcome, profile.width, async (f, result) => {
+    const page = f.page; await startHeldKeyboardRetry112(f, result); await finishHeldRetry112(f, outcome);
+    result.completedFocus = await retryFocusSnapshot112(page);
+    assert.equal(result.completedFocus.role, "heading"); assert.equal(result.completedFocus.text, content.title_primary);
+    if (outcome === "error400") {
+      result.tabsToRetryAgain = await tabToRetry112(page); f.setListMode("normal"); await page.keyboard.press("Enter");
+      await visibleText(page, episodeListPinMemo).waitFor(); result.recoveredAfterSecondRetry = true;
+    } else {
+      await page.keyboard.press("Tab"); assert.equal(await button(page, "핀 추가").evaluate(element => element === document.activeElement), true);
+    }
+    assert.deepEqual(f.attempts, []);
+  }, { spec: "112", profile });
+}
+for (const outcome of ["normal", "error400"]) {
+  runCase("user Tab during a pending retry wins over " + outcome, 390, async (f, result) => {
+    const page = f.page; await startHeldKeyboardRetry112(f, result); await page.keyboard.press("Tab");
+    const add = button(page, "핀 추가"); assert.equal(await add.evaluate(element => element === document.activeElement), true);
+    await add.evaluate(element => element.setAttribute("data-qa112-user-focus", "true"));
+    await finishHeldRetry112(f, outcome);
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('[data-qa112-user-focus="true"]')), true);
+    result.userFocusRetained = true; assert.deepEqual(f.attempts, []);
+  }, { spec: "112" });
+}
+runCase("leaving and changing episode during retry never receives late focus", 390, async (f, result) => {
+  const page = f.page; await startHeldKeyboardRetry112(f, result); await button(page, "뒤로").click();
+  await page.waitForURL(url => url.pathname.endsWith("/episodes"));
+  const currentRead = page.waitForRequest(request => request.url().includes("/timeline_pins?") && new URL(request.url()).searchParams.get("episode_id") === "eq." + episode1Id);
+  await openEpisodeList(f, 1); await currentRead;
+  for (let i = 0; i < 10; i++) {
+    if (await button(page, "핀 추가").evaluate(element => element === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  assert.equal(await button(page, "핀 추가").evaluate(element => element === document.activeElement), true);
+  await button(page, "핀 추가").evaluate(element => element.setAttribute("data-qa112-new-scope-focus", "true"));
+  f.releaseLists(); await visibleText(page, "기존 1화 보존 메모").waitFor(); await settle(page);
+  assert.equal(await visibleText(page, episodeListPinMemo).count(), 0);
+  assert.equal(new URL(page.url()).searchParams.get("episodeId"), episode1Id);
+  assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('[data-qa112-new-scope-focus="true"]')), true);
+  result.currentEpisode = episode1Id; result.newScopeFocusRetained = true; assert.deepEqual(f.attempts, []);
+}, { spec: "112" });

@@ -5,6 +5,7 @@ import { GenreBadgeList } from "@/components/GenreBadge";
 import { AppImage as Image } from "@/components/common/AppImage";
 import { colors, radius, spacing } from "@/constants/theme";
 import type { SearchResult } from "@/types/content";
+import type { SearchScreenFocusTarget } from "@/hooks/useSearchScreenReturn";
 import type { LibraryListItem } from "@/types/library";
 import { createAirDateLabel, createEpisodeCountLabel, createLibraryWatchStateLabel } from "@/utils/contentMetaDisplay";
 import { matchLibraryItemForSeason } from "@/utils/seasonLibraryMatch";
@@ -13,6 +14,7 @@ import { formatSearchResultTitle, searchResultReleaseLabel } from "@/utils/searc
 interface SearchResultItemProps {
   result: SearchResult;
   onPress: () => void;
+  focusTarget?: SearchScreenFocusTarget;
   onAddToWishlist?: () => void;
   onMarkCompleted?: () => void;
   areActionsDisabled?: boolean;
@@ -25,6 +27,7 @@ interface SearchResultItemProps {
 export const SearchResultItem = memo(function SearchResultItem({
   result,
   onPress,
+  focusTarget,
   onAddToWishlist,
   onMarkCompleted,
   areActionsDisabled = false,
@@ -43,6 +46,7 @@ export const SearchResultItem = memo(function SearchResultItem({
   return (
     <View style={styles.card}>
       <Pressable
+        {...(focusTarget ?? {})}
         accessibilityLabel={`${displayTitle} 상세 보기`}
         accessibilityRole="button"
         onPress={onPress}

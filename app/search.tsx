@@ -45,6 +45,7 @@ import {
 import { useAppUIStore } from "@/stores/appUIStore";
 import { useSearchUiStore } from "@/stores/searchUiStore";
 import { useListScrollRestoration } from "@/hooks/useListScrollRestoration";
+import { useSearchScreenReturn } from "@/hooks/useSearchScreenReturn";
 import { useSearchHistoryStore } from "@/stores/searchHistoryStore";
 import type { MediaTypeFilter, SearchResult } from "@/types/content";
 import type { LibraryListItem } from "@/types/library";
@@ -74,6 +75,7 @@ import { mapRecommendationToCardViewModel } from "@/utils/recommendationPresenta
 import { parseSearchIntent, SIMILAR_SEARCH_EXAMPLES, type ParsedSearchIntent, type SimilarityFocus } from "@/utils/similarSearchIntent";
 import { normalizeSimilaritySecondarySort, similarResultsStatus, similaritySortLabel, shouldLoadMoreSimilarOnScroll } from "@/utils/similarContentPagination";
 import { ERROR_COPY } from "@/utils/errorCopy";
+import { keywordSearchInputPhase, keywordSearchRetryPlan } from "@/utils/searchScreenState";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { selectionAriaProps } from "@/utils/selectionAria";
 
@@ -273,6 +275,9 @@ export default function SearchScreen() {
   const visibleResults = useMemo(() => prioritizeExactSearchTitles(sortByYear(partitionedResults.visible, sortOrder), requestQuery), [partitionedResults.visible, sortOrder, requestQuery]);
   const hiddenResults = useMemo(() => prioritizeExactSearchTitles(sortByYear(partitionedResults.hidden, sortOrder), requestQuery), [partitionedResults.hidden, sortOrder, requestQuery]);
   const isSimilarityMode = similarIntent !== null;
+  const keywordInputPhase = keywordSearchInputPhase(query, requestQuery);
+  const keywordEmptyReady = keywordInputPhase === null && search.data !== undefined &&
+    (!PEOPLE_FEATURES_ENABLED || personSearch.data !== undefined);
   const titleSearchFailed = search.isLoadingError || search.isRefetchError;
   const personSearchFailed = PEOPLE_FEATURES_ENABLED && (personSearch.isError || allPersonSearchSourcesFailed(personSearch.data, "all"));
   const isLoading = isSimilarityMode
@@ -382,12 +387,15 @@ export default function SearchScreen() {
     if (SEARCH_RECOMMENDATIONS_ENABLED && intent.mode === "similarity") { void resolveAndStartSimilarity(intent); return; }
     addSearchHistoryQuery(value);
     setSimilarIntent(null); setSimilarAnchor(null); setAnchorCandidates([]); setAnchorResolutionError(null);
-    if (!flushRequestQuery(value) && requestQuery.length >= 2) {
+    if (!flushRequestQuery(value) && requestQuery.length >= 2 && keywordSearchRetryPlan(value, requestQuery) === "failed-only") {
       void search.refetch(); if (PEOPLE_FEATURES_ENABLED) void personSearch.refetch();
     }
   };
   const refetch = () => { if (!searchFilterPreferences.isReady || !online || !focused) return; if (similarAnchor && similarIntent) { if (library.isError) void library.refetch(); else if (library.isSuccess) void similarSearch.refetch(); } else runSearch(query); };
   const retryFailedKeywordSearch = () => {
+    const plan = keywordSearchRetryPlan(query, requestQuery);
+    if (plan === "new-query") { runSearch(query); return; }
+    if (plan === "none") return;
     if (titleSearchFailed) void search.refetch({ cancelRefetch: false });
     if (personSearchFailed) void personSearch.refetch({ cancelRefetch: false });
   };
@@ -415,7 +423,7 @@ export default function SearchScreen() {
     if (intent.mode === "similarity") void resolveAndStartSimilarity(intent);
     else {
       anchorGeneration.current += 1; setSimilarIntent(null); setSimilarAnchor(null); setAnchorCandidates([]); setIsResolvingAnchor(false);
-      if (!requestChanged && requestQuery.length >= 2) {
+      if (!requestChanged && requestQuery.length >= 2 && keywordSearchRetryPlan(historyQuery, requestQuery) === "failed-only") {
         void search.refetch(); if (PEOPLE_FEATURES_ENABLED) void personSearch.refetch();
       }
     }
@@ -721,6 +729,19 @@ export default function SearchScreen() {
   const resultListRef = useRef<FlashListRef<SearchResult>>(null);
   const scrollScope = JSON.stringify(["search", user?.id, isTabScreen, query.trim(), appliedDiscoveryFilterKey, statusFilter, year, sortOrder, listLayoutKey, showHiddenResults, similarAnchor?.external_id, similarIntent]);
   const scrollRestoration = useListScrollRestoration(scrollScope, resultListRef, displayedResults.length);
+  const keywordResultsActive = !isSimilarityMode && hasSearchInput && hasSearchQuery;
+  const searchReturn = useSearchScreenReturn({
+    owner: user?.id ?? null,
+    // Global route segments change while detail covers this mounted search screen.
+    scope: JSON.stringify([query.trim(), requestQuery, appliedDiscoveryFilterKey, statusFilter, year, sortOrder, listLayoutKey, showHiddenResults, isSimilarityMode]),
+    results: keywordResultsActive ? displayedResults : [],
+    ready: keywordResultsActive && searchFilterPreferences.isReady && !isLoading,
+    listRef: resultListRef
+  });
+  const openKeywordResult = (result: SearchResult) => {
+    if (keywordResultsActive) searchReturn.capture(result);
+    openResult(result);
+  };
 
   const viewControls = (
       <View style={styles.viewToolbar}>
@@ -854,7 +875,7 @@ export default function SearchScreen() {
           onLoad={scrollRestoration.onLoad}
           onLayout={scrollRestoration.onLayout}
           onContentSizeChange={scrollRestoration.onContentSizeChange}
-          onScrollBeginDrag={scrollRestoration.onScrollBeginDrag}
+          onScrollBeginDrag={() => { searchReturn.cancel(); scrollRestoration.onScrollBeginDrag(); }}
           ListHeaderComponent={<View style={{ paddingHorizontal: displayedAsGallery ? spacing.sm : spacing.lg }}>
           {!isSimilarityMode ? <Pressable accessibilityRole="button" accessibilityLabel="직접 등록"
             onPress={() => router.push("/library/manual/new")}
@@ -1224,7 +1245,12 @@ export default function SearchScreen() {
       {!SEARCH_RECOMMENDATIONS_ENABLED && !isSimilarityMode && query.trim() === "" ? (
         <EmptyState description="작품 제목을 두 글자 이상 입력해 감상 기록을 시작해 보세요." title="작품을 검색해 보세요" />
       ) : null}
-      {!isSimilarityMode && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length > 0 && !showHiddenResults ? (
+      {!isSimilarityMode && keywordInputPhase ? (
+        <Text accessibilityLiveRegion="polite" style={styles.resultsHint}>
+          {keywordInputPhase === "composing" ? "검색어 입력을 마치면 검색할 수 있어요." : "검색을 준비하고 있어요."}
+        </Text>
+      ) : null}
+      {!isSimilarityMode && keywordEmptyReady && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length > 0 && !showHiddenResults ? (
         <EmptyState
           title="필터 조건에 맞는 작품이 없어요"
           description={`검색 결과 ${hiddenResults.length}개가 현재 필터 때문에 숨겨졌어요.`}
@@ -1232,7 +1258,7 @@ export default function SearchScreen() {
           onAction={() => setShowHiddenResults(true)}
         />
       ) : null}
-      {!isSimilarityMode && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length === 0 ? (
+      {!isSimilarityMode && keywordEmptyReady && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length === 0 ? (
         <EmptyState
           description={searchFilterLimited ? "검색어와 필터는 유지돼요. 다시 시도를 눌러 작품 정보를 확인해 주세요." : hasDiscoveryFilters ? `${discoveryFilterSummary} 조건을 바꾸거나 다른 작품명이나 배우·성우 이름으로 검색해 보세요.` : "다른 작품명이나 배우·성우 이름으로 검색해 보세요."}
           title={searchFilterLimited ? "검색 결과를 모두 확인하지 못했어요" : hasDiscoveryFilters ? "선택한 조건에 맞는 검색 결과가 없습니다" : "검색 결과가 없습니다"}
@@ -1498,7 +1524,8 @@ export default function SearchScreen() {
                 onAddToWishlist={() => addResult(item, "wishlist")}
                 onMarkCompleted={() => addResult(item, "completed")}
                 {...(SEARCH_RECOMMENDATIONS_ENABLED ? { onFindSimilar: () => findSimilarFromCard(item) } : {})}
-                onPress={() => openResult(item)}
+                {...(keywordResultsActive ? { focusTarget: searchReturn.itemProps(item) } : {})}
+                onPress={() => openKeywordResult(item)}
                 result={item}
               />
             ) : (
@@ -1509,7 +1536,8 @@ export default function SearchScreen() {
                 onAddToWishlist={() => addResult(item, "wishlist")}
                 onMarkCompleted={() => addResult(item, "completed")}
                 {...(SEARCH_RECOMMENDATIONS_ENABLED ? { onFindSimilar: () => findSimilarFromCard(item) } : {})}
-                onPress={() => openResult(item)}
+                {...(keywordResultsActive ? { focusTarget: searchReturn.itemProps(item) } : {})}
+                onPress={() => openKeywordResult(item)}
                 result={item}
               />
             );

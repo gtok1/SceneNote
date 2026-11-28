@@ -6,6 +6,7 @@ import { ContentCast } from "@/components/content/ContentCast";
 import { AppImage as Image } from "@/components/common/AppImage";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import type { SearchResult } from "@/types/content";
+import type { SearchScreenFocusTarget } from "@/hooks/useSearchScreenReturn";
 import type { LibraryListItem } from "@/types/library";
 import { createAirDateLabel, createEpisodeCountLabel, createLibraryWatchStateLabel } from "@/utils/contentMetaDisplay";
 import { matchLibraryItemForSeason } from "@/utils/seasonLibraryMatch";
@@ -16,6 +17,7 @@ import type { SearchGalleryVariant } from "@/utils/recommendationLayout";
 interface SearchResultGalleryCardProps {
   result: SearchResult;
   onPress: () => void;
+  focusTarget?: SearchScreenFocusTarget;
   onAddToWishlist?: () => void;
   onMarkCompleted?: () => void;
   areActionsDisabled?: boolean;
@@ -29,6 +31,7 @@ interface SearchResultGalleryCardProps {
 export const SearchResultGalleryCard = memo(function SearchResultGalleryCard({
   result,
   onPress,
+  focusTarget,
   onAddToWishlist,
   onMarkCompleted,
   areActionsDisabled = false,
@@ -65,6 +68,7 @@ export const SearchResultGalleryCard = memo(function SearchResultGalleryCard({
     <View style={[styles.cell, expanded && styles.expandedCell]}>
       <View testID="search-result-gallery-card" style={styles.card}>
         <Pressable
+          {...(focusTarget ?? {})}
           accessibilityLabel={`${displayTitle} 상세 보기`}
           accessibilityRole="button"
           onPress={onPress}

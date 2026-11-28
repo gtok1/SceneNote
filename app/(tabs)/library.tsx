@@ -482,6 +482,11 @@ function LibraryScreen() {
       <View style={[styles.page, { paddingHorizontal: layout.gutter }]}>
       <View style={[styles.pageHeader, { paddingTop: insets.top + spacing.md }]}>
         <Text accessibilityRole="header" style={styles.pageTitle}>라이브러리</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="직접 등록 작품"
+          onPress={() => router.push("/library/manual")}
+          style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingVertical: spacing.sm, opacity: pressed ? 0.72 : 1 })}>
+          <Text style={{ ...typography.label, color: colors.primary }}>직접 등록 작품</Text>
+        </Pressable>
       </View>
       <View style={styles.filterSection}>
         <View style={styles.searchField}>

@@ -42,11 +42,15 @@ function sameWatchDate(left: WatchDateParts, right: WatchDateParts): boolean {
   return left.year === right.year && left.month === right.month && left.day === right.day;
 }
 
-export function isReviewDraftDirty(current: ReviewDraft, baseline: ReviewDraft): boolean {
+export function isReviewContentDirty(current: ReviewDraft, baseline: ReviewDraft): boolean {
   return current.rating !== baseline.rating
     || current.oneLineReview !== baseline.oneLineReview
     || current.body !== baseline.body
-    || current.isSpoiler !== baseline.isSpoiler
+    || current.isSpoiler !== baseline.isSpoiler;
+}
+
+export function isReviewDraftDirty(current: ReviewDraft, baseline: ReviewDraft): boolean {
+  return isReviewContentDirty(current, baseline)
     || !sameWatchDate(current.firstWatchedDate, baseline.firstWatchedDate)
     || !sameWatchDate(current.lastWatchedDate, baseline.lastWatchedDate);
 }

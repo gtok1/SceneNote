@@ -29,6 +29,7 @@ import { setPinDraftAccount } from "@/stores/pinDraftRecoveryStore";
 import { useAuthStore } from "@/stores/authStore";
 import { retainSavedPinForRoute } from "@/stores/savedPinReturnStore";
 import { currentPinListEntry, observePinListRoute } from "@/stores/pinListReturnStore";
+import { currentManualListEntry, observeManualListRoute } from "@/stores/manualListReturnStore";
 import { pinListLeafKey } from "@/utils/pinListReturn";
 import { getAuthLinkSession } from "@/utils/authLinks";
 import { getBottomNavMetrics, getNavItemVisual } from "@/utils/bottomNavLayout";
@@ -69,6 +70,9 @@ export default function RootLayout() {
           <Stack.Screen name="people/[id]" options={{ title: "인물 상세" }} />
           <Stack.Screen name="library/import" options={{ title: "감상 기록 가져오기" }} />
           <Stack.Screen name="library/photo-import" options={{ title: "사진에서 작품 찾기" }} />
+          <Stack.Screen name="library/manual/index" options={{ title: "직접 등록 작품" }} />
+          <Stack.Screen name="library/manual/new" options={{ title: "작품 직접 등록" }} />
+          <Stack.Screen name="library/manual/[id]" options={{ title: "직접 등록 작품 상세" }} />
           <Stack.Screen name="settings/excluded-recommendations" options={{ title: "추천에서 제외한 작품" }} />
           <Stack.Screen name="settings/subscribed-otts" options={{ title: "구독 중인 OTT" }} />
           <Stack.Screen name="settings/library-shares" options={{ title: "공유 링크" }} />
@@ -114,6 +118,7 @@ function LibraryNavigationSession() {
     if (loading) return;
     if (Platform.OS !== "web") {
       observePinListRoute({ pathname, episodeId: savedPinEpisode, contentId: pinReturnContent, entry: pinListLeafKey(navigationState) });
+      observeManualListRoute({ pathname, entry: pinListLeafKey(navigationState) });
       return;
     }
     // Expo can notify React before committing the corresponding browser history entry.
@@ -123,6 +128,7 @@ function LibraryNavigationSession() {
       const url = new URL(window.location.href);
       if (url.pathname === pathname) {
         observePinListRoute({ pathname, episodeId: url.searchParams.get("episodeId"), contentId: url.searchParams.get("contentId"), entry: currentPinListEntry() });
+        observeManualListRoute({ pathname, entry: currentManualListEntry() });
       } else if (attempts++ < 12) frame = requestAnimationFrame(observe);
     };
     observe();

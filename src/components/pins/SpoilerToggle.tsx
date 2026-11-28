@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colors, spacing } from "@/constants/theme";
 
@@ -14,6 +14,18 @@ export function SpoilerToggle({ isSpoiler, onToggle }: SpoilerToggleProps) {
       accessibilityRole="switch"
       aria-checked={isSpoiler}
       onPress={() => onToggle(!isSpoiler)}
+      {...(Platform.OS === "web" ? {
+        onKeyDown: (event: {
+          key: string; repeat?: boolean; defaultPrevented?: boolean;
+          altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean;
+          preventDefault: () => void;
+        }) => {
+          if ((event.key !== " " && event.key !== "Spacebar") || event.defaultPrevented ||
+            event.altKey || event.ctrlKey || event.metaKey) return;
+          event.preventDefault();
+          if (!event.repeat) onToggle(!isSpoiler);
+        }
+      } : {})}
       style={styles.row}
     >
       <View style={[styles.track, isSpoiler && styles.trackOn]}>

@@ -18,6 +18,7 @@ export function RatingInput({ value, onChange, disabled = false, max = 10 }: Rat
         const selected = value === rating;
         return (
           <Pressable
+            accessibilityLabel={`별점 ${rating}점, ${max}점 만점`}
             accessibilityRole="button"
             {...selectionAriaProps("button", selected, Platform.OS)}
             disabled={disabled}

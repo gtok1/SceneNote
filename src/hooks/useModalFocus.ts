@@ -8,6 +8,7 @@ export function useModalFocus(visible: boolean) {
   const modalId = useRef(Symbol("modal"));
   const panelRef = useRef<View>(null);
   const firstRef = useRef<View>(null);
+  const isTopModal = useCallback(() => modalStack.at(-1) === modalId.current, []);
   const focusFirst = useCallback(() => {
     if (Platform.OS === "web") (firstRef.current as unknown as HTMLElement | null)?.focus();
     else {
@@ -39,5 +40,5 @@ export function useModalFocus(visible: boolean) {
       if (wasTop && previous?.isConnected) previous.focus();
     };
   }, [visible, focusFirst]);
-  return { panelRef, firstRef, focusFirst };
+  return { panelRef, firstRef, focusFirst, isTopModal };
 }

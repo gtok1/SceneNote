@@ -138,3 +138,63 @@ it("rating and watch year lock with the other review fields during load and save
   assert.match(editor, /<YearSelect\b[^>]*disabled=\{disabled\}/);
   assert.match(rating, /<Pressable\b[\s\S]*?disabled=\{disabled\}/);
 });
+
+it("122: watch-date edits leave review content clean while the full draft stays dirty", async () => {
+  const { createReviewDraftSnapshot, isReviewContentDirty, isReviewDraftDirty } = await import("./reviewDraft");
+  const baseline = createReviewDraftSnapshot({
+    ...snapshotInput(),
+    review: { rating: 7, one_line_review: "저장된 후기", body: "저장된 소감", is_spoiler: false }
+  });
+  for (const current of [
+    { ...baseline, firstWatchedDate: { ...baseline.firstWatchedDate, year: "2024" } },
+    { ...baseline, lastWatchedDate: { ...baseline.lastWatchedDate, day: "02" } }
+  ]) {
+    assert.equal(isReviewContentDirty(current, baseline), false);
+    assert.equal(isReviewDraftDirty(current, baseline), true);
+  }
+});
+
+it("122: an acknowledged review leaves only pending dates dirty and a new review edit needs saving", async () => {
+  const { createReviewDraftSnapshot, isReviewContentDirty, isReviewDraftDirty } = await import("./reviewDraft");
+  const previous = createReviewDraftSnapshot(snapshotInput());
+  const savedReview = { rating: 7.5, one_line_review: "저장 응답의 후기", body: "저장 응답의 소감", is_spoiler: true };
+  const acknowledged = {
+    ...previous,
+    rating: savedReview.rating,
+    oneLineReview: savedReview.one_line_review,
+    body: savedReview.body,
+    isSpoiler: savedReview.is_spoiler
+  };
+  const current = { ...acknowledged, lastWatchedDate: { year: "2026", month: "11", day: "27" } };
+  assert.equal(isReviewContentDirty(current, acknowledged), false);
+  assert.equal(isReviewDraftDirty(current, acknowledged), true);
+  for (const edit of [
+    { rating: 8.5 },
+    { oneLineReview: `${current.oneLineReview} ` },
+    { body: "재시도 전에 새로 고친 소감" },
+    { isSpoiler: false }
+  ]) {
+    assert.equal(isReviewContentDirty({ ...current, ...edit }, acknowledged), true);
+  }
+});
+
+it("122: failed or unconfirmed review saves keep fractional scores and spoiler edits dirty", async () => {
+  const { createReviewDraftSnapshot, isReviewContentDirty, isReviewDraftDirty } = await import("./reviewDraft");
+  const baseline = createReviewDraftSnapshot({
+    ...snapshotInput(),
+    review: { rating: 4.5, one_line_review: "기존 후기", body: "기존 소감", is_spoiler: false }
+  });
+  const before = structuredClone(baseline);
+  // A failure or missing acknowledgement does not provide a saved snapshot to accept.
+  for (const edit of [
+    { rating: 5.5 },
+    { oneLineReview: `${baseline.oneLineReview} ` },
+    { body: "응답을 확인하지 못한 소감" },
+    { isSpoiler: true }
+  ]) {
+    const current = { ...baseline, ...edit };
+    assert.equal(isReviewContentDirty(current, baseline), true);
+    assert.equal(isReviewDraftDirty(current, baseline), true);
+    assert.deepEqual(baseline, before);
+  }
+});

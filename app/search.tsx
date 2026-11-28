@@ -23,6 +23,7 @@ import { RecommendationExclusionSheet } from "@/components/content/Recommendatio
 import { RecommendationQuickViewModal } from "@/components/content/RecommendationQuickViewModal";
 import { SearchResultGalleryCard } from "@/components/content/SearchResultGalleryCard";
 import { SearchResultItem } from "@/components/content/SearchResultItem";
+import { ProviderContentLookup } from "@/components/content/ProviderContentLookup";
 import { SimilarContentQuickViewModal } from "@/components/content/SimilarContentQuickViewModal";
 import { ThemeReductionSheet } from "@/components/content/ThemeReductionSheet";
 import { colors, radius, spacing, typography } from "@/constants/theme";
@@ -49,6 +50,7 @@ import type { MediaTypeFilter, SearchResult } from "@/types/content";
 import type { LibraryListItem } from "@/types/library";
 import type { PersonSearchResult } from "@/types/people";
 import { normalizeYearFilter, sortByYear } from "@/utils/contentSort";
+import { prioritizeExactSearchTitles } from "@/utils/searchExactTitleMatches";
 import { getCountryFilterLabel } from "@/utils/countryFilter";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import { getSearchHeaderLayout } from "@/utils/searchHeaderLayout";
@@ -186,6 +188,8 @@ export default function SearchScreen() {
   const [addedSearchKeys, setAddedSearchKeys] = useState<Set<string>>(() => new Set());
   const [addedRecommendationKeys, setAddedRecommendationKeys] = useState<Set<string>>(() => new Set());
   const [pendingSearchKey, setPendingSearchKey] = useState<string | null>(null);
+  const searchAdditionScope = useRef({ owner: user?.id });
+  if (searchAdditionScope.current.owner !== user?.id) searchAdditionScope.current = { owner: user?.id };
   const [selectedRecommendation, setSelectedRecommendation] = useState<PersonalizedRecommendation | null>(null);
   const [recommendationExclusionsVisible, setRecommendationExclusionsVisible] = useState(false);
   const [themeReductionTarget, setThemeReductionTarget] = useState<PersonalizedRecommendation | null>(null);
@@ -204,6 +208,7 @@ export default function SearchScreen() {
     setSimilarIntent(null); setSimilarAnchor(null); setAnchorCandidates([]);
     setIsResolvingAnchor(false); setAnchorResolutionError(null);
     setAddedSearchKeys(new Set()); setAddedRecommendationKeys(new Set()); setPendingAddIds(new Set()); setPendingCompletedIds(new Set());
+    setPendingSearchKey(null);
   }, [user?.id]);
   useEffect(() => {
     if (!focused) { setSelectedRecommendation(null); setThemeReductionTarget(null); setSelectedSimilar(null); }
@@ -265,8 +270,8 @@ export default function SearchScreen() {
     }),
     [baseResults, discoveryFilters, statusFilter, yearFilter, library.data]
   );
-  const visibleResults = useMemo(() => sortByYear(partitionedResults.visible, sortOrder), [partitionedResults.visible, sortOrder]);
-  const hiddenResults = useMemo(() => sortByYear(partitionedResults.hidden, sortOrder), [partitionedResults.hidden, sortOrder]);
+  const visibleResults = useMemo(() => prioritizeExactSearchTitles(sortByYear(partitionedResults.visible, sortOrder), requestQuery), [partitionedResults.visible, sortOrder, requestQuery]);
+  const hiddenResults = useMemo(() => prioritizeExactSearchTitles(sortByYear(partitionedResults.hidden, sortOrder), requestQuery), [partitionedResults.hidden, sortOrder, requestQuery]);
   const isSimilarityMode = similarIntent !== null;
   const titleSearchFailed = search.isLoadingError || search.isRefetchError;
   const personSearchFailed = PEOPLE_FEATURES_ENABLED && (personSearch.isError || allPersonSearchSourcesFailed(personSearch.data, "all"));
@@ -485,6 +490,8 @@ export default function SearchScreen() {
   };
 
   const addResult = (result: SearchResult, status: "wishlist" | "completed") => {
+    const scope = searchAdditionScope.current;
+    if (!scope.owner || scope.owner !== user?.id) return;
     const key = createExternalKey(result);
     if (pendingSearchKey !== null || pendingAddIds.size > 0 ||
       isResultAlreadyAdded(result, libraryItemsByExternalKey, addedSearchKeys, addedRecommendationKeys)) return;
@@ -494,11 +501,14 @@ export default function SearchScreen() {
       { result, status },
       {
         onSuccess: () => {
+          if (searchAdditionScope.current !== scope) return;
           setAddedSearchKeys((previous) => new Set(previous).add(searchSeasonIdentity(result)));
         },
-        onError: () => addToast(recommendationAddFailureToast(status), "error"),
+        onError: () => {
+          if (searchAdditionScope.current === scope) addToast(recommendationAddFailureToast(status), "error");
+        },
         onSettled: () => {
-          setPendingSearchKey(null);
+          if (searchAdditionScope.current === scope) setPendingSearchKey(null);
         }
       }
     );
@@ -846,6 +856,24 @@ export default function SearchScreen() {
           onContentSizeChange={scrollRestoration.onContentSizeChange}
           onScrollBeginDrag={scrollRestoration.onScrollBeginDrag}
           ListHeaderComponent={<View style={{ paddingHorizontal: displayedAsGallery ? spacing.sm : spacing.lg }}>
+          {!isSimilarityMode ? <Pressable accessibilityRole="button" accessibilityLabel="직접 등록"
+            onPress={() => router.push("/library/manual/new")}
+            style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingVertical: spacing.sm, opacity: pressed ? 0.72 : 1 })}>
+            <Text style={{ ...typography.label, color: colors.primary }}>원하는 작품이 없나요? 직접 등록</Text>
+          </Pressable> : null}
+          {!isSimilarityMode && hasSearchQuery ? <ProviderContentLookup
+            key={JSON.stringify([user?.id, query])}
+            enabled={Boolean(user) && online && focused}
+            renderResult={result => {
+              const state = getSearchAddState(result);
+              return <SearchResultItem result={result} onPress={() => openResult(result)}
+                onAddToWishlist={() => addResult(result, "wishlist")}
+                onMarkCompleted={() => addResult(result, "completed")}
+                areActionsDisabled={!online || !focused || state.wishlistDisabled || state.completedDisabled}
+                isActionPending={state.isPending}
+                libraryItems={libraryItemsByExternalKey.get(createExternalKey(result)) ?? []} />;
+            }}
+          /> : null}
             {scrollingControls}
 
       {!isSimilarityMode && !hasSearchQuery && searchHistory.length > 0 && (!displayedAsGallery || searchShortcutsExpanded) ? (
@@ -1235,7 +1263,7 @@ export default function SearchScreen() {
         <View style={styles.resultsHeader}>
           <Text style={styles.sectionTitle}>검색 결과</Text>
           <Text style={styles.resultsHint}>
-            {yearFilter && !showHiddenResults ? `${yearFilter}년 작품만 ` : ""}작품명 검색 결과를 선택한 정렬 순서로 보여줍니다.
+            {yearFilter && !showHiddenResults ? `${yearFilter}년 작품만 ` : ""}제목·확인된 별칭이 일치하는 작품을 먼저, 각 그룹은 선택한 날짜순으로 보여줍니다.
           </Text>
         </View>
       ) : null}

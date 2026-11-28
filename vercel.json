@@ -5,6 +5,10 @@
   "cleanUrls": true,
   "rewrites": [
     {
+      "source": "/library/manual/:id([0-9a-fA-F-]{36})",
+      "destination": "/library/manual/[id]"
+    },
+    {
       "source": "/content/:id/episodes",
       "destination": "/content/[id]/episodes.html"
     },

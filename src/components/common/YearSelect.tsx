@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -27,6 +27,20 @@ export function YearSelect({
 }: YearSelectProps) {
   const [open, setOpen] = useState(false);
   const focus = useModalFocus(open);
+  const { isTopModal } = focus;
+  useEffect(() => {
+    if (!open || Platform.OS !== "web") return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !isTopModal()) return;
+      // RN-web activates animated modals only after onShow. Own the Escape
+      // before then, so it cannot dismiss an already-active parent instead.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpen(false);
+    };
+    document.addEventListener("keyup", closeOnEscape, true);
+    return () => document.removeEventListener("keyup", closeOnEscape, true);
+  }, [open, isTopModal]);
   const insets = useSafeAreaInsets();
   const years = useMemo(() => {
     const result: string[] = [];

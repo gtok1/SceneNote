@@ -1,4 +1,4 @@
-import { useNavigation, usePreventRemove } from "@react-navigation/native";
+import { useNavigation, usePreventRemove, useRoute } from "@react-navigation/native";
 import { useNetworkState } from "expo-network";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -14,7 +14,9 @@ import { ERROR_COPY } from "@/utils/errorCopy";
 import { isNetworkOffline } from "@/utils/networkStatus";
 import { useContentReview, useSaveContentReview } from "@/hooks/useReviews";
 import { confirmDiscard } from "@/utils/confirmDiscard";
-import { createReviewDraftSnapshot, isReviewDraftDirty, parseWatchDateParts, rebaseReviewDraft, type ReviewDraft, type WatchDateParts } from "@/utils/reviewDraft";
+import { guardReviewBrowserTraversal } from "@/utils/reviewBrowserTraversalGuard";
+import { createReviewDraftSnapshot, isReviewContentDirty, isReviewDraftDirty, parseWatchDateParts, rebaseReviewDraft, type ReviewDraft, type WatchDateParts } from "@/utils/reviewDraft";
+import { reviewSubmitFeedbackMessage, type ReviewSubmitFeedback } from "@/utils/reviewSubmitFeedback";
 import { todayWatchDateParts, WATCH_DATE_INPUT_COPY } from "@/utils/watchDateInput";
 
 interface ContentReviewEditorProps {
@@ -25,7 +27,7 @@ interface ContentReviewEditorProps {
   contentAirDate: string | null;
   contentEndDate: string | null;
   contentAirYear: number | null;
-  onSaved: () => void;
+  onSaved: (result: { existingReviewRetained: boolean }) => void;
 }
 
 interface ReleaseWatchDate extends WatchDateParts {
@@ -47,7 +49,7 @@ export function ContentReviewEditor({
   const review = useContentReview(contentId);
   const saveReview = useSaveContentReview(contentId);
   const saveWatchDates = useUpdateLibraryWatchDates();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ReviewSubmitFeedback | null>(null);
   const releaseWatchDate = useMemo(() => createReleaseWatchDate(contentAirDate), [contentAirDate]);
   const completionWatchDate = useMemo(
     () => createCompletionWatchDate(contentEndDate, releaseWatchDate),
@@ -97,6 +99,8 @@ export function ContentReviewEditor({
   }, [review.isLoading, saving, sourceSnapshot]);
 
   const navigation = useNavigation();
+  const route = useRoute();
+  const routeContentId = (route.params as { id?: unknown } | undefined)?.id;
   const [leaving, setLeaving] = useState(false);
   const leaveAction = useRef<(() => void) | null>(null);
   const dirty = isReviewDraftDirty(draft, baseline);
@@ -118,6 +122,22 @@ export function ContentReviewEditor({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty, saving, leaving]);
 
+  useEffect(() => {
+    if (Platform.OS !== "web" || leaving || (!dirty && !saving) || typeof routeContentId !== "string") return;
+    const editorPath = `/content/${encodeURIComponent(routeContentId)}`;
+    const browser = window as Window & { navigation?: EventTarget };
+    return guardReviewBrowserTraversal(browser.navigation, {
+      currentUrl: () => window.location.href,
+      isFocused: () => navigation.isFocused() && window.location.pathname === editorPath,
+      confirmLeave: () => {
+        if (saveLock.current || saving) return false;
+        let discard = false;
+        confirmDiscard(() => { discard = true; });
+        return discard;
+      }
+    });
+  }, [dirty, saving, leaving, navigation, routeContentId]);
+
   const acceptSaved = (fields: Partial<ReviewDraft>) => {
     const nextBaseline = { ...baselineRef.current, ...fields };
     baselineRef.current = nextBaseline;
@@ -129,39 +149,47 @@ export function ContentReviewEditor({
     if (saveLock.current || review.data === undefined) return;
     setSubmitError(null);
     if (isNetworkOffline(network)) {
-      setSubmitError(ERROR_COPY.offlineSave);
+      setSubmitError({ kind: "persistent", message: ERROR_COPY.offlineSave });
       return;
     }
     let nextFirstWatchedAt: string | null;
     let nextLastWatchedAt: string | null;
+    let dateErrorScope: "first" | "last" | "range" = "first";
     try {
       nextFirstWatchedAt = toIsoWatchDate(firstWatchedDate, "처음 본 시기", releaseWatchDate?.isoDate);
+      dateErrorScope = "last";
       nextLastWatchedAt = toIsoWatchDate(
         lastWatchedDate,
         "마지막 본 시기",
         releaseWatchDate?.isoDate
       );
+      dateErrorScope = "range";
       if (nextFirstWatchedAt && nextLastWatchedAt && nextFirstWatchedAt > nextLastWatchedAt) {
         throw new Error("처음 본 시기가 마지막 본 시기보다 늦을 수 없습니다.");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "본 시기를 확인해 주세요.";
-      setSubmitError(message);
+      setSubmitError({
+        kind: "date", scope: dateErrorScope, message,
+        firstWatchedDate: { ...firstWatchedDate }, lastWatchedDate: { ...lastWatchedDate }
+      });
       return;
     }
 
     const hasReviewInput = rating !== null || oneLineReview.trim().length > 0 || body.trim().length > 0;
+    const shouldSaveReview = hasReviewInput && isReviewContentDirty(draft, baselineRef.current);
     const hasWatchDateChange =
       nextFirstWatchedAt !== (firstWatchedAt ?? null) || nextLastWatchedAt !== (lastWatchedAt ?? null);
     if (!hasReviewInput && !hasWatchDateChange) {
-      setSubmitError("별점, 후기 또는 본 시기를 입력해 주세요.");
+      setSubmitError({ kind: "persistent", message: "별점, 후기 또는 본 시기를 입력해 주세요." });
       return;
     }
 
     saveLock.current = true;
     setSubmitting(true);
+    let savingWatchDates = false;
     try {
-      if (hasReviewInput) {
+      if (shouldSaveReview) {
         const savedReview = await saveReview.mutateAsync({
           content_id: contentId,
           rating,
@@ -178,27 +206,40 @@ export function ContentReviewEditor({
       }
 
       if (hasWatchDateChange) {
+        savingWatchDates = true;
         await saveWatchDates.mutateAsync({
           libraryItemId,
           firstWatchedAt: nextFirstWatchedAt,
           lastWatchedAt: nextLastWatchedAt
         });
+        savingWatchDates = false;
         acceptSaved({
           firstWatchedDate: parseWatchDateParts(nextFirstWatchedAt, null),
           lastWatchedDate: parseWatchDateParts(nextLastWatchedAt, null)
         });
       }
 
-      onSaved();
+      onSaved({
+        existingReviewRetained: !hasReviewInput && Boolean(
+          review.data?.rating != null || review.data?.one_line_review?.trim() || review.data?.body?.trim()
+        )
+      });
     } catch (error) {
-      const message = userFacingErrorMessage(error, MANUAL_PROGRESS_COPY.reviewSaveFailed);
-      setSubmitError(message);
+      const reviewIsSaved = savingWatchDates && hasReviewInput;
+      const message = userFacingErrorMessage(error, reviewIsSaved
+        ? "본 시기 저장을 확인하지 못했어요. 잠시 후 다시 시도해 주세요."
+        : MANUAL_PROGRESS_COPY.reviewSaveFailed);
+      setSubmitError({
+        kind: "persistent", message,
+        ...(reviewIsSaved ? { savedReview: { ...baselineRef.current } } : {})
+      });
     } finally {
       saveLock.current = false;
       setSubmitting(false);
     }
   };
 
+  const submitErrorMessage = reviewSubmitFeedbackMessage(submitError, draft);
   const pending = review.isPending || saving;
 
   if (review.isLoadingError) {
@@ -283,6 +324,7 @@ export function ContentReviewEditor({
           <Text style={styles.spoilerHint}>소감에 결말이나 반전이 들어가면 켜두세요.</Text>
         </View>
         <Switch
+          accessibilityLabel="스포일러 포함"
           disabled={pending}
           onValueChange={(isSpoiler) => setDraft((current) => ({ ...current, isSpoiler }))}
           thumbColor={isSpoiler ? colors.primary : colors.surface}
@@ -292,7 +334,7 @@ export function ContentReviewEditor({
       </View>
 
       {review.isRefetchError ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{userFacingErrorMessage(review.error, ERROR_COPY.reviewLoad)}</Text> : null}
-      {submitError ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{submitError}</Text> : null}
+      {submitErrorMessage ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{submitErrorMessage}</Text> : null}
 
       <Pressable
         accessibilityRole="button"
@@ -340,6 +382,7 @@ function WatchDateInput({
           onChange={(year) => onChange({ ...value, year })}
         />
         <DateNumberInput
+          accessibilityLabel={`${label} 월 입력`}
           disabled={disabled}
           label="월"
           maxLength={2}
@@ -347,6 +390,7 @@ function WatchDateInput({
           value={value.month}
         />
         <DateNumberInput
+          accessibilityLabel={`${label} 일 입력`}
           disabled={disabled}
           label="일"
           maxLength={2}
@@ -371,12 +415,14 @@ function WatchDateInput({
 }
 
 function DateNumberInput({
+  accessibilityLabel,
   label,
   value,
   onChange,
   maxLength,
   disabled
 }: {
+  accessibilityLabel: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -386,7 +432,7 @@ function DateNumberInput({
   return (
     <View style={styles.dateNumberBox}>
       <TextInput
-        accessibilityLabel={`${label} 입력`}
+        accessibilityLabel={accessibilityLabel}
         editable={!disabled}
         inputMode="numeric"
         keyboardType="number-pad"

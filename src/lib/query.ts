@@ -26,7 +26,7 @@ export const queryKeys = {
   },
   search: {
     results: (query: string, mediaType: MediaTypeFilter, page: number, discoverySignature = "[[],[],[]]") =>
-      ["search", query, mediaType, page, discoverySignature] as const,
+      ["search", query, mediaType, page, discoverySignature, "verified-title-alias-v1"] as const,
     similar: (userId: string, librarySignature: string, anchorKey: string, focus: string, mediaType: MediaTypeFilter, sort: string, filters: string) =>
       ["search", "similar", "similarity-snapshot-v2", userId, librarySignature, anchorKey, focus, mediaType, sort, filters] as const
   },

@@ -59,7 +59,7 @@ it("89 T-2: saves never pause while offline", async () => {
 it("89 T-3: review editor and pin composer check offline before saving", () => {
   const editor = readFileSync(join(src, "components/content/ContentReviewEditor.tsx"), "utf8");
   const submit = editor.split("const submit = async () => {")[1]?.split("\n  };")[0] ?? "";
-  const guard = /if\s*\(isNetworkOffline\(network\)\)\s*\{\s*setSubmitError\(ERROR_COPY\.offlineSave\);\s*return;\s*\}/;
+  const guard = /if\s*\(isNetworkOffline\(network\)\)\s*\{\s*setSubmitError\(\{\s*kind:\s*"persistent",\s*message:\s*ERROR_COPY\.offlineSave\s*\}\);\s*return;\s*\}/;
   const offlineIndex = submit.search(guard);
   const clearErrorIndex = submit.indexOf("setSubmitError(null)");
   assert.ok(clearErrorIndex >= 0 && offlineIndex > clearErrorIndex, "Missing offline guard after clearing the error");

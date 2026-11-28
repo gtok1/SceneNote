@@ -14,6 +14,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      user_manual_contents: {
+        Row: {
+          id: string
+          user_id: string
+          title: string
+          category: "anime" | "drama"
+          edition: string
+          normalized_title: string
+          normalized_edition: string
+          status: "wishlist" | "watching" | "completed" | "dropped"
+          watched_episode_count: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: { user_id: string; title: string; category: "anime" | "drama"; edition?: string }
+        Update: { status?: "wishlist" | "watching" | "completed" | "dropped"; watched_episode_count?: number | null }
+        Relationships: []
+      }
       content_external_ids: {
         Row: {
           api_source: Database["public"]["Enums"]["external_source"]
@@ -827,6 +845,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_user_manual_content: {
+        Args: { p_title: string; p_category: string; p_expected_owner: string; p_edition?: string }
+        Returns: string
+      }
       save_timeline_pin: {
         Args: {
           p_pin_id: string

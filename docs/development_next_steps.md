@@ -5,6 +5,13 @@
 
 
 
+## 홈 이어보기의 조회 상태·복구·상세 왕복 정합성 (docs/143, 2026-11-28)
+- 미확인/빈 목록·오류/캐시 표시와 키보드 재시도를 한 화면으로 보완하고 기존 시즌·상태 왕복을 확인했다.
+- [143](143_home_continue_watching_recovery_fixes_spec.md): 최종 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.
+- 실기기/실DB 미확인;최근핀·계산 정책·기존21항목/인덱스·117/출시 결정은 보존한다.
+- 증거: /private/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-continue143-wsd84zto/evidence.
+- 챕터 CH0 종료2/4 유지;다음 독립 후보는 핀 상세 메모 편집·취소/저장 실패이며 새 계획은 만들지 않았다.
+
 ## 작품 상세 시청 상태·본 횟수의 저장·복구 정합성 (docs/142, 2026-11-28)
 - 실패 후 숫자 초안과 상태/횟수 저장, 재진입 중 잠금을 한 화면 묶음으로 보완했다.
 - [142](142_watch_status_count_recovery_fixes_spec.md): 최종 합성15동선·후보2338/원본2349 test/type/lint·격리 export 통과, 실제 commit 검사는 증거에 기록한다.

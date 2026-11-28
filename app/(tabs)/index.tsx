@@ -30,24 +30,38 @@ export default function HomeScreen() {
   const library = useLibrary("all");
   const pins = useAllPins();
   const owner = useAuthStore(state => state.user?.id ?? null);
-  const pinReadScope = useMemo(() => ({ owner, active: false }), [owner]);
-  const currentPinReadScope = useRef(pinReadScope);
-  currentPinReadScope.current = pinReadScope;
-  const pinReadPending = useRef<{ scope: typeof pinReadScope } | null>(null);
+  const homeReadScope = useMemo(() => ({ owner, active: false }), [owner]);
+  const currentHomeReadScope = useRef(homeReadScope);
+  currentHomeReadScope.current = homeReadScope;
+  const pinReadPending = useRef<{ scope: typeof homeReadScope } | null>(null);
   useFocusEffect(useCallback(() => {
-    pinReadScope.active = true;
-    return () => { pinReadScope.active = false; };
-  }, [pinReadScope]));
+    homeReadScope.active = true;
+    return () => { homeReadScope.active = false; };
+  }, [homeReadScope]));
   const retryRecentPins = () => {
     const auth = useAuthStore.getState();
-    if (!pinReadScope.owner || !pinReadScope.active || currentPinReadScope.current !== pinReadScope ||
-        auth.isLoading || auth.user?.id !== pinReadScope.owner || pinReadPending.current?.scope === pinReadScope) return;
-    const operation = { scope: pinReadScope };
+    if (!homeReadScope.owner || !homeReadScope.active || currentHomeReadScope.current !== homeReadScope ||
+        auth.isLoading || auth.user?.id !== homeReadScope.owner || pinReadPending.current?.scope === homeReadScope) return;
+    const operation = { scope: homeReadScope };
     pinReadPending.current = operation;
     void pins.refetch({ cancelRefetch: false }).finally(() => {
       if (pinReadPending.current === operation) pinReadPending.current = null;
     });
   };
+  const continueReadPending = useRef<{ scope: typeof homeReadScope } | null>(null);
+  const retryContinueWatching = () => {
+    const auth = useAuthStore.getState();
+    if (!homeReadScope.owner || !homeReadScope.active || currentHomeReadScope.current !== homeReadScope ||
+        auth.isLoading || auth.user?.id !== homeReadScope.owner || library.isFetching ||
+        continueReadPending.current?.scope === homeReadScope) return;
+    const operation = { scope: homeReadScope };
+    continueReadPending.current = operation;
+    void library.refetch({ cancelRefetch: false }).finally(() => {
+      if (continueReadPending.current === operation) continueReadPending.current = null;
+    });
+  };
+  const hasLibraryCache = library.data !== undefined;
+  const initialLibraryReadPaused = !hasLibraryCache && library.isPaused;
   const initialPinReadPaused = isInitialPinListReadPaused(pins);
   const hasPinCache = pins.data !== undefined;
   const pullToRefresh = usePullToRefresh([library.refetch, pins.refetch]);
@@ -150,8 +164,27 @@ export default function HomeScreen() {
             })
           }
         />
-        {library.isLoading ? <LoadingSkeleton count={2} /> : null}
-        {library.isError ? <ErrorState onRetry={() => library.refetch()} /> : null}
+        <View style={styles.pinRead}>
+          <Pressable
+            accessibilityLabel="이어보기 다시 불러오기"
+            accessibilityRole="button"
+            aria-busy={library.isFetching}
+            onPress={retryContinueWatching}
+            style={({ pressed }) => [styles.pinRetry, library.isFetching ? styles.pinReading : null, pressed ? styles.pinReading : null]}
+          >
+            <Text style={styles.pinRetryText}>{library.isFetching ? "이어보기 불러오는 중…" : "이어보기 다시 불러오기"}</Text>
+          </Pressable>
+        </View>
+        {initialLibraryReadPaused ? (
+          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
+        ) : !hasLibraryCache && library.isPending ? (
+          <LoadingSkeleton accessibilityLabel="이어보기를 불러오는 중이에요" count={2} />
+        ) : !hasLibraryCache && library.isError ? (
+          <ErrorState />
+        ) : null}
+        {hasLibraryCache && library.isError ? (
+          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>최신 이어보기를 불러오지 못했어요. 이전에 불러온 작품을 표시해요.</Text>
+        ) : null}
         {watchingItems.length ? (
           <View style={[styles.grid, { gap: layout.posterGap }]}>
             {watchingItems.map((item) => (
@@ -165,13 +198,15 @@ export default function HomeScreen() {
               />
             ))}
           </View>
-        ) : !library.isLoading && !library.isError ? (
+        ) : hasLibraryCache && !library.isError ? (
           <EmptyState
             actionLabel="작품 검색하기"
             description="라이브러리에 작품을 추가하면 여기에 표시됩니다."
             onAction={() => router.push("/search")}
             title="보는 중인 작품이 없어요"
           />
+        ) : hasLibraryCache && library.isError ? (
+          <Text style={styles.pinReadNotice}>이전에 불러온 목록에는 보는 중인 작품이 없어요.</Text>
         ) : null}
 
         <UpcomingAiringSection

@@ -1,4 +1,5 @@
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef } from "react";
+import { Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 
 import { DashboardPanel } from "@/components/profile/DashboardPanel";
 import { colors, radius, spacing, typography } from "@/constants/theme";
@@ -34,6 +35,7 @@ interface PinFilterPanelProps {
   onSelectGenre: (genre: string) => void;
   tags: { id: string; name: string }[];
   tagStatus: "pending" | "error" | "success";
+  tagsFetching: boolean;
   onRetryTags: () => void;
   selectedTagId: string | null;
   onSelectTag: (tagId: string | null) => void;
@@ -42,8 +44,16 @@ interface PinFilterPanelProps {
 }
 
 export function PinFilterPanel({
-  genreOptions, selectedGenre, onSelectGenre, tags, tagStatus, onRetryTags, selectedTagId, onSelectTag, showReset, onReset
+  genreOptions, selectedGenre, onSelectGenre, tags, tagStatus, tagsFetching, onRetryTags, selectedTagId, onSelectTag, showReset, onReset
 }: PinFilterPanelProps) {
+  const tagTitleRef = useRef<Text>(null);
+  const retryTags = (event: GestureResponderEvent) => {
+    if (tagsFetching) return;
+    if (Platform.OS === "web" && (event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
+      (tagTitleRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    }
+    onRetryTags();
+  };
   return (
     <DashboardPanel
       title={PINS_SCREEN_COPY.filterPanelTitle}
@@ -65,11 +75,12 @@ export function PinFilterPanel({
         </View>
       ) : null}
       <View style={styles.group}>
-        <Text style={styles.groupLabel}>{PINS_SCREEN_COPY.tagGroup}</Text>
+        <Text ref={tagTitleRef} {...(Platform.OS === "web" ? { tabIndex: -1 as const, accessibilityRole: "header" as const } : {})}
+          style={styles.groupLabel}>{PINS_SCREEN_COPY.tagGroup}</Text>
         {tagStatus === "error" ? (
           <View style={styles.notice}>
             <Text accessibilityLiveRegion="polite" style={styles.groupLabel}>{PINS_SCREEN_COPY.tagsError}</Text>
-            <Pressable accessibilityRole="button" onPress={onRetryTags} style={({ pressed }) => [styles.reset, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" aria-busy={tagsFetching} onPress={retryTags} style={({ pressed }) => [styles.reset, pressed && styles.pressed]}>
               <Text style={styles.resetText}>{PINS_SCREEN_COPY.retryTags}</Text>
             </Pressable>
           </View>

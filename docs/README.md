@@ -144,6 +144,7 @@
 | [137 구독 OTT 설정의 조회·선택·저장 복구 정합성](137_subscribed_ott_settings_recovery_fixes_spec.md) | 조회·선택·직렬 저장·읽기/쓰기 실패·화면 이탈을 함께 확인 | 코드 검사 통과·합성 웹 확인(13동선),실기기/실DB 미확인 |
 | [138 닉네임 폼의 초안·응답·계정 경계 복구](138_profile_name_editing_recovery_fixes_spec.md) | 진입·검증·저장 실패/재시도·늦은 응답·계정/재진입을 함께 확인 | 코드 검사 통과·합성 웹 확인(12동선),실기기/실DB 미확인 |
 | [139 서재 공유 관리의 조회·확정 중지·복구 정합성](139_library_share_settings_recovery_fixes_spec.md) | 실제 공유 관리의 조회·확정 중지/실패 복구·왕복을 함께 확인 | 코드 검사 통과·합성 웹 확인(12동선),실기기/실DB 미확인 |
+| [140 핀 탭 필터의 계정 경계·조작·조회 복구](140_pin_tab_filters_workflow_fixes_spec.md) | 필터 열기·즉시 적용/초기화·접기·상세 왕복/조회 복구를 함께 확인 | 코드 검사 통과·합성 웹 확인(12동선),실기기/실DB 미확인 |
 | [장르 통계 설계](superpowers/specs/2026-05-03-genre-stats-design.md) | 장르 통계 설계 배경 | 참고: 현재 구현은 `src/hooks/useGenreStats.ts` 등과 대조 |
 
 ## 기록·과거 실행 지시

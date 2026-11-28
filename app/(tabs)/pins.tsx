@@ -1,7 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useAtom } from "jotai";
@@ -24,8 +25,10 @@ import { useHydrated } from "@/hooks/useHydrated";
 import { useTags } from "@/hooks/useTags";
 import { useAllPins, usePinsByTag } from "@/hooks/useTimelinePins";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { queryKeys } from "@/lib/query";
 import { usePinsUiStore } from "@/stores/pinsUiStore";
 import { useAppUIStore } from "@/stores/appUIStore";
+import { useAuthStore } from "@/stores/authStore";
 import type { EmotionType, PinSortMode, TimelinePin } from "@/types/pins";
 import { ALL_GENRE_FILTER } from "@/utils/genre";
 import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
@@ -39,6 +42,11 @@ import { sortPins } from "@/utils/pinSort";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 
 export default function PinsScreen() {
+  const owner = useAuthStore(state => state.user?.id ?? null);
+  return <AccountPinsScreen key={owner ?? "anonymous"} owner={owner} />;
+}
+
+function AccountPinsScreen({ owner }: { owner: string | null }) {
   const addToast = useAppUIStore((state) => state.addToast);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -60,10 +68,36 @@ export default function PinsScreen() {
   const plainShareRef = useRef<View | null>(null);
   const maskedShareRef = useRef<View | null>(null);
   const listRef = useRef<FlashListRef<PinListRow>>(null);
+  const searchInputRef = useRef<TextInput>(null);
+  const filterButtonRef = useRef<View>(null);
   const allPins = useAllPins();
   const taggedPins = usePinsByTag(selectedTagId ?? undefined);
   const pullToRefresh = usePullToRefresh([selectedTagId ? taggedPins.refetch : allPins.refetch]);
   const tags = useTags();
+  const client = useQueryClient();
+  const tagsQuery = owner
+    ? client.getQueryCache().find({ queryKey: queryKeys.tags.all(owner), exact: true })
+    : undefined;
+  const currentTagsQuery = useRef(tagsQuery);
+  currentTagsQuery.current = tagsQuery;
+  const tagReadPending = useRef<{ query: typeof tagsQuery } | null>(null);
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  const retryTags = () => {
+    const auth = useAuthStore.getState();
+    if (!owner || !alive.current || auth.isLoading || auth.user?.id !== owner || !tagsQuery ||
+        currentTagsQuery.current !== tagsQuery || tags.isFetching || tagsQuery.state.fetchStatus === "fetching" ||
+        tagReadPending.current?.query === tagsQuery ||
+        client.getQueryCache().find({ queryKey: queryKeys.tags.all(owner), exact: true }) !== tagsQuery) return;
+    const operation = { query: tagsQuery };
+    tagReadPending.current = operation;
+    void tags.refetch({ cancelRefetch: false }).finally(() => {
+      if (tagReadPending.current === operation) tagReadPending.current = null;
+    });
+  };
   const router = useRouter();
 
   const activePins = selectedTagId ? taggedPins.data : allPins.data;
@@ -118,15 +152,24 @@ export default function PinsScreen() {
     const index = findPinRowIndex(rows, id);
     if (index >= 0) void listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.3 }).catch(() => undefined);
   }, [rows]);
-  const resetPanelFilters = useCallback(() => {
+  const focusFilterTrigger = useCallback((event?: GestureResponderEvent) => {
+    if (Platform.OS !== "web" || !event) return;
+    const trigger = event.currentTarget as unknown as HTMLElement | null;
+    if (trigger?.contains(document.activeElement)) {
+      (filterButtonRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    }
+  }, []);
+  const resetPanelFilters = useCallback((event?: GestureResponderEvent) => {
+    focusFilterTrigger(event);
     setGenreFilter(ALL_GENRE_FILTER);
     setSelectedTagId(null);
-  }, []);
-  const showAll = useCallback(() => {
+  }, [focusFilterTrigger]);
+  const showAll = useCallback((event?: GestureResponderEvent) => {
+    focusFilterTrigger(event);
     setSearchQuery("");
     setSelectedEmotion("all");
     resetPanelFilters();
-  }, [resetPanelFilters]);
+  }, [focusFilterTrigger, resetPanelFilters]);
   const retry = () => { void (selectedTagId ? taggedPins.refetch() : allPins.refetch()); };
   const revealSpoiler = (pin: TimelinePin) => {
     setRevealedSpoilers((previous) => new Set([...previous, pin.id]));
@@ -159,6 +202,7 @@ export default function PinsScreen() {
 
   const filterButton = (
     <Pressable
+      ref={filterButtonRef}
       accessibilityRole="button"
       accessibilityLabel={filterSummary.buttonAccessibilityLabel}
       aria-expanded={filtersOpen}
@@ -192,6 +236,7 @@ export default function PinsScreen() {
         <View style={[styles.searchBox, !layout.stackTools && styles.searchFlex]}>
           <Ionicons accessible={false} color={colors.textMuted} name="search" size={18} />
           <TextInput
+            ref={searchInputRef}
             accessibilityLabel={PINS_SCREEN_COPY.searchLabel}
             autoCapitalize="none"
             autoCorrect={false}
@@ -205,7 +250,12 @@ export default function PinsScreen() {
           />
           {searchQuery ? (
             <Pressable accessibilityRole="button" accessibilityLabel={PINS_SCREEN_COPY.clearSearch} hitSlop={13}
-              onPress={() => setSearchQuery("")} style={({ pressed }) => pressed && styles.pressed}>
+              onPress={event => {
+                if (Platform.OS === "web" && (event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
+                  (searchInputRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+                }
+                setSearchQuery("");
+              }} style={({ pressed }) => pressed && styles.pressed}>
               <Ionicons accessible={false} color={colors.textMuted} name="close-circle" size={18} />
             </Pressable>
           ) : null}
@@ -221,7 +271,7 @@ export default function PinsScreen() {
         <PinFilterPanel
           genreOptions={genreOptions} selectedGenre={genreFilter} onSelectGenre={setGenreFilter}
           tags={tags.data ?? []} tagStatus={tags.status}
-          onRetryTags={() => void tags.refetch({ cancelRefetch: false })}
+          tagsFetching={tags.isFetching} onRetryTags={retryTags}
           selectedTagId={selectedTagId} onSelectTag={setSelectedTagId}
           showReset={filterSummary.panelCount > 0} onReset={resetPanelFilters}
         />

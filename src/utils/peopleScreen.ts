@@ -126,16 +126,35 @@ export function filterFavoritePeople<T extends Pick<PersonSearchResult, "categor
   return category === "all" ? [...people] : people.filter((person) => person.category === category);
 }
 
-export type FavoriteActionState = "add" | "adding" | "added";
+/** The caller supplies ACKs from one account's current screen lifetime. */
+export function mergeFavoriteAcknowledgements(
+  cached: readonly FavoritePerson[],
+  confirmations: ReadonlyMap<string, FavoritePerson | null>
+): FavoritePerson[] {
+  const merged = new Map(cached.map(person => [personKey(person), person]));
+  for (const [key, confirmed] of confirmations) {
+    if (confirmed === null) merged.delete(key);
+    else if (personKey(confirmed) === key) merged.set(key, confirmed);
+  }
+  return [...merged.values()].sort((left, right) => {
+    const leftParsed = Date.parse(left.created_at), rightParsed = Date.parse(right.created_at);
+    const leftTime = Number.isFinite(leftParsed) ? leftParsed : Number.NEGATIVE_INFINITY;
+    const rightTime = Number.isFinite(rightParsed) ? rightParsed : Number.NEGATIVE_INFINITY;
+    return leftTime === rightTime ? 0 : leftTime > rightTime ? -1 : 1;
+  });
+}
+
+export type FavoriteActionState = "add" | "adding" | "added" | "unavailable";
 
 export function getFavoriteActionState(
   key: string,
   favoriteKeys: ReadonlySet<string>,
-  pendingKeys: ReadonlySet<string>
+  pendingKeys: ReadonlySet<string>,
+  availability = true
 ): FavoriteActionState {
   if (favoriteKeys.has(key)) return "added";
   if (pendingKeys.has(key)) return "adding";
-  return "add";
+  return availability ? "add" : "unavailable";
 }
 
 export function favoriteAddCopy(
@@ -144,6 +163,7 @@ export function favoriteAddCopy(
 ): { label: string; accessibilityLabel: string; disabled: boolean } {
   if (state === "adding") return { label: "추가 중", accessibilityLabel: `${name} 추가 중`, disabled: true };
   if (state === "added") return { label: "추가됨", accessibilityLabel: `${name} 이미 추가됨`, disabled: true };
+  if (state === "unavailable") return { label: "확인 필요", accessibilityLabel: `${name} 좋아하는 인물 확인 필요`, disabled: true };
   return { label: "추가", accessibilityLabel: `${name} 좋아하는 인물에 추가`, disabled: false };
 }
 

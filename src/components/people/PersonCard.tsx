@@ -14,7 +14,7 @@ import {
 
 export type PersonCardAction =
   | { kind: "add"; state: FavoriteActionState; onPress: () => void }
-  | { kind: "remove"; pending: boolean; onPress: () => void };
+  | { kind: "remove"; pending: boolean; disabled?: boolean; onPress: () => void };
 
 interface PersonCardProps {
   person: PersonSearchResult;
@@ -75,10 +75,12 @@ function AddAction({ action, name }: { action: Extract<PersonCardAction, { kind:
     <Pressable
       accessibilityLabel={copy.accessibilityLabel}
       accessibilityRole="button"
+      aria-disabled={copy.disabled}
+      aria-busy={action.state === "adding"}
       disabled={copy.disabled}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       onPress={action.onPress}
-      style={[styles.addButton, added ? styles.addButtonAdded : styles.addButtonOutline, action.state === "adding" && styles.adding]}
+      style={[styles.addButton, added ? styles.addButtonAdded : styles.addButtonOutline, copy.disabled && !added && styles.adding]}
     >
       <Ionicons color={added ? colors.success : colors.primary} name={added ? "checkmark" : "add"} size={16} />
       <Text style={[styles.addText, { color: added ? colors.success : colors.primary }]}>{copy.label}</Text>
@@ -91,10 +93,12 @@ function RemoveAction({ action, name }: { action: Extract<PersonCardAction, { ki
     <Pressable
       accessibilityLabel={favoriteRemoveCopy(name).accessibilityLabel}
       accessibilityRole="button"
-      disabled={action.pending}
+      aria-disabled={action.pending || action.disabled}
+      aria-busy={action.pending}
+      disabled={action.pending || action.disabled}
       hitSlop={4}
       onPress={action.onPress}
-      style={({ pressed }) => [styles.removeButton, pressed && styles.removePressed, action.pending && styles.removePending]}
+      style={({ pressed }) => [styles.removeButton, pressed && styles.removePressed, (action.pending || action.disabled) && styles.removePending]}
     >
       <Ionicons color={colors.danger} name="heart" size={20} />
     </Pressable>

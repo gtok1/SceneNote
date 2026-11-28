@@ -16,6 +16,7 @@ import {
   getFavoriteActionState,
   getPeopleLayout,
   getPeopleSearchState,
+  mergeFavoriteAcknowledgements,
   personCategoryLabel,
   personInitial,
   personKey,
@@ -65,6 +66,10 @@ describe("getPeopleLayout", () => {
 });
 
 describe("peopleScreen helpers", () => {
+  it("134 unresolved favorites cannot offer an enabled new-add action", () => {
+    assert.equal(getFavoriteActionState("tmdb:new", new Set(), new Set(), false), "unavailable");
+  });
+
   it("P-1 personKey", () => {
     assert.equal(personKey({ source: "tmdb", external_id: "123" }), "tmdb:123");
     assert.equal(personKey({ source: "anilist", external_id: "95" }), "anilist:95");
@@ -149,10 +154,17 @@ describe("peopleScreen helpers", () => {
     assert.equal(getFavoriteActionState("k", new Set(), new Set()), "add");
   });
 
+  it("134 unavailable membership preserves confirmed-added and pending-add priority", () => {
+    assert.equal(getFavoriteActionState("k", new Set(["k"]), new Set(["k"]), false), "added");
+    assert.equal(getFavoriteActionState("k", new Set(), new Set(["k"]), false), "adding");
+    assert.equal(getFavoriteActionState("k", new Set(), new Set(), true), "add");
+  });
+
   it("P-11 favoriteAddCopy", () => {
     assert.deepEqual(favoriteAddCopy("add", "박신혜"), { label: "추가", accessibilityLabel: "박신혜 좋아하는 인물에 추가", disabled: false });
     assert.deepEqual(favoriteAddCopy("adding", "박신혜"), { label: "추가 중", accessibilityLabel: "박신혜 추가 중", disabled: true });
     assert.deepEqual(favoriteAddCopy("added", "박신혜"), { label: "추가됨", accessibilityLabel: "박신혜 이미 추가됨", disabled: true });
+    assert.deepEqual(favoriteAddCopy("unavailable", "박신혜"), { label: "확인 필요", accessibilityLabel: "박신혜 좋아하는 인물 확인 필요", disabled: true });
   });
 
   it("P-12 favoriteRemoveCopy", () => {
@@ -278,6 +290,68 @@ describe("peopleScreen helpers", () => {
       { label: "배우", value: "actor" },
       { label: "성우", value: "voice_actor" }
     ]);
+  });
+});
+
+describe("confirmed favorite acknowledgements", () => {
+  const favorite = (overrides: Partial<FavoritePerson> = {}): FavoritePerson => ({
+    ...person(), id: "favorite-1", user_id: "owner-a",
+    created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...overrides
+  });
+
+  it("keeps a confirmed add visible and added after a stale or failed list read", () => {
+    const cached = favorite(), added = favorite({ id: "saved-2", external_id: "2", name: "확정 응답 인물", created_at: "2026-01-02T00:00:00Z" });
+    const merged = mergeFavoriteAcknowledgements([cached], new Map([[personKey(added), added]]));
+    assert.deepEqual(merged, [added, cached]);
+    assert.equal(merged[0]?.id, "saved-2");
+    assert.equal(merged[0]?.created_at, added.created_at);
+    const state = getFavoriteActionState(personKey(added), new Set(merged.map(personKey)), new Set(), false);
+    assert.equal(state, "added"); assert.equal(favoriteAddCopy(state, added.name).disabled, true);
+  });
+
+  it("replaces only the acknowledged identity without duplicating an already cached person", () => {
+    const cached = favorite(), other = favorite({ id: "favorite-2", external_id: "2" });
+    const confirmed = favorite({ id: "returned-id", name: "응답 이름", name_ko: "응답 한국어 이름", updated_at: "2026-02-01T00:00:00Z" });
+    const merged = mergeFavoriteAcknowledgements([cached, other], new Map([[personKey(confirmed), confirmed]]));
+    assert.deepEqual(merged, [confirmed, other]);
+    assert.equal(merged.length, 2); assert.equal(merged[0], confirmed); assert.equal(merged[1], other);
+  });
+
+  it("removes only a confirmed null identity and keeps the other provider's same numeric ID", () => {
+    const tmdb = favorite(), anilist = favorite({ id: "voice-1", source: "anilist", category: "voice_actor" });
+    const other = favorite({ id: "favorite-2", external_id: "2" });
+    const confirmations = new Map<string, FavoritePerson | null>([[personKey(tmdb), null], ["tmdb:missing", null]]);
+    assert.deepEqual(mergeFavoriteAcknowledgements([tmdb, anilist, other], confirmations), [anilist, other]);
+  });
+
+  it("preserves separate TMDB and AniList adds for the same numeric ID", () => {
+    const tmdb = favorite(), anilist = favorite({ id: "voice-1", source: "anilist", category: "voice_actor" });
+    assert.deepEqual(mergeFavoriteAcknowledgements([], new Map([[personKey(tmdb), tmdb], [personKey(anilist), anilist]])), [tmdb, anilist]);
+  });
+
+  it("uses server creation instants in descending order with stable ties", () => {
+    const first = favorite({ created_at: "2026-01-01T09:00:00+09:00" });
+    const second = favorite({ id: "favorite-2", external_id: "2", created_at: "2026-01-01T00:00:00Z" });
+    const latest = favorite({ id: "favorite-3", external_id: "3", created_at: "2026-01-02T00:00:00Z" });
+    const sameInstant = favorite({ id: "favorite-4", external_id: "4", created_at: "2026-01-01T00:00:00Z" });
+    assert.deepEqual(mergeFavoriteAcknowledgements([first, second], new Map([[personKey(latest), latest], [personKey(sameInstant), sameInstant]])), [latest, first, second, sameInstant]);
+  });
+
+  it("ignores a mismatched map key instead of attaching another person's ACK", () => {
+    const cached = favorite(), other = favorite({ id: "favorite-2", external_id: "2" });
+    assert.deepEqual(mergeFavoriteAcknowledgements([cached], new Map([[personKey(cached), other]])), [cached]);
+  });
+
+  it("does not mutate the cached rows, confirmation map or their ordering", () => {
+    const cached = Object.freeze([Object.freeze(favorite()), Object.freeze(favorite({ id: "favorite-2", external_id: "2" }))]);
+    const added = Object.freeze(favorite({ id: "saved-3", external_id: "3", created_at: "2026-01-03T00:00:00Z" }));
+    const confirmations = new Map<string, FavoritePerson | null>([[personKey(cached[0]!), null], [personKey(added), added]]);
+    const beforeRows = structuredClone(cached), beforeEntries = structuredClone([...confirmations]);
+    assert.deepEqual(mergeFavoriteAcknowledgements(cached, confirmations), [added, cached[1]]);
+    assert.deepEqual(cached, beforeRows); assert.deepEqual([...confirmations], beforeEntries);
+    const empty: FavoritePerson[] = [];
+    assert.deepEqual(mergeFavoriteAcknowledgements(empty, new Map()), []);
+    assert.notEqual(mergeFavoriteAcknowledgements(empty, new Map()), empty);
   });
 });
 

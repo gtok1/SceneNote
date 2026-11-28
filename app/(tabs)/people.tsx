@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,6 +20,8 @@ import {
   usePersonContentSearch
 } from "@/hooks/usePeople";
 import { useAppUIStore } from "@/stores/appUIStore";
+import { useAuthStore } from "@/stores/authStore";
+import { createRecommendationAddLock } from "@/utils/recommendationAddFlow";
 import type { FavoritePerson, PersonCategory, PersonSearchResult } from "@/types/people";
 import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import {
@@ -32,6 +34,7 @@ import {
   getFavoriteActionState,
   getPeopleLayout,
   getPeopleSearchState,
+  mergeFavoriteAcknowledgements,
   personKey,
   personSearchEmptyCopy,
   shouldShowPersonSearchSkeleton,
@@ -41,7 +44,7 @@ import { missingKoreanNameNotice } from "@/utils/personKoreanName";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 
-function PeopleScreen() {
+function PeopleScreen({ owner }: { owner: string | null }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const layout = getPeopleLayout(width);
@@ -59,43 +62,119 @@ function PeopleScreen() {
   const addToast = useAppUIStore((state) => state.addToast);
   const [pendingAddKeys, setPendingAddKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [pendingRemoveIds, setPendingRemoveIds] = useState<ReadonlySet<string>>(() => new Set());
-  const favoriteKeys = useMemo(() => new Set((favorites.data ?? []).map(personKey)), [favorites.data]);
-  const visibleFavorites = useMemo(
-    () => filterFavoritePeople(favorites.data ?? [], category),
-    [favorites.data, category]
-  );
-
-  async function add(person: PersonSearchResult) {
+  const [acknowledgements, setAcknowledgements] = useState<ReadonlyMap<string, FavoritePerson | null>>(() => new Map());
+  const ackRef = useRef(acknowledgements);
+  const mounted = useRef(true), lock = useRef(createRecommendationAddLock());
+  const tokens = useRef(new Map<string, symbol>()), ownUndoActions = useRef(new Set<() => void>());
+  const readLock = useRef(false);
+  const lastRead = useRef({ data: favorites.data, updatedAt: favorites.dataUpdatedAt, settled: favorites.isSuccess && !favorites.isFetching });
+  const currentRead = useRef({ data: favorites.data, failed: favorites.isError, fetching: favorites.isFetching });
+  currentRead.current = { data: favorites.data, failed: favorites.isError, fetching: favorites.isFetching };
+  const mergedFavorites = useMemo(() => mergeFavoriteAcknowledgements(favorites.data ?? [], acknowledgements), [favorites.data, acknowledgements]);
+  const favoriteKeys = useMemo(() => new Set(mergedFavorites.map(personKey)), [mergedFavorites]);
+  const visibleFavorites = useMemo(() => filterFavoritePeople(mergedFavorites, category), [mergedFavorites, category]);
+  const favoritesKnown = favorites.data !== undefined;
+  const hasFavoriteState = favoritesKnown || acknowledgements.size > 0;
+  const favoritesReady = Boolean(owner) && favoritesKnown && !favorites.isError;
+  const isCurrent = () => mounted.current && Boolean(owner) && !useAuthStore.getState().isLoading && useAuthStore.getState().user?.id === owner;
+  type Operation = { key: string; token: symbol; kind: "add" | "remove"; confirmed: boolean };
+  const isCurrentOperation = (operation: Operation) => isCurrent() && tokens.current.get(operation.key) === operation.token;
+  const effectiveFavorite = (key: string) => ackRef.current.has(key)
+    ? ackRef.current.get(key) : currentRead.current.data?.find(person => personKey(person) === key);
+  const beginOperation = (person: PersonSearchResult, kind: Operation["kind"], undo?: Operation): Operation | null => {
     const key = personKey(person);
-    setPendingAddKeys((previous) => new Set(previous).add(key));
+    const authorizedUndo = undo?.kind === "remove" && undo.confirmed && undo.key === key && isCurrentOperation(undo);
+    if (!isCurrent() || (undo && !authorizedUndo) ||
+        (!authorizedUndo && (currentRead.current.data === undefined || currentRead.current.failed))) return null;
+    if (kind === "add" && effectiveFavorite(key)) return null;
+    if (!lock.current.claim(key)) return null;
+    const operation: Operation = { key, token: Symbol(key), kind, confirmed: false };
+    tokens.current.set(key, operation.token);
+    return operation;
+  };
+  const acknowledge = (operation: Operation, person: FavoritePerson | null) => {
+    if (!isCurrentOperation(operation)) return;
+    const next = new Map(ackRef.current); next.set(operation.key, person);
+    ackRef.current = next;
+    setAcknowledgements(next);
+  };
+
+  useEffect(() => {
+    mounted.current = true;
+    const ownActions = ownUndoActions.current;
+    return () => {
+      mounted.current = false;
+      const toastStore = useAppUIStore.getState();
+      for (const toast of toastStore.toasts) {
+        if (toast.onAction && ownActions.has(toast.onAction)) toastStore.removeToast(toast.id);
+      }
+      ownActions.clear();
+    };
+  }, []);
+
+  // ACKs are memory overlays, not permanent replacements for a successful server read.
+  useEffect(() => {
+    const settled = favorites.isSuccess && !favorites.isFetching;
+    const freshRead = settled && (!lastRead.current.settled || lastRead.current.data !== favorites.data ||
+      lastRead.current.updatedAt !== favorites.dataUpdatedAt);
+    lastRead.current = { data: favorites.data, updatedAt: favorites.dataUpdatedAt, settled };
+    if (!settled || !favorites.data || !ackRef.current.size) return;
+    const knownKeys = new Set(favorites.data.map(personKey));
+    const next = new Map(ackRef.current);
+    for (const [key, person] of next) {
+      // Membership confirmation also works when a virtual/test clock gives reads the same timestamp.
+      if (freshRead || knownKeys.has(key) === Boolean(person)) next.delete(key);
+    }
+    if (next.size !== ackRef.current.size) { ackRef.current = next; setAcknowledgements(next); }
+  }, [favorites.data, favorites.dataUpdatedAt, favorites.isSuccess, favorites.isFetching, acknowledgements]);
+
+  const retryFavorites = () => {
+    if (!isCurrent() || readLock.current || currentRead.current.fetching) return;
+    readLock.current = true;
+    void favorites.refetch({ cancelRefetch: false }).finally(() => { readLock.current = false; });
+  };
+
+  async function add(person: PersonSearchResult, undo?: Operation) {
+    const operation = beginOperation(person, "add", undo);
+    if (!operation) return;
+    setPendingAddKeys(previous => new Set(previous).add(operation.key));
     try {
-      await addFavorite.mutateAsync(toPersonSearchResult(person));
+      const saved = await addFavorite.mutateAsync(toPersonSearchResult(person));
+      if (!isCurrentOperation(operation) || saved.user_id !== owner) return;
+      operation.confirmed = true;
+      acknowledge(operation, saved);
     } catch {
-      addToast("인물을 추가하지 못했어요. 잠시 후 다시 시도해 주세요.", "error");
+      if (isCurrentOperation(operation)) addToast("인물을 추가하지 못했어요. 잠시 후 다시 시도해 주세요.", "error");
     } finally {
-      setPendingAddKeys((previous) => {
-        const next = new Set(previous);
-        next.delete(key);
-        return next;
+      lock.current.release(operation.key);
+      if (isCurrentOperation(operation)) setPendingAddKeys(previous => {
+        const next = new Set(previous); next.delete(operation.key); return next;
       });
     }
   }
 
   async function remove(person: FavoritePerson) {
-    setPendingRemoveIds((previous) => new Set(previous).add(person.id));
+    if (effectiveFavorite(personKey(person))?.id !== person.id || person.user_id !== owner) return;
+    const operation = beginOperation(person, "remove");
+    if (!operation) return;
+    setPendingRemoveIds(previous => new Set(previous).add(person.id));
     try {
       await deleteFavorite.mutateAsync(person.id);
-      addToast(favoriteRemoveCopy(person.name).toastMessage, "info", {
-        actionLabel: "되돌리기",
-        onAction: () => void add(person)
-      });
+      if (!isCurrentOperation(operation)) return;
+      operation.confirmed = true;
+      acknowledge(operation, null);
+      const undo = () => {
+        ownUndoActions.current.delete(undo);
+        if (isCurrentOperation(operation)) void add(person, operation);
+      };
+      ownUndoActions.current.add(undo);
+      addToast(favoriteRemoveCopy(person.name).toastMessage, "info", { actionLabel: "되돌리기", onAction: undo });
     } catch {
-      addToast("인물을 빼지 못했어요. 잠시 후 다시 시도해 주세요.", "error");
+      if (isCurrentOperation(operation)) addToast("인물을 빼지 못했어요. 잠시 후 다시 시도해 주세요.", "error");
     } finally {
-      setPendingRemoveIds((previous) => {
-        const next = new Set(previous);
-        next.delete(person.id);
-        return next;
+      lock.current.release(operation.key);
+      if (isCurrentOperation(operation)) setPendingRemoveIds(previous => {
+        const next = new Set(previous); next.delete(person.id); return next;
       });
     }
   }
@@ -112,7 +191,7 @@ function PeopleScreen() {
     });
   };
 
-  const missingNotice = missingKoreanNameNotice(favorites.data ?? []);
+  const missingNotice = missingKoreanNameNotice(mergedFavorites);
   const gridStyle = [styles.grid, { gap: layout.gap }];
   const skeletons = (
     <View style={gridStyle}>
@@ -202,7 +281,7 @@ function PeopleScreen() {
                   <PersonCard
                     action={{
                       kind: "add",
-                      state: getFavoriteActionState(personKey(person), favoriteKeys, pendingAddKeys),
+                      state: getFavoriteActionState(personKey(person), favoriteKeys, pendingAddKeys, favoritesReady),
                       onPress: () => void add(person)
                     }}
                     key={personKey(person)}
@@ -218,12 +297,21 @@ function PeopleScreen() {
 
         <View>
           <SectionHeader count={visibleFavorites.length || undefined} title="내가 좋아하는 인물" />
-          {favorites.isLoading ? (
+          {owner ? <View style={styles.favoriteRead}>
+            {favorites.isError && hasFavoriteState ? <Text accessibilityLiveRegion="polite" style={styles.notice}>최신 좋아하는 인물을 불러오지 못했어요. 이전에 불러온 목록과 확인된 변경을 유지해요.</Text> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="좋아하는 인물 다시 불러오기"
+              aria-busy={favorites.isFetching} onPress={retryFavorites}
+              style={({ pressed }) => [styles.favoriteRetry, favorites.isFetching && styles.reading, pressed && styles.reading]}>
+              <Text style={styles.favoriteRetryText}>{favorites.isFetching ? "좋아하는 인물 불러오는 중…" : "좋아하는 인물 다시 불러오기"}</Text>
+            </Pressable>
+          </View> : null}
+          {favorites.isLoading && !hasFavoriteState ? (
             skeletons
-          ) : favorites.isError ? (
-            <ErrorState message={userFacingErrorMessage(favorites.error, ERROR_COPY.favoritePeopleLoad)} onRetry={() => favorites.refetch()} />
+          ) : favorites.isError && !hasFavoriteState ? (
+            <ErrorState message={userFacingErrorMessage(favorites.error, ERROR_COPY.favoritePeopleLoad)} />
           ) : visibleFavorites.length === 0 ? (
-            <EmptyState {...favoriteEmptyCopy(category, favorites.data?.length ?? 0)} />
+            favorites.isError ? <Text style={styles.notice}>이전에 불러온 목록과 확인된 변경에서 표시할 인물이 없어요.</Text>
+              : <EmptyState {...favoriteEmptyCopy(category, mergedFavorites.length)} />
           ) : (
             <>
               {missingNotice ? <Text style={styles.notice}>{missingNotice}</Text> : null}
@@ -233,6 +321,7 @@ function PeopleScreen() {
                   action={{
                     kind: "remove",
                     pending: pendingRemoveIds.has(person.id),
+                    disabled: !favoritesReady,
                     onPress: () => void remove(person)
                   }}
                   key={person.id}
@@ -264,6 +353,10 @@ function SectionHeader({ title, count }: { title: string; count?: number | undef
 }
 
 const styles = StyleSheet.create({
+  favoriteRead: { alignItems: "flex-start", gap: spacing.sm, marginBottom: spacing.md },
+  favoriteRetry: { minHeight: 44, justifyContent: "center", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  favoriteRetryText: { ...typography.label, color: colors.primary },
+  reading: { opacity: 0.6 },
   scroll: {
     backgroundColor: colors.background,
     flex: 1
@@ -345,4 +438,7 @@ const styles = StyleSheet.create({
   }
 });
 
-export default function MvpRoute() { return PEOPLE_FEATURES_ENABLED ? <PeopleScreen /> : <Redirect href="/library" />; }
+export default function MvpRoute() {
+  const owner = useAuthStore(state => state.user?.id ?? null);
+  return PEOPLE_FEATURES_ENABLED ? <PeopleScreen key={owner ?? "anonymous"} owner={owner} /> : <Redirect href="/library" />;
+}

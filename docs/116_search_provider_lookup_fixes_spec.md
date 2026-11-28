@@ -50,6 +50,10 @@ HTTPS exact AniList `/anime/ID[/slug]`, TMDB `/(tv|movie)/ID[-slug]`, TVmaze `/s
 
 AniList 상세의 기존 응답은 MOVIE에도 content_type=anime이며 anime_format이 없을 수 있다. 실제 제공된 format만 보존하고 has_seasons로 MOVIE/TV를 만들어내거나 영화 필터를 바꾸지 않는다. 모든 제공처에 없는 작품의 자유 제목 등록은 현재 계약상 지원하지 않는다. 새 서버 검증·중복/소유권·공개 contents 범위 결정이 필요한 별도 과제다.
 
+### D-6. 선택한 시즌을 상세 등록의 실제 입력에 보존한다 (후속 점검)
+
+주소 확인 또는 검색 카드에서 선택해 상세 주소로 넘긴 시즌은 등록 요청의 `result.season_number`에 전달한다. `useAddToLibrary`와 서비스가 읽지 않는 별도 `seasonNumber` 속성에 두지 않는다. 전체 작품·영화는 기존 무시즌 입력을 유지한다. 이는17의 선택 시즌 등록 계약을 복구하는 범위이며 ID·캐시 키·기등록 판정·등록 정책을 바꾸지 않는다. 상세 응답의 작품 전체 메타데이터를 시즌 메타데이터로 추정해 덮지 않는다.
+
 ## 5. 기각한 대안
 
 탱크체어 ID/번역 하드코딩, 일반 음역 추측, 만화/애니 구분 해제, TVmaze other를 드라마로 강제 분류, 제공처 자동검색 phase2 기본 활성화, 클라이언트 contents.insert, 제목만 같은 신구작 병합은 제외한다. 기존 alias/fallback 조건을 근거 없이 느슨하게 바꾸지 않는다.
@@ -83,10 +87,13 @@ AniList 상세의 기존 응답은 MOVIE에도 content_type=anime이며 anime_fo
 | T-5 | 기등록·중복클릭·추가 실패·계정 전환 중 등록 응답 | 중복클릭1요청·실패 후 명시 재시도 통과. A→B 늦은 등록의 UI오염은 수정 전 실패→scope 보완 후 통과. 실제 DB 유일성/RLS 재검증과 구분 |
 | T-6 | 기존 등록/필터·타입/린트·격리 build·문서/접근성 guard·보존 diff | 선택43/43·타입/린트·격리 export 종료0, 기존 EpisodeProgressCard 경고1. 문서/접근성 guard33/33·QA 구문/lint·diff 종료0. 전체 앱 검사 미반복 |
 | T-7 | 실제 iOS/Android·Safari/Firefox·OS 키보드/보조공학·운영 상세/등록 | 허용된 합성 headless 범위 밖으로 미실행. 공개 카탈로그 읽기와 운영 API/DB 검증을 혼동하지 않음 |
+| T-8 | 기존 시즌/동명 구작이 있는 서재에서 주소·검색→선택 시즌 상세→등록→서재/새로고침 | 수정 전 시즌2가 작품 전체로 등록됨을 재현했다. 동일 수정 후보의 고유7동선(1+6)에서 정확한 작품 ID·media_type·season_number, 기존 행 보존·새 시즌 별도 행·가시 카드 재진입/reload를 확인했다. 전체/영화·이전 응답·실패 재시도와 실제 DB 미검증은13.1에 구분한다. |
 
 ## 11. 변경 파일 목록
 
 `app/search.tsx`, `src/components/content/ProviderContentLookup.tsx`, `src/utils/providerContentLookup.ts`·`.test.ts`, `scripts/qa/providerLookupJourney.cjs`, 이 명세·docs/08·목차·최신 작업 기록이 범위다. 기존111~115 제품·QA·기록은 보존한다. 직접 의존 수정은 실제 재현된 `addResult`의 계정별 callback/pending 경계뿐이다. 제품3·순수 테스트1·새 QA1·문서4로 총9파일이다.
+
+후속 T-8은 `app/content/[id].tsx`, 새 `scripts/qa/providerSeasonDetailJourney.cjs`, 본 명세·docs/08·목차·최신 작업 기록의6파일로 한정한다. 원래116 변경 범위와 이번 후속 변경을 합산하지 않는다. 실제 재현 전에는 제품을 수정하지 않는다.
 
 ## 12. 범위 밖
 
@@ -104,13 +111,31 @@ AniList 상세의 기존 응답은 MOVIE에도 content_type=anime이며 anime_fo
 
 증거 폴더: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-searchcoverage116-y4lwrqke/evidence`. 보류한 스포일러 점검: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-spoiler-label116-4d_7vygc/evidence/PAUSED.md`.
 
+### 13.1. 상세를 거친 선택 시즌 등록 후속 (2026-11-27)
+
+기존116/118에서 카드 직접 등록·동명 작품·늦은 상세를 각각 검사한 근거는 재사용하고, 기존 서재가 있는 상태에서 시즌 상세를 거쳐 등록하는 누락 동선을 추가했다. 별도 명세나 등록 정책은 만들지 않았다.
+
+390px의 실제 검색→작품 주소→합성 TMDB TV `993132`(2026)→시즌2 선택→`season=2` 상세→‘보고 싶음’에서 등록 요청에 시즌이 없고 새 행이NULL/작품 전체로 생성되는 결함을 확인했다. source/ID/media는 맞으며 기존 신작 시즌1과 동명 구작 `993131`(2010)의 행은 보존됐다. 첫 실행은 일반 서재 GET에 user_id 필터를 잘못 요구한 fixture 가정으로 종료 검사에 실패했다. 실제 서비스의 RLS 의존 조회와 맞게 합성 응답을 정정한 기준선1건은 관찰 통과·종료0이며 원자료를 분리했다. 이는 실제 RLS 검증이 아니다.
+
+`app/content/[id].tsx`의 무시되던 sibling `seasonNumber`를 제거하고 선택 값을 `result.season_number`로 전달하는 한 줄만 수정했다. 작품 ID·서비스/훅·상세/서재 캐시 키·기등록 판단·기존 계정과 상태 계약은 그대로다. 이 한 줄을 역으로 적용하면 작업 전 파일과 바이트가 일치한다.
+
+관련 순수 계약102건·최종 타입/린트·격리 export는 통과했다. 기존 EpisodeProgressCard:71 경고1은 유지했다. 순수 파일은 바뀌지 않아 같은102건은 반복하지 않았다. 후보는558소스와 원본이 일치하며 dotenv/Git/SQL 없이 합성 공개 설정만 넣은80파일 정적 빌드다. 운영 배포 산출물이 아니다.
+
+T-8은 같은 후보의 **고유7동선(320px 1건+나머지6건)** 을 통과했고 이미 통과한 동선은 반복하지 않았다. 주소 선택320/390/1440px, 검색 시즌2 카드, 구작의 늦은 상세 뒤 신작 선택, 미등록 전체TV/영화,503 뒤 명시 재시도를 포함한다. 각 저장 뒤 같은 앱 서재의 가시 카드로 정확한 contentId/libraryItemId/season 상세를 열고 새로고침 후 같은 상태를 확인했다. 기존 동명 구작과 시즌1 행은 바이트대로 보존됐다. 같은 숫자 movie/tv·새 계정 전환은 이번 신규 UI 표본에 포함하지 않았다.
+
+합성 등록 요청9회 중 성공8·의도5031이며 저장8행이다(전체TV/영화 동선만 서로 다른2행). 실패 재시도 동선 외에는 각 명시 등록1회이며 자동 재등록은 없었다. 그 밖 쓰기·비허용 외부·fixture/페이지/수화 오류0이다. 초기 후보 QA의 아이콘 포함 버튼 이름·제목/연도의 DOM 위치·공백 없이 이어지는Text와 기존 시즌의 기본 표시 가정은 실제 DOM/AX 확인 후 QA만 정정했다. 숨겨진 검색 화면은 선택하지 않았고 제품/동일 빌드는 추가 수정하지 않았다. 실패·진단·최종 실행 집계는 증거 파일에 분리한다.
+
+기존116/118 전체·별칭/공급자 검색 실측·운영 DB/Auth/RLS·실기기/Safari/낭독기는 반복하거나 확인했다고 주장하지 않는다. Chrome DOM/키보드와 합성 HTTP 검증은 실제 기기나 공급자·DB 검증이 아니다. 임의 URL의 존재하지 않는 시즌까지 소속을 보증하는 새 정책은 이번 범위 밖이다. 원본 기존 변경·Git 인덱스·기존 서버·Mac GUI를 보존했으며 커밋·푸시·배포·운영 접근은 하지 않았다.
+
+실행·버전·요청/행·해시와 실패/교정 원자료: `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-provider-season-nhno55uy/evidence`. 임시 경로는 영구 보존물이 아니다.
+
 ## 14. Codex 실행 지시
 
 # ROLE & GOAL
 공식 존재/제공처 색인/앱 검색을 구분하고, 확인된 제공처 주소를 기존 등록·기록 흐름에 연결한다. 4장 결정을 유지한다.
 
 # READ FIRST
-AGENTS.md, 공통 UI 규칙·모바일 사용성의 입력/초점/44px, 이 문서와35/55/56/62/66/67/69/82/87 관련 계약, 실제 검색/등록 진입점 및 scenenote-verify를 읽는다.
+AGENTS.md, 공통 UI 규칙·모바일 사용성의 입력/초점/44px, 이 문서와17/35/55/56/62/66/67/69/82/87 관련 계약, 실제 검색/등록 진입점 및 scenenote-verify를 읽는다.
 
 # STEP 1 — 보존·증거
 HEAD·dirty·인덱스·하위 지침을 확인하고 해시를 기록한다. 공개 무키/무계정 공급자 조회만 허용하고403/401/오류를 미등록으로 오판하지 않는다. 운영 상태/DB를 조회하지 않는다.
@@ -121,12 +146,17 @@ HEAD·dirty·인덱스·하위 지침을 확인하고 해시를 기록한다. �
 # STEP 3 — 실제 진입점 표적 검사
 10장 전 행을 실제 결과/미실행에 연결한다. 합성 headless에서 정상·실패·재시도·중복·최초 등록 후 다시 찾기/기록 복원을 검사하고 공개 실측과 구분한다. 환경변수는 합성 공개 설정만 격리 export에 넣는다. 이전25/4동선과 전체 앱 검사를 근거 없이 반복하지 않는다.
 
+# STEP 4 — 상세 시즌 전달 후속
+T-8은 같은 소스의 기존 export에서 실제 잘못된 요청/행을 먼저 확인한 뒤 D-6의 입력 전달만 수정한다. 새 QA는 별도 loopback port0과 합성 API를 쓰고, 허용한 명시 등록 POST 외의 쓰기는 차단한다. 이전116/118 표본 전체를 다시 돌리거나 기존 QA·서비스·SQL을 고치지 않는다. 늦은 응답·기존 서재·동명 ID와 전체/영화·실패 재시도의 실제 결과 및 미실행을 구분한다.
+
 # 검증 명령
 ```sh
 python3 .agents/skills/scenenote-verify/scripts/verify.py --node-bin /opt/homebrew/opt/node@24/bin --tests src/utils/providerContentLookup.test.ts src/utils/searchResultActions.test.ts src/utils/searchResultVisibility.test.ts src/utils/mergeSearchResults.test.ts --only test typecheck lint
 # SCENENOTE_UI_WEB_ROOT/SCENENOTE_UI_ARTIFACTS/SCENENOTE_PLAYWRIGHT_MODULE/
 # SCENENOTE_CHROMIUM_EXECUTABLE은 격리 합성 환경으로 지정한다.
 /opt/homebrew/opt/node@24/bin/node --test scripts/qa/providerLookupJourney.cjs
+# 후속 T-8은 준비된 합성 export에 SCENENOTE_PROVIDER_SEASON_MODE=baseline 또는 candidate를 명시한다.
+/opt/homebrew/opt/node@24/bin/node --test scripts/qa/providerSeasonDetailJourney.cjs
 python3 .agents/skills/scenenote-verify/scripts/verify.py --node-bin /opt/homebrew/opt/node@24/bin --tests scripts/a11yRoleLabelGuard.test.ts scripts/a11yAriaStateGuard.test.ts scripts/docsMaintenanceGuard.test.ts --only test
 git diff --check
 ```

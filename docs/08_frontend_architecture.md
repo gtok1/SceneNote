@@ -75,6 +75,8 @@
 
 `app/search.tsx`의 제목 검색 결과 머리글은 `ProviderContentLookup`을 별도로 제공한다. 0건뿐 아니라 무관한 결과·일부 실패가 있어도 표시하며 일반 검색 필터와 구분한다. `providerContentLookup.ts`는 허용된 HTTPS AniList 애니·TMDB TV/영화·TVmaze 작품 주소에서 제공처와 숫자 ID만 추출한다. 입력 URL을 직접 호출하지 않고 기존 `getExternalContentDetail`의 공개 메타데이터 Query/인증된 상세 API를 사용한다. 응답의 제공처·ID·유형 일치를 확인한 결과만 기존 `SearchResultItem`·`openResult`·`addResult`에 연결하고 응답에 있는 시즌만 선택한다. 같은 주소의 명시적 실패 재시도는 기존 `forceRefresh` 경로를 사용한다. 계정·원래 검색어 변화/비활성은 진행 중 조회를 무효화하며 입력이나 결과를 새 영구 저장소에 넣지 않는다. 자유 입력 metadata·클라이언트 contents 쓰기·제공처 미등록 작품 생성은 지원하지 않는다. 실제 검증 범위와 남은 한계는 [116번](116_search_provider_lookup_fixes_spec.md)을 따른다.
 
+선택한 시즌으로 작품 상세를 열어 등록하는 경우 `app/content/[id].tsx`는 주소의 `season`을 `result.season_number`에 보존해 `useAddToLibrary`→`addContentToLibrary`의 실제 입력으로 전달한다. 별도 `seasonNumber` mutation 속성은 이 경로가 읽지 않는다. 작품 전체·영화 입력과 제공처/ID/미디어 캐시 구분은 유지한다(116 D-6).
+
 ### 라이브러리 출발·복귀 수명 (104번 후속 승인)
 
 `library.tsx`의 실제 작품 카드 이동이 `libraryReturn` 식별자와 현재 조건·목록 앵커를 `librarySearchReturnStore`에 연결한다. 검색 전 원점은 현재 검색 결과의 위치와 별도 보관한다. Zustand가 계정별 UI 세션을 소유하며 웹은 같은 탭의 `sessionStorage`로 상세 새로고침을 견딘다. 감상/핀 초안·인증정보와 서버 응답은 저장하지 않는다.
@@ -145,6 +147,8 @@
 ### 캐시와 mutation의 현재 동작
 
 라이브러리 진행은 `src/services/library.ts`가 콘텐츠별 조회 결과를 `src/utils/libraryProgress.ts`의 `getLibraryProgressFields`로 매핑한다. 시즌 항목은 해당 시즌의 화수·체크·상대 진행, 작품 전체는 전체 범위를 사용한다. `episodeProgress.ts`의 공통 resolver와 수동 캐시 갱신 helper가 조회·상태 변경·직접 설정을 일치시키며, 수동 절대 회차는 보존한다. 상세 입력·에피소드 선택·방영 안내도 같은 범위를 따른다([17 §11](17_season_library_tracking_spec.md)).
+
+[71 D-10](71_meaningless_api_calls_and_usability_fixes_spec.md)의 읽기 모델은 기존 `hasKnownEpisodeCount`로 시즌 화수의 유효 범위를 공유한다. `getLibraryProgressFields`의 시즌 값/전체 합산과 `getSeasons` 반환 복사본은0 등 미정 값을null로 다뤄 공개된1화 입력의 상한이0으로 되돌아가지 않게 한다. 공급자 원문·DB·사용자 기록/시즌 ID·완료 resolver는 변경하지 않고, 공개 회차 수를 확정 총화수로 채우지 않는다.
 
 [108번 카드 표시](108_library_last_watched_episode_spec.md)는 같은 진행 배치 조회에 `watched_at`을 포함한다. `getLibraryProgressFields`가 실제 시즌/회차 연결과 등록 범위로 `last_watched_episode`를 별도 파생하고, 두 카드가 `createLastWatchedEpisodeLabel`로 표시한다. 최대 누적 진도·수동 포인터·다음 회차와 독립적이며, 최신 정보가 미확정이면 추정하지 않는다. 기존 사용자별 Query 키·갱신 경로를 유지하고 카드별 추가 조회/쓰기는 만들지 않는다.
 

@@ -92,6 +92,12 @@ TMDB `end_date`는 방영 중에도 과거 날짜라 완결 근거가 못 된다
 
 > D-1~D-9는 임의로 바꾸지 않는다. 바꿔야 한다고 판단되면 구현하지 말고 보고한다.
 
+### D-10. 화수 미정 값은 읽기 모델에서도 같은 기준으로 다룬다 (후속)
+
+63 D-1과 기존 `hasKnownEpisodeCount`의 유효 범위(정수1~50,000)를 재사용한다. 공급자의0 등 범위 밖 값은 사용자 기록을 읽는 `getLibraryProgressFields`의 시즌 표시값/합계 판정과 `getSeasons` 반환 복사본에서만 `null`로 취급한다. 원래 DB 행·공급자 메타데이터·시즌/회차 ID·저장된 진행 포인터는 바꾸지 않는다. 상세의 별도 시즌 조회가0을 다시 입력 상한으로 넣지 않게 한다.
+
+공개된1화는 선택할 수 있는 실제 회차이며 확정 총화수1이라는 뜻이 아니다. 일부 시즌 화수가 미정이면 작품 전체 합계도 미정이다. 이후 양의 총화수가 들어와도 같은 시즌의 저장된 상대 위치를 유지한다. 기존 완료 상태·계산·저장 정책과 조회/캐시 정책은 변경하지 않는다.
+
 ## 5. 기각한 대안
 
 - **서버에 공개 회차 캐시 테이블 추가.** 마이그레이션·배포가 필요하고, 앱 재시작 때의 Edge 호출 횟수 자체는 줄지 않는다. 호출을 아예 안 하는 D-1·D-2가 먼저다. 이후에도 TMDB 방영작 카드가 많아 문제가 되면 별도 명세로 다룬다.
@@ -273,6 +279,7 @@ UI 규칙 준수(UI-1~UI-13). 화면 고유 값만 적는다.
 | T-32 | 〃 | `koreaToday(new Date("2026-11-15T15:00:00Z"))` / `("2026-11-15T14:59:59Z")` | "2026-11-16" / "2026-11-15" | E-9 |
 | T-33 | `metadataQuery.test.ts`(신규) | `EDGE_LIST_QUERY_OPTIONS` | `{ retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false }` 깊은 일치 | D-6 |
 | T-34 | 〃 | `MANUAL_METADATA_QUERY_OPTIONS` | 현재 값 그대로(회귀 고정) | docs/69 |
+| T-35 | `libraryProgress.test.ts` 후속 순수 회귀 |0/null과 공개1화 입력, 미정 시즌이 섞인 합계,0→양수 보완·다른 시즌/기존 입력 불변 | 유효 총화수만 합산·미정은null, 회차1 입력 허용·저장 포인터 보존 | D-10 |
 
 보존: `airingAvailability.test.ts`의 기존 `seasonToCheck`·`releasedUnwatchedCount`·`upcomingEpisodeDate` 단언은 그대로 통과해야 한다. `contentDetailView.test.ts`는 `:100`, `:101`, `:105` 세 줄만 문구를 바꾼다.
 
@@ -288,6 +295,7 @@ UI 규칙 준수(UI-1~UI-13). 화면 고유 값만 적는다.
 | M-6 | 웹 375 | 검색·인물 탭 부분 실패 안내 문구, 에피소드 빈 화면 문구 |
 | M-7 | 앱(iOS 세로) | 라이브러리·핀·홈 당겨서 새로고침: 표시가 돌고 멈춤, 연속 당김 무시, 실패 시 목록 유지 |
 | M-8 | 앱(iOS 세로) | 글자 1.3배에서 시청 진행 카드 요약·막대 잘림 없음 |
+| M-9 | 후속 합성 headless 웹 | 수정 전 실제1건으로0상한 차단 재현. 같은 후보의 고유5동선(1+4)에서 등록·첫화 저장/reload·총화수 보완 뒤 기록 유지, 미시청/미정/확정1화·다른 시즌 보존 확인. 세부·미검증은13.1 |
 
 ## 11. 변경 파일 목록
 
@@ -312,6 +320,8 @@ UI 규칙 준수(UI-1~UI-13). 화면 고유 값만 적는다.
 | `app/search.tsx`, `app/(tabs)/people.tsx`, `app/content/[id]/episodes.tsx` | 문구 1줄씩 |
 | `docs/development_next_steps.md`, `docs/README.md` | 구현 상태·미확인 항목 기록 |
 
+후속 D-10/T-35/M-9의 허용 범위는 `src/services/library.ts`, `src/utils/libraryProgress.ts`·`.test.ts`, 새 `scripts/qa/earlyAiringProgressJourney.cjs`, 본 명세·docs/08·목차·최신 작업 기록의8파일이다. 원래71 변경 목록과 합산하지 않으며 실제 UI 재현 뒤 필요한 최소 읽기 정규화만 적용한다.
+
 ## 12. 범위 밖
 
 - **Edge Function·DB.** 서버 응답 계약은 그대로다. 배포 없음.
@@ -328,6 +338,22 @@ UI 규칙 준수(UI-1~UI-13). 화면 고유 값만 적는다.
 - 등록 시점에 방영 중이던 AniList 작품은 저장된 `end_date`가 null로 남아 완결 뒤에도 `remote`다(안전한 쪽). docs/69의 "다시 불러오기"가 `contents.end_date`를 갱신하는지는 확인하지 않았다.
 - react-native-web에서 `RefreshControl`의 동작은 확인하지 않았다. 그래서 웹에는 달지 않는다(D-9).
 - 호출 감소량은 계정의 "보는 중" 구성에 따라 다르다. M-1~M-4의 요청 건수로 확인한다.
+
+### 13.1. 방영 초기의0화 미정 값·진행 입력 후속 (2026-11-27)
+
+제공처가 확정 총화수를 주지 않는0/null과 현재 공개된1화를 구분했다. 기존 TMDB adapter가 시즌0을 보존하고 선택 UI는 이를 미정으로 판단하지만, 읽기 모델/시즌 조회의0이 숫자 입력 상한에 다시 들어가는 불일치를 확인했다. 이전 별칭·시즌 선택 등록 표본은 반복하지 않았다.
+
+기준선390px의 실제 검색 카드→등록은 정확 작품/시즌1·wishlist·미시청0으로 정상이다. 그러나 ‘1화까지 봄’을 Space/포인터로 눌러도 checked=false와 ‘0 / 공개 1화’가 유지됐다. 해당 공개 모드에는 직접 입력란도 없었다. 진도 쓰기0·기존 다른 시즌 행/빌드 보존·외부/fixture/페이지 오류0인 관찰1건으로 재현했으며 강제 입력이나 잘못된0 저장은 하지 않았다.
+
+관련 순수 회귀3개를 추가해 변경 전14건 중2실패를 확인했다. 공개1화 입력의0상한 충돌과, 12+0을 전체12로 합산해 저장 위치13을12로 잘라 보이던 같은 원인이다. 화수 보완 뒤 시즌 기록 보존은 이미 정상인 대조였다. 기존 테스트7,337바이트를 그대로 두고 두 읽기 경계만 정규화한 뒤 관련150/150·타입/린트·격리 export가 통과했다. 기존 EpisodeProgressCard:71 경고1은 유지했다.
+
+M-9는 동일 빌드의 **고유5동선(390px pilot1+나머지4)** 을 통과했다.320/390/1440px에서 raw0·공개1화의 실제 선택/진도 저장→reload→서버 총화수만4로 보완→reload/같은 앱 서재 재진입을 확인했다. 총화수 미정에서 첫화를 저장해도 ‘1 / 공개1화’와 다음 회차 안내를 유지하고, 확정 총4가 들어온 뒤에는1/4로 표시했다. 회차 ID/공개 목록은1만 유지해 미정 화수를 추정하거나2~4화를 만들어 채우지 않았다.
+
+별도 rawnull·공개목록 없음의 미방영 작품은 정상 등록·미시청0을 유지했고, 서버가 실제 공개1화만 제공한 뒤 같은 기록에1화를 저장했다. 확정 총1인 미시청 작품도 완주로 표시되지 않았으며 총4 보완 뒤0과 같은 작품의 다른 시즌2 수동 위치2를 유지했다. 합성 등록5·정확한 진도 PATCH4 외 자동 저장/상태 변경/메타데이터 쓰기0, 원래 seed 행 전체 필드·비대상 소스/동일 빌드 보존·외부/fixture/페이지/수화 오류0이다. 준비 실패나 통과 동선 재실행 없이1+4로 마쳤다. 전체 작품의 부분합 경계는 순수 회귀로 확인했으며 새 전체 작품 UI 표본으로 표현하지 않는다.
+
+UI 표본은 합성 TMDB 일본 드라마이며 AniList 애니의 별도 신규 UI 동선은 실행하지 않았다. 실제 Supabase/DB·RLS·공급자 메타데이터 동기화·실기기/Safari/낭독기도 미검증이다. 합성 HTTP와 Chrome DOM 확인을 실제 운영 검증으로 표현하지 않는다. 명시 완료 상태의 기존 계산 정책은 바꾸거나 새로 정의하지 않았다. 원본 로컬에 읽기 정규화만 반영했으며 원본 메타데이터·사용자 기록을 보정한 작업이 아니다. 기존 서버·Mac GUI·원격/운영/배포 상태·인덱스/커밋/푸시/배포는 건드리지 않았다.
+
+실행·요청/기록·소스 해시·변경 전 실패/최종 검사는 `/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-early-airing-xl88u1b8/evidence`에 분리한다. 임시 폴더는 영구 보존물이 아니다.
 
 ## 14. Codex 실행 지시
 
@@ -355,6 +381,17 @@ UI 규칙 준수(UI-1~UI-13). 화면 고유 값만 적는다.
 - **D-9.** `RefreshControl`은 `Platform.OS !== "web"`에서만. Edge 조회를 무효화하지 않는다.
 - `seasonToCheck`, `releasedUnwatchedCount`, `upcomingEpisodeDate`, `useEpisodeAvailability(contentId, seasonNumber, enabled)`는 **시그니처 변경 금지.**
 - `supabase/` 아래는 **바꾸지 않는다.** DB 마이그레이션을 만들지 않는다.
+
+# 후속 D-10·T-35·M-9
+공통 UI 규칙과63 D-1·본 후속 계약을 먼저 읽는다. 새로운 전체/완료 정책 없이 실제 합성 UI의0상한 차단을 재현한 뒤 두 읽기 경계만 정규화한다. 공개1화를 총화수로 채우거나 원문 DB/사용자 기록을 보정하지 않는다. 기존71/최근 시즌 선택·별칭 표본은 반복하지 말고 후속 관련 순수 검사·타입/린트·격리 빌드·새 headless QA만 실행한다. 기존 변경·인덱스·서버를 보존하며 GUI·운영/원격/배포 상태·커밋·푸시·배포는 금지한다.
+
+```sh
+python3 .agents/skills/scenenote-verify/scripts/verify.py --node-bin /opt/homebrew/opt/node@24/bin --tests src/utils/libraryProgress.test.ts src/utils/episodeProgress.test.ts src/utils/contentDetailView.test.ts src/utils/airingAvailability.test.ts scripts/libraryProgressIntegration.test.ts --only test typecheck lint
+/opt/homebrew/opt/node@24/bin/node --check scripts/qa/earlyAiringProgressJourney.cjs
+# 별도 합성 export·증거/Playwright/Chromium 경로를 지정하고, baseline은 수정 전 export에만 실행한다.
+SCENENOTE_EARLY_AIRING_MODE=candidate /opt/homebrew/opt/node@24/bin/node --test scripts/qa/earlyAiringProgressJourney.cjs
+git diff --check
+```
 
 # STEP 1 — 실패하는 테스트부터
 10장 T-1~T-34를 세 테스트 파일에 쓴다(`metadataQuery.test.ts`는 신규). 기존 `contentDetailView.test.ts:100`, `:101`, `:105`는 T-7~T-9 문구로 고친다.

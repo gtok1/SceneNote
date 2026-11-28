@@ -3,8 +3,10 @@ import { useAuthStore } from "@/stores/authStore";
 import { PEOPLE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
 import { KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, ScrollView, View } from "react-native";
 import { useHeaderHeight } from "@react-navigation/elements";
+import { useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useQueryClient, type MutationFilters } from "@tanstack/react-query";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useNetworkState } from "expo-network";
@@ -175,6 +177,56 @@ export default function ContentDetailScreen() {
   const addToast = useAppUIStore((state) => state.addToast);
   const updateWatchCount = useUpdateLibraryWatchCount();
   const updateManualProgress = useUpdateLibraryManualProgress();
+  const isFocused = useIsFocused();
+  const client = useQueryClient();
+  const writeItemId = libraryItem?.library_item_id ?? null;
+  const itemMutationFilters = useMemo<MutationFilters>(() => ({
+    predicate: mutation => {
+      const variables = mutation.state.variables;
+      if (!writeItemId || !variables || typeof variables !== "object") return false;
+      const input = variables as { libraryItemId?: unknown; watchCount?: unknown; statuses?: unknown; status?: unknown };
+      return input.libraryItemId === writeItemId &&
+        (typeof input.watchCount === "number" || Array.isArray(input.statuses) || typeof input.status === "string");
+    }
+  }), [writeItemId]);
+  const subscribeItemWrites = useCallback((notify: () => void) => client.getMutationCache().subscribe(notify), [client]);
+  const getPendingItemWrites = useCallback(() => client.isMutating(itemMutationFilters), [client, itemMutationFilters]);
+  const getServerPendingItemWrites = useCallback(() => 0, []);
+  const pendingItemMutations = useSyncExternalStore(subscribeItemWrites, getPendingItemWrites, getServerPendingItemWrites);
+  const itemWriteKey = userId && libraryItem
+    ? JSON.stringify([userId, libraryItem.library_item_id, libraryItem.content_id, libraryItem.season_number])
+    : null;
+  const itemWriteScope = useMemo(() => ({ key: itemWriteKey, owner: userId ?? null, routeId: params.id, focused: isFocused }),
+    [itemWriteKey, userId, params.id, isFocused]);
+  const currentItemWriteScope = useRef(itemWriteScope);
+  currentItemWriteScope.current = itemWriteScope;
+  const itemWriteLocks = useRef(new Map<string, symbol>());
+  const [, updateWriteState] = useState(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const isCurrentItemWrite = (scope: typeof itemWriteScope) => {
+    const auth = useAuthStore.getState();
+    return mounted.current && scope.focused && currentItemWriteScope.current === scope &&
+      Boolean(scope.owner) && !auth.isLoading && auth.user?.id === scope.owner;
+  };
+  const beginItemWrite = () => {
+    if (!itemWriteScope.key || !isCurrentItemWrite(itemWriteScope) || itemWriteLocks.current.has(itemWriteScope.key) ||
+        client.isMutating(itemMutationFilters) > 0) return null;
+    const operation = { scope: itemWriteScope, token: Symbol("content-watch-write") };
+    itemWriteLocks.current.set(itemWriteScope.key, operation.token);
+    updateWriteState(value => value + 1);
+    return operation;
+  };
+  const finishItemWrite = (operation: NonNullable<ReturnType<typeof beginItemWrite>>) => {
+    const key = operation.scope.key;
+    if (!key || itemWriteLocks.current.get(key) !== operation.token) return;
+    itemWriteLocks.current.delete(key);
+    if (mounted.current) updateWriteState(value => value + 1);
+  };
+  const itemWritePending = pendingItemMutations > 0 || Boolean(itemWriteScope.key && itemWriteLocks.current.has(itemWriteScope.key));
   const openLibraryList = () => {
     router.replace(getLibraryReturnTarget(userId, params.libraryReturn, params.id));
   };
@@ -248,20 +300,24 @@ export default function ContentDetailScreen() {
       }
     : null;
 
-  const toggleStatus = (status: WatchStatus) => {
+  const toggleStatus = async (status: WatchStatus) => {
     if (libraryItem) {
       const nextStatuses = createNextWatchStatuses(selectedStatuses, status);
       if (areSameWatchStatuses(selectedStatuses, nextStatuses)) return;
-
+      const operation = beginItemWrite();
+      if (!operation) return;
       const completedRemoved = selectedStatuses.includes("completed") && !nextStatuses.includes("completed");
-      updateStatuses.mutate(
-        {
+      try {
+        await updateStatuses.mutateAsync({
           libraryItemId: libraryItem.library_item_id,
           statuses: nextStatuses,
           ...(completedRemoved ? { watchCount: 0 } : {})
-        },
-        { onError: () => addToast("상태를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.", "error") }
-      );
+        });
+      } catch {
+        if (isCurrentItemWrite(operation.scope)) addToast("상태를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.", "error");
+      } finally {
+        finishItemWrite(operation);
+      }
       return;
     }
 
@@ -337,15 +393,18 @@ export default function ContentDetailScreen() {
   const airDateLabel = createAirDateLabel(view.airDate, view.airYear);
   const episodeLabel = createEpisodeCountLabel(resolvedEpisodeCount);
 
-  const saveWatchCount = (watchCount: number) => {
+  const saveWatchCount = async (watchCount: number) => {
     if (!libraryItem) return;
-    updateWatchCount.mutate(
-      { libraryItemId: libraryItem.library_item_id, watchCount },
-      {
-        onError: (error) => addToast(userFacingErrorMessage(error, ERROR_COPY.watchCountSave), "error"),
-        onSuccess: () => addToast(`본 횟수를 ${watchCount}회로 저장했어요.`, "success")
-      }
-    );
+    const operation = beginItemWrite();
+    if (!operation) return;
+    try {
+      await updateWatchCount.mutateAsync({ libraryItemId: libraryItem.library_item_id, watchCount });
+      if (isCurrentItemWrite(operation.scope)) addToast(`본 횟수를 ${watchCount}회로 저장했어요.`, "success");
+    } catch (error) {
+      if (isCurrentItemWrite(operation.scope)) addToast(userFacingErrorMessage(error, ERROR_COPY.watchCountSave), "error");
+    } finally {
+      finishItemWrite(operation);
+    }
   };
 
   const refreshContentInformation = async () => {
@@ -400,7 +459,7 @@ export default function ContentDetailScreen() {
     const copy = createLibraryDeleteConfirmCopy(view.title);
     confirmDestructive({ title: copy.title, message: copy.message, confirmLabel: copy.confirmLabel, onConfirm: removeFromLibrary });
   };
-  const statusPending = addToLibrary.isPending || updateStatuses.isPending || deleteLibraryItem.isPending;
+  const statusPending = addToLibrary.isPending || itemWritePending || deleteLibraryItem.isPending;
   const laftelSearchUrl = view.contentType === "anime" ? createLaftelSearchLink(watchProviderTitle, watchProviderSeason) : null;
   const canShowWatchAvailability = canDisplayWatchProviderAvailability({ response: watchProviders.data, seasonNumber: watchProviderSeason, requireSeasonMatch: requireWatchProviderSeason });
   const watchAction = watchProviders.isLoading || watchProviders.isRefreshing ? null : pickSubscribedWatchAction({
@@ -421,7 +480,7 @@ export default function ContentDetailScreen() {
           isSaving={updateManualProgress.isPending} isUnavailable={!libraryItem.manual_progress_available}
           item={progressLibraryItem ?? libraryItem} onOpenEpisodes={openEpisodes} onSave={saveManualProgress} totalEpisodes={progressTotalEpisodes} />
       </View> : null;
-      case "watchCount": return libraryItem ? <WatchCountCard key={key} watchCount={libraryItem.watch_count} isCompleted={selectedStatuses.includes("completed")} isSaving={updateWatchCount.isPending} onSave={saveWatchCount} /> : null;
+      case "watchCount": return libraryItem ? <WatchCountCard key={`${key}:${itemWriteKey}`} watchCount={libraryItem.watch_count} isCompleted={selectedStatuses.includes("completed")} isSaving={itemWritePending} onSave={saveWatchCount} /> : null;
       case "providers": return <WatchProviderList key={key} error={watchProviders.error} isLoading={watchProviders.isLoading} isRefreshing={watchProviders.isRefreshing}
         response={watchProviders.data} seasonNumber={watchProviderSeason} requireSeasonMatch={requireWatchProviderSeason}
         onRetry={watchProviderExternalId && supportsWatchProviderLookup({ source: watchProviderSource, mediaType: watchProviderMediaType }) ? watchProviders.refetch : null}

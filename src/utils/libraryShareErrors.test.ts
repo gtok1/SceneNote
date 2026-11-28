@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
-import { extractShareId, libraryShareErrorMessage, tooManyShareItemsMessage } from "./libraryShareErrors";
+import { extractShareId, libraryShareErrorMessage, tooManyShareItemsMessage, canFallbackLibraryShareRead, LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE } from "./libraryShareErrors";
 
 const info = (overrides: Partial<Parameters<typeof libraryShareErrorMessage>[0]>) => ({
   status: null,
@@ -53,4 +53,38 @@ it("LSE-4 extractShareId keeps only the UUID from pasted links", () => {
   assert.equal(extractShareId("3f2b8c1e-4a5d"), null);
   assert.equal(extractShareId(""), null);
   assert.equal(extractShareId(undefined), null);
+});
+
+
+it("151: only unclassified transport or function404 can use a compatibility read", () => {
+  assert.equal(canFallbackLibraryShareRead(info({ status: 404 })), true);
+  assert.equal(canFallbackLibraryShareRead(info({ status: null })), true);
+  assert.equal(canFallbackLibraryShareRead(info({ status: 404, code: "NOT_FOUND" })), false);
+  assert.equal(canFallbackLibraryShareRead(info({ status: null, code: "NOT_FOUND" })), false);
+  assert.equal(canFallbackLibraryShareRead(info({ status: 404, code: "UNRECOGNIZED_BUSINESS_ERROR" })), false);
+});
+
+it("151: a clear HTTP refusal or server failure cannot turn into a legacy transport lookup", () => {
+  for (const status of [400, 401, 403, 410, 500, 503]) {
+    assert.equal(canFallbackLibraryShareRead(info({ status, message: "Failed to fetch" })), false, `status ${status}`);
+  }
+  assert.equal(canFallbackLibraryShareRead(info({ code: "EXPIRED", message: "FunctionsFetchError" })), false);
+});
+
+it("151: public access refusal is not a login-expiry instruction and leaves create authentication unchanged", () => {
+  const denied = "이 공유 목록에 접근할 수 없어요. 공유한 사람에게 링크를 확인해 주세요.";
+  for (const value of [{ status: 401 }, { status: 403 }, { code: "UNAUTHORIZED" }, { code: "FORBIDDEN" }]) {
+    assert.equal(libraryShareErrorMessage(info(value), "open"), denied);
+  }
+  assert.equal(libraryShareErrorMessage(info({ status: 401 }), "create"), "로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.");
+  assert.equal(libraryShareErrorMessage(info({ status: 403 }), "create"), "공유 링크를 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
+});
+
+it("151: unknown and temporary public-read failures do not claim the link expired", () => {
+  for (const value of [{}, { status: 503 }, { status: null, message: "NetworkError" }]) {
+    assert.equal(libraryShareErrorMessage(info(value), "open"), LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE);
+  }
+  assert.equal(LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE, "공유 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+  assert.equal(libraryShareErrorMessage(info({ status: 404, code: "NOT_FOUND" }), "open"), "공유 링크가 만료되었거나 존재하지 않습니다.");
+  assert.equal(libraryShareErrorMessage(info({ status: 410, code: "EXPIRED" }), "open"), "공유 기간이 끝난 링크예요.");
 });

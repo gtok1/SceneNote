@@ -12,6 +12,8 @@ import {
   type LibraryShareAction,
   type LibraryShareErrorInfo,
   libraryShareErrorMessage,
+  canFallbackLibraryShareRead,
+  LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE,
   tooManyShareItemsMessage
 } from "@/utils/libraryShareErrors";
 import type { Json } from "@/types/database";
@@ -265,11 +267,15 @@ export async function getLibraryShare(id: string): Promise<LibraryShareDetail> {
     body: { id }
   });
 
-  if (error && shouldFallbackToDirectShare(error)) {
-    return getLibraryShareDirectly(id);
+  if (error) {
+    const info = await readShareFunctionError(error);
+    if (canFallbackLibraryShareRead(info) && shouldFallbackToDirectShare(error)) {
+      try { return await getLibraryShareDirectly(id); }
+      catch { throw new Error(LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE); }
+    }
+    if (info.message && isMissingShareTableMessage(info.message)) throw new Error(SHARE_TABLE_MISSING_MESSAGE);
+    throw new Error(libraryShareErrorMessage(info, "open"));
   }
-
-  if (error) throw new Error(await toShareFunctionErrorMessage(error, "open"));
   if (!data) throw new Error("공유 목록 응답이 비어 있습니다.");
   if (data.contract_version !== "library-share-v2") {
     throw new Error("공유 서버가 아직 업데이트되지 않았어요. 잠시 후 다시 시도해 주세요.");

@@ -9,6 +9,13 @@ export interface LibraryShareErrorInfo {
 
 export type LibraryShareAction = "create" | "open";
 
+export const LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE = "공유 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+
+/** Only an unclassified transport/function404 may need the legacy compatibility read. */
+export function canFallbackLibraryShareRead(info: Pick<LibraryShareErrorInfo, "status" | "code">): boolean {
+  return info.code === null && (info.status === null || info.status === 404);
+}
+
 const SHARE_ID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 // 메신저·복사 과정에서 링크 뒤에 괄호·마침표·공백이 붙거나 인코딩되는 경우가 있어 UUID 부분만 꺼낸다.
@@ -35,6 +42,9 @@ export function libraryShareErrorMessage(info: LibraryShareErrorInfo, action: Li
     const maxItems = info.maxItems ?? (Number.isFinite(fromMessage) && fromMessage > 0 ? fromMessage : LIBRARY_SHARE_MAX_ITEMS);
     return tooManyShareItemsMessage(maxItems);
   }
+  if (action === "open" && (info.status === 401 || info.status === 403 || info.code === "UNAUTHORIZED" || info.code === "FORBIDDEN")) {
+    return "이 공유 목록에 접근할 수 없어요. 공유한 사람에게 링크를 확인해 주세요.";
+  }
   if (info.status === 401 || info.code === "UNAUTHORIZED") {
     return "로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.";
   }
@@ -49,5 +59,5 @@ export function libraryShareErrorMessage(info: LibraryShareErrorInfo, action: Li
   }
   return action === "create"
     ? "공유 링크를 만들지 못했어요. 잠시 후 다시 시도해 주세요."
-    : "공유 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+    : LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE;
 }

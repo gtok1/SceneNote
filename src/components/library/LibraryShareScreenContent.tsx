@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -12,14 +12,13 @@ import { WatchStatusBadge } from "@/components/content/WatchStatusBadge";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useHydrated } from "@/hooks/useHydrated";
 import { getLibraryShare } from "@/services/libraryShare";
-import { extractShareId } from "@/utils/libraryShareErrors";
+import { extractShareId, LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE } from "@/utils/libraryShareErrors";
 import type { SharedLibraryItem } from "@/types/libraryShare";
 import { createAirDateLabel, createEpisodeCountLabel, createWatchCountLabel } from "@/utils/contentMetaDisplay";
 import { CONTENT_TYPE_LABELS } from "@/utils/libraryFilters";
 import { createCrewShortLine } from "@/utils/contentCrew";
 import { createSharedReviewView, SHARED_REVIEW_COPY } from "@/utils/sharedReviewDisplay";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
-import { ERROR_COPY } from "@/utils/errorCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { EDGE_LIST_QUERY_OPTIONS } from "@/utils/metadataQuery";
 
@@ -46,6 +45,19 @@ export function LibraryShareScreenContent({ shareId }: LibraryShareScreenContent
     enabled: hasShareId,
     staleTime: 5 * 60_000
   });
+  // Keep the explicitly used recovery action mounted; never move focus after an async response.
+  const readScope = useMemo(() => ({ id: normalizedShareId }), [normalizedShareId]);
+  const [retryScope, setRetryScope] = useState<typeof readScope | null>(null);
+  const pendingRead = useRef<typeof readScope | null>(null);
+  const retryRead = () => {
+    if (!readScope.id || share.isFetching || share.isPaused || pendingRead.current === readScope) return;
+    pendingRead.current = readScope;
+    setRetryScope(readScope);
+    void share.refetch({ cancelRefetch: false }).finally(() => {
+      if (pendingRead.current === readScope) pendingRead.current = null;
+    });
+  };
+  const showRecovery = hasShareId && (share.isError || retryScope === readScope);
   const filterLabel = useMemo(() => {
     const filters = share.data?.filters;
     if (!filters) return "";
@@ -89,25 +101,30 @@ export function LibraryShareScreenContent({ shareId }: LibraryShareScreenContent
         </View>
       ) : null}
 
-      {!hydrated || share.isLoading ? (
+      {!hydrated || (share.isLoading && !showRecovery) ? (
         <View style={styles.centerPanel}>
           <ActivityIndicator color={colors.primary} />
           <Text style={styles.centerText}>공유 목록을 불러오고 있습니다.</Text>
         </View>
       ) : null}
 
-      {share.isError ? (
-        <View style={styles.errorPanel}>
-          <Ionicons color={colors.danger} name="warning-outline" size={22} />
+      {showRecovery ? (
+        <View style={[styles.errorPanel, !share.isError && styles.recoveryPanel]}>
+          <Ionicons color={share.isError ? colors.danger : colors.textMuted} name={share.isError ? "warning-outline" : "refresh-outline"} size={22} />
           <View style={styles.errorTextBox}>
-            <Text style={styles.errorTitle}>공유 목록을 열 수 없습니다</Text>
-            <Text accessibilityLiveRegion="polite" style={styles.errorText}>
-              {userFacingErrorMessage(share.error, ERROR_COPY.shareOpen)}
+            <Text accessibilityLiveRegion="polite" style={[styles.errorTitle, !share.isError && styles.recoveryText]}>
+              {share.isError ? "공유 목록을 열 수 없습니다" : share.isPaused ? "연결을 기다리고 있습니다." : share.isFetching ? "공유 목록을 다시 불러오고 있습니다." : "공유 목록을 불러왔습니다."}
             </Text>
+            {share.isError ? (
+              <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+                {userFacingErrorMessage(share.error, LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE)}
+              </Text>
+            ) : null}
             <Pressable
               accessibilityRole="button"
-              disabled={share.isFetching}
-              onPress={() => { void share.refetch(); }}
+              aria-busy={share.isFetching}
+              aria-disabled={share.isFetching || share.isPaused}
+              onPress={retryRead}
               style={({ pressed }) => [styles.retryButton, pressed && styles.retryPressed]}
             >
               <Text style={styles.retryLabel}>다시 시도</Text>
@@ -255,6 +272,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.md
   },
+  recoveryPanel: { backgroundColor: colors.surface, borderColor: colors.border },
+  recoveryText: { color: colors.textMuted },
   errorTextBox: {
     flex: 1,
     gap: spacing.xs

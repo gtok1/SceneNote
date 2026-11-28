@@ -101,6 +101,21 @@ function PinComposerForm({
   const [baseline] = useState(() => pinDraftBaseline(initialDraft, mode === "edit" ? defaultValues?.updated_at : ""));
   const seasonId = context.data?.seasonId ?? null;
   const pinId = mode === "edit" ? defaultValues?.id ?? null : null;
+  const editIdentity = useMemo(() => ({ owner, pinId, contentId, episodeId }), [owner, pinId, contentId, episodeId]);
+  const currentEditIdentity = useRef(editIdentity);
+  currentEditIdentity.current = editIdentity;
+  const editMounted = useRef(false);
+  useEffect(() => {
+    editMounted.current = true;
+    return () => { editMounted.current = false; };
+  }, []);
+  const editSaveIsCurrent = () => {
+    if (mode !== "edit") return true;
+    const auth = useAuthStore.getState();
+    return editMounted.current && navigation.isFocused() && currentEditIdentity.current === editIdentity &&
+      Boolean(owner) && !auth.isLoading && auth.user?.id === owner && defaultValues?.id === pinId &&
+      defaultValues.user_id === owner && defaultValues.content_id === contentId && defaultValues.episode_id === episodeId;
+  };
   const scope = useMemo<PinDraftScope>(() => ({ owner, contentId, seasonId, episodeId, mode, pinId, baseline }),
     [owner, contentId, seasonId, episodeId, mode, pinId, baseline]);
   const dirty = initialized && isPinDraftDirty(draft, initialDraft, tagInput);
@@ -189,7 +204,7 @@ function PinComposerForm({
   };
 
   const save = async () => {
-    if (saveLock.current || formLocked) return;
+    if (saveLock.current || formLocked || !editSaveIsCurrent()) return;
     if (isNetworkOffline(network)) {
       setError(ERROR_COPY.offlineSave);
       return;
@@ -238,6 +253,7 @@ function PinComposerForm({
     setChecking(true);
     try {
       const latestContext = await runWithSaveDeadline((signal) => getPinContext(contentId, episodeId, signal));
+      if (!editSaveIsCurrent()) return;
       const checked = createPinSchema.safeParse({ ...result.data, episodeDurationSeconds: latestContext.duration });
       if (!checked.success) { setTimeError(checked.error.issues[0]?.message); scrollRef.current?.scrollTo({ y: 0, animated: true }); timeRef.current?.focus(); return; }
       changeTimecodeDisplay(timecode.text);
@@ -254,11 +270,15 @@ function PinComposerForm({
           ? await createMutation.mutateAsync({ ...payload, content_id: contentId, episode_id: episodeId, client_request_id: recovery.getRequestId() })
           : await updateMutation.mutateAsync(payload);
 
+      if (!editSaveIsCurrent()) return;
       addToast("핀을 저장했어요.", "success");
       discardAndLeave(() => onSuccess(pin));
     } catch (caught) {
-      setError(userFacingErrorMessage(caught, "핀을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."));
-    } finally { saveLock.current = false; setChecking(false); }
+      if (editSaveIsCurrent()) setError(userFacingErrorMessage(caught, "핀을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."));
+    } finally {
+      saveLock.current = false;
+      if (mode !== "edit" || editMounted.current) setChecking(false);
+    }
   };
 
   const remove = () => {

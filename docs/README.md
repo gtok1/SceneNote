@@ -148,6 +148,7 @@
 | [141 로그인 입력의 검증 안내·제출 초점·실패 복구](141_sign_in_form_recovery_fixes_spec.md) | 이메일/암호 검증·모의 실패/재시도·이탈 경계와 초점을 함께 확인 | 코드 검사 통과·합성 웹 확인(12동선),실인증/실기기 미확인 |
 | [142 작품 상세 시청 상태·본 횟수의 저장·복구](142_watch_status_count_recovery_fixes_spec.md) | 작품 상세 시청 상태·본 횟수의 저장·복구 정합성 | 코드 검사 통과·합성 웹 확인(15동선),실기기/DB 미확인 |
 | [143 홈 이어보기의 조회·복구·상세 왕복](143_home_continue_watching_recovery_fixes_spec.md) | 첫 조회/캐시·재시도·정확한 시즌/상태 복귀 | 코드 검사 통과·합성 웹 확인(13동선),실기기/DB 미확인 |
+| [144 핀 상세 메모·태그 편집의 저장·응답 정합성](144_pin_detail_editing_recovery_fixes_spec.md) | 기존 핀 초안/취소·저장·재시도·지연 응답 경계 | 코드 검사 통과·합성 웹 확인(13동선),실기기/DB 미확인 |
 | [장르 통계 설계](superpowers/specs/2026-05-03-genre-stats-design.md) | 장르 통계 설계 배경 | 참고: 현재 구현은 `src/hooks/useGenreStats.ts` 등과 대조 |
 
 ## 기록·과거 실행 지시

@@ -1,4 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
+import { useEffect, useMemo, useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -10,6 +12,7 @@ import { SHARE_FEATURES_ENABLED } from "@/constants/features";
 import { FORM_CONTENT_MAX_WIDTH } from "@/constants/layout";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useDeleteLibraryShare, useMyLibraryShares } from "@/hooks/useLibraryShares";
+import { queryKeys } from "@/lib/query";
 import { buildLibraryShareUrl, LIBRARY_SHARE_LINKS_AVAILABLE, MY_LIBRARY_SHARE_LIMIT, shareLibraryUrl } from "@/services/libraryShare";
 import { useAppUIStore } from "@/stores/appUIStore";
 import { useAuthStore } from "@/stores/authStore";
@@ -33,6 +36,31 @@ export default function LibraryShareSettingsScreen() {
   const { mutateAsync: deleteShare, pendingIds } = useDeleteLibraryShare();
   const addToast = useAppUIStore(state => state.addToast);
   const userId = useAuthStore(state => state.user?.id);
+  const client = useQueryClient();
+  const cacheQuery = userId
+    ? client.getQueryCache().find({ queryKey: queryKeys.libraryShares.mine(userId), exact: true })
+    : undefined;
+  const readScope = useMemo(() => ({ owner: userId ?? null, query: cacheQuery, active: true }), [userId, cacheQuery]);
+  const currentReadScope = useRef(readScope);
+  currentReadScope.current = readScope;
+  const readPending = useRef<{ scope: typeof readScope } | null>(null);
+  useEffect(() => {
+    readScope.active = true;
+    return () => { readScope.active = false; };
+  }, [readScope]);
+
+  const refreshShares = () => {
+    const auth = useAuthStore.getState();
+    if (!readScope.owner || !readScope.query || !readScope.active || currentReadScope.current !== readScope ||
+        auth.isLoading || auth.user?.id !== readScope.owner || shares.isFetching ||
+        readPending.current?.scope === readScope ||
+        client.getQueryCache().find({ queryKey: queryKeys.libraryShares.mine(readScope.owner), exact: true }) !== readScope.query) return;
+    const operation = { scope: readScope };
+    readPending.current = operation;
+    void shares.refetch({ cancelRefetch: false }).finally(() => {
+      if (readPending.current === operation) readPending.current = null;
+    });
+  };
 
   if (!SHARE_FEATURES_ENABLED) return <Redirect href="/profile" />;
 
@@ -63,6 +91,7 @@ export default function LibraryShareSettingsScreen() {
     });
   };
 
+  const hasData = shares.data !== undefined;
   const links = shares.data ?? [];
   return (
     <ScrollView style={styles.screen} showsVerticalScrollIndicator={false}>
@@ -76,10 +105,26 @@ export default function LibraryShareSettingsScreen() {
           {!LIBRARY_SHARE_LINKS_AVAILABLE ? (
             <Text style={styles.meta}>{LIBRARY_SHARE_APP_ONLY_COPY.resendUnavailable}</Text>
           ) : null}
-          {shares.isPending ? (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityLabel="공유 링크 다시 불러오기"
+              accessibilityRole="button"
+              aria-busy={shares.isFetching}
+              onPress={refreshShares}
+              style={({ pressed }) => [styles.button, pressed && styles.pressed, shares.isFetching && styles.disabled]}
+            >
+              <Text style={styles.buttonText}>{shares.isFetching ? "공유 링크 불러오는 중…" : "공유 링크 다시 불러오기"}</Text>
+            </Pressable>
+          </View>
+          {hasData && shares.isError ? (
+            <Text accessibilityLiveRegion="polite" style={styles.meta}>최신 공유 링크를 불러오지 못했어요. 이전에 불러온 목록을 표시해요.</Text>
+          ) : null}
+          {!hasData && shares.isPending ? (
             <LoadingSkeleton accessibilityLabel="공유 링크를 불러오는 중이에요." count={3} variant="episode-row" />
-          ) : shares.isError ? (
-            <ErrorState message={copy.loadFailed} onRetry={() => void shares.refetch()} />
+          ) : !hasData && shares.isError ? (
+            <ErrorState message={copy.loadFailed} />
+          ) : links.length === 0 && shares.isError ? (
+            <Text style={styles.meta}>이전에 불러온 공유 링크가 없어요.</Text>
           ) : links.length === 0 ? (
             <EmptyState
               title={copy.emptyTitle}

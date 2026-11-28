@@ -125,3 +125,73 @@ describe("season manual pointer synchronization", () => {
     assert.equal(fields.progress_source, "none");
   });
 });
+
+
+describe("unknown early-airing episode totals", () => {
+  it("keeps a published first episode separate from an unknown total and permits its manual position", async () => {
+    const { normalizeManualEpisodeInput } = await import("./episodeProgress");
+    const { resolveEpisodeChoiceMode } = await import("./contentDetailView");
+    const inputs = [null, 0].map((episode_count) => [{ ...seasons[1]!, episode_count }]);
+    const snapshot = structuredClone(inputs);
+    const observed = inputs.map((metadata) => {
+      const fields = getLibraryProgressFields(raw, metadata, []);
+      const selected = fields.season_episode_counts[0]!;
+      return {
+        total: fields.episode_count,
+        seasonTotal: selected.episode_count,
+        choices: resolveEpisodeChoiceMode({
+          seasonEpisodeCount: selected.episode_count,
+          totalEpisodes: fields.episode_count,
+          releasedEpisodes: [{ episode_number: 1 }]
+        }),
+        input: normalizeManualEpisodeInput({
+          rawEpisodeNumber: "1", seasonNumber: 2,
+          seasons: fields.season_episode_counts, totalEpisodes: fields.episode_count
+        }),
+        progress: view(fields)
+      };
+    });
+    assert.deepEqual(inputs, snapshot);
+    const expected = {
+      total: null, seasonTotal: null, choices: { kind: "released", numbers: [1] },
+      input: { ok: true, episodeNumber: 1 }, progress: [0, null, 1]
+    };
+    assert.deepEqual(observed, [expected, expected]);
+  });
+
+  it("keeps the same season's saved position and other registration when zero metadata is later completed", () => {
+    const initialSeasons = [seasons[0]!, { ...seasons[1]!, episode_count: 0 }];
+    const completedSeasons = initialSeasons.map((season) => season.id === "s2"
+      ? { ...season, episode_count: 12 } : { ...season });
+    const saved = { ...raw, manual_watched_season_number: 2, manual_watched_episode_number: 1 };
+    const snapshot = structuredClone({ initialSeasons, completedSeasons, saved, rows });
+    const before = getLibraryProgressFields(saved, initialSeasons, rows);
+    const after = getLibraryProgressFields(saved, completedSeasons, rows);
+    assert.deepEqual(view(before), [1, null, 2]);
+    assert.deepEqual(view(after), [1, 12, 2]);
+    assert.equal(before.manual_watched_absolute_number, after.manual_watched_absolute_number);
+    assert.deepEqual(view(getLibraryProgressFields({ ...raw, season_number: 1 }, initialSeasons, rows)),
+      view(getLibraryProgressFields({ ...raw, season_number: 1 }, completedSeasons, rows)));
+    assert.deepEqual(initialSeasons.map((season) => season.id), completedSeasons.map((season) => season.id));
+    assert.equal(getLibraryProgressFields({ ...saved, statuses: ["completed"] }, completedSeasons, rows).effective_watched_through, 12);
+    assert.equal(resolveLibraryItemProgress({ ...saved, ...after }, ["watching"]).effective_watched_through, 1);
+    assert.deepEqual({ initialSeasons, completedSeasons, saved, rows }, snapshot);
+  });
+
+  it("does not turn a known season plus a zero-count season into a partial whole-work total", () => {
+    const metadata = [{ ...seasons[0]!, episode_count: 12 }, { ...seasons[1]!, episode_count: 0 }];
+    const whole = { ...raw, season_number: null, manual_watched_season_number: 2, manual_watched_episode_number: 1 };
+    const snapshot = structuredClone({ metadata, whole, rows });
+    const fields = getLibraryProgressFields(whole, metadata, rows);
+    assert.deepEqual(view(fields), [13, null, 14]);
+    assert.deepEqual(fields.season_episode_counts, [
+      { season_number: 1, episode_count: 12 }, { season_number: 2, episode_count: null }
+    ]);
+    for (const episode_count of [1, 12]) {
+      const known = getLibraryProgressFields(raw, [{ ...seasons[1]!, episode_count }], []);
+      assert.deepEqual(view(known), [0, episode_count, 1]);
+      assert.equal(known.season_episode_counts[0]!.episode_count, episode_count);
+    }
+    assert.deepEqual({ metadata, whole, rows }, snapshot);
+  });
+});

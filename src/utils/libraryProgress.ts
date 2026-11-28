@@ -1,4 +1,5 @@
 import type { LastWatchedEpisode, LibraryListItem, SeasonEpisodeCount } from "@/types/library";
+import { hasKnownEpisodeCount } from "../../supabase/functions/_shared/episodeCache";
 import { compareLibraryWatchTimes, parseLibraryWatchTime } from "./librarySort";
 import { createSeasonOffsetsByNumber, resolveLibraryItemProgress, selectLibraryProgressSeasons, toAbsoluteEpisodeNumber } from "./episodeProgress";
 
@@ -24,12 +25,14 @@ export function getLibraryProgressFields(
   seasons: readonly LibraryProgressSeason[],
   rows: readonly LibraryProgressRow[]
 ) {
-  const seasonCounts = seasons.map(({ season_number, episode_count }) => ({ season_number, episode_count }))
+  const seasonCounts = seasons.map(({ season_number, episode_count }) => ({
+    season_number, episode_count: hasKnownEpisodeCount(episode_count) ? episode_count : null
+  }))
     .sort((a, b) => a.season_number - b.season_number);
   const selectedSeasons = selectLibraryProgressSeasons(item, seasons);
   const selectedIds = new Set(selectedSeasons.map((season) => season.id));
   // An unknown season total is not replaced by another season or a partial whole-work sum.
-  const episodeCount = selectedSeasons.length > 0 && selectedSeasons.every((season) => season.episode_count !== null)
+  const episodeCount = selectedSeasons.length > 0 && selectedSeasons.every((season) => hasKnownEpisodeCount(season.episode_count))
     ? selectedSeasons.reduce((total, season) => total + Math.max(0, season.episode_count ?? 0), 0) || null
     : null;
   const offsets = createSeasonOffsetsByNumber(seasonCounts);

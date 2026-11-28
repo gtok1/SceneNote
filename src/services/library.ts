@@ -604,7 +604,9 @@ export async function getSeasons(contentId: string): Promise<Season[]> {
     .order("season_number", { ascending: true });
 
   if (error) throw new Error(error.message);
-  return (data ?? []) as Season[];
+  return ((data ?? []) as Season[]).map(season => ({
+    ...season, episode_count: hasKnownEpisodeCount(season.episode_count) ? season.episode_count : null
+  }));
 }
 
 export async function getEpisodes(contentId: string, seasonId: string): Promise<Episode[]> {

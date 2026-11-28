@@ -58,6 +58,18 @@ import {
 import { shareTasteReportImage } from "@/utils/tasteReportShare";
 import { describeSubscribedOtts } from "@/utils/subscribedOtt";
 
+interface NameEditForm {
+  scope: { owner: string | null; active: boolean };
+  token: symbol;
+  draft: string | null;
+}
+interface NameSaveOperation {
+  request: { userId: string; displayName: string };
+  scope: NameEditForm["scope"];
+  formToken: symbol;
+  profileQuery: object;
+}
+
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, signOut, deleteAccount } = useAuth();
@@ -96,8 +108,14 @@ export default function ProfileScreen() {
     (state) => state.excludedRecommendations.length
   );
   const [previewVisible, setPreviewVisible] = useState(false);
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
+  const [nameForm, setNameForm] = useState<NameEditForm | null>(null);
+  const currentNameForm = nameForm?.scope === readScope ? nameForm : null;
+  const editedName = useRef(currentNameForm);
+  editedName.current = currentNameForm;
+  const nameOperation = useRef<NameSaveOperation | null>(null);
+  const [namePending, setNamePending] = useState<NameSaveOperation | null>(null);
+  const savingName = Boolean(currentNameForm && namePending && nameOperation.current === namePending &&
+    namePending.scope === readScope && namePending.formToken === currentNameForm.token);
   const [shareFeedback, setShareFeedback] = useState<{
     status: "error" | "loading" | "success";
     message: string;
@@ -109,17 +127,34 @@ export default function ProfileScreen() {
     queryFn: () => getProfile(userId),
     enabled: Boolean(user?.id)
   });
+  const isCurrentNameOperation = (operation: NameSaveOperation) => {
+    const auth = useAuthStore.getState(), form = editedName.current;
+    return nameOperation.current === operation && operation.scope.active && currentReadScope.current === operation.scope &&
+      !auth.isLoading && auth.user?.id === operation.request.userId && form?.scope === operation.scope &&
+      form.token === operation.formToken && queryClient.getQueryCache().find({
+        queryKey: queryKeys.profile.detail(operation.request.userId), exact: true
+      }) === operation.profileQuery;
+  };
+  const replaceNameForm = (next: NameEditForm | null) => { editedName.current = next; setNameForm(next); };
   const updateDisplayName = useMutation({
-    mutationFn: (displayName: string) => updateProfileDisplayName({ displayName, userId }),
-    onSuccess: (updatedProfile) => {
-      queryClient.setQueryData(queryKeys.profile.detail(userId), updatedProfile);
-      setIsEditingName(false);
+    mutationFn: (operation: NameSaveOperation) => updateProfileDisplayName(operation.request),
+    onSuccess: async (updatedProfile, operation) => {
+      if (!isCurrentNameOperation(operation)) return;
+      if (updatedProfile.id !== operation.request.userId) throw new Error("닉네임을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      await queryClient.cancelQueries({ queryKey: queryKeys.profile.detail(operation.request.userId), exact: true });
+      if (!isCurrentNameOperation(operation)) return;
+      queryClient.setQueryData(queryKeys.profile.detail(operation.request.userId), updatedProfile);
+      if (editedName.current?.draft === operation.request.displayName) replaceNameForm(null);
+      else addToast("제출한 닉네임은 저장했어요. 새로 입력한 이름은 아직 저장하지 않았어요.", "info");
     },
-    onError: (error) => {
-      addToast(
-        userFacingErrorMessage(error, "닉네임을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."),
-        "error"
-      );
+    onError: (error, operation) => {
+      if (!isCurrentNameOperation(operation)) return;
+      addToast(userFacingErrorMessage(error, "닉네임을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."), "error");
+    },
+    onSettled: (_data, _error, operation) => {
+      if (nameOperation.current !== operation) return;
+      nameOperation.current = null;
+      setNamePending(current => current === operation ? null : current);
     }
   });
 
@@ -177,18 +212,31 @@ export default function ProfileScreen() {
     });
   };
 
+  const nameScopeIsCurrent = () => Boolean(readScope.owner) && readScope.active && currentReadScope.current === readScope &&
+    !useAuthStore.getState().isLoading && useAuthStore.getState().user?.id === readScope.owner;
   const startEditingName = () => {
-    setDisplayNameDraft(null);
-    setIsEditingName(true);
+    if (!nameScopeIsCurrent() || nameOperation.current?.scope === readScope) return;
+    replaceNameForm({ scope: readScope, token: Symbol("nickname-edit"), draft: null });
   };
-
+  const changeNameDraft = (draft: string) => {
+    const form = editedName.current;
+    if (nameScopeIsCurrent() && form?.scope === readScope) replaceNameForm({ ...form, draft });
+  };
+  const cancelNameEdit = () => {
+    if (!nameScopeIsCurrent() || nameOperation.current?.scope === readScope) return;
+    replaceNameForm(null);
+  };
   const saveDisplayName = () => {
-    if (!user?.id || updateDisplayName.isPending) return;
-    if (displayNameDraft === null) {
-      setIsEditingName(false);
-      return;
-    }
-    updateDisplayName.mutate(displayNameDraft);
+    const form = editedName.current;
+    if (!nameScopeIsCurrent() || !form || form.scope !== readScope || nameOperation.current?.scope === readScope) return;
+    if (form.draft === null) { replaceNameForm(null); return; }
+    const profileQuery = queryClient.getQueryCache().find({ queryKey: queryKeys.profile.detail(userId), exact: true });
+    if (!profileQuery) return;
+    const operation: NameSaveOperation = { request: { userId, displayName: form.draft }, scope: readScope,
+      formToken: form.token, profileQuery };
+    nameOperation.current = operation;
+    setNamePending(operation);
+    updateDisplayName.mutate(operation);
   };
 
   const openTasteReportPreview = () => {
@@ -265,16 +313,17 @@ export default function ProfileScreen() {
             <Text style={styles.screenTitle}>프로필</Text>
           </View>
           <ProfileHeaderCard
+            key={userId}
             accessory={EXTENDED_FEATURES_ENABLED ? shareButton : undefined}
             displayName={displayName}
-            draft={displayNameDraft ?? displayName}
+            draft={currentNameForm?.draft ?? displayName}
             email={user?.email ?? null}
-            isEditing={isEditingName}
-            onCancel={() => setIsEditingName(false)}
-            onChangeDraft={setDisplayNameDraft}
+            isEditing={currentNameForm !== null}
+            onCancel={cancelNameEdit}
+            onChangeDraft={changeNameDraft}
             onSave={saveDisplayName}
             onStartEdit={startEditingName}
-            saving={updateDisplayName.isPending}
+            saving={savingName}
           />
           {EXTENDED_FEATURES_ENABLED && !hasLibraryItems ? (
             <Text style={styles.shareHint}>작품을 추가하면 내 취향 카드를 만들 수 있어요.</Text>

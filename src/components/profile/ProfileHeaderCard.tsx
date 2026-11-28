@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useId, useRef, type ReactNode } from "react";
+import { useIsFocused } from "@react-navigation/native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
 
@@ -31,6 +32,39 @@ export function ProfileHeaderCard({
   onCancel,
   accessory
 }: ProfileHeaderCardProps) {
+  const active = useIsFocused(), id = useId();
+  const inputId = `profile-name-${id}-input`, editorId = `profile-name-${id}-editor`, editId = `profile-name-${id}-edit`;
+  const input = useRef<TextInput>(null), ownedFocus = useRef(false), previousEditing = useRef(isEditing);
+  const focusInput = useCallback(() => {
+    if (Platform.OS === "web") document.getElementById(inputId)?.focus({ preventScroll: true });
+    else input.current?.focus();
+    ownedFocus.current = true;
+  }, [inputId]);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const trackFocus = (event: FocusEvent) => {
+      if (event.target === document.body || event.target === document.documentElement) return;
+      ownedFocus.current = event.target instanceof Node && Boolean(document.getElementById(editorId)?.contains(event.target));
+    };
+    document.addEventListener("focusin", trackFocus);
+    return () => document.removeEventListener("focusin", trackFocus);
+  }, [editorId]);
+  useEffect(() => {
+    const wasEditing = previousEditing.current;
+    previousEditing.current = isEditing;
+    if (!active) return;
+    if (isEditing && !wasEditing) focusInput();
+    else if (!isEditing && wasEditing && ownedFocus.current && Platform.OS === "web") {
+      document.getElementById(editId)?.focus({ preventScroll: true });
+    }
+  }, [active, isEditing, focusInput, editId]);
+  const submit = () => {
+    if (!active || saving) return;
+    // Keep focus on an editable control before the Save button becomes disabled.
+    focusInput();
+    onSave();
+  };
+
   return (
     <View style={styles.card}>
       <View style={styles.row}>
@@ -44,7 +78,7 @@ export function ProfileHeaderCard({
           </Text>
         </View>
         {isEditing ? null : (
-          <Pressable accessibilityRole="button" onPress={onStartEdit} style={styles.editButton}>
+          <Pressable nativeID={editId} accessibilityRole="button" onPress={onStartEdit} style={styles.editButton}>
             <Ionicons color={colors.primary} name="create-outline" size={16} />
             <Text style={styles.editText}>닉네임 변경</Text>
           </Pressable>
@@ -52,13 +86,16 @@ export function ProfileHeaderCard({
         {accessory}
       </View>
       {isEditing ? (
-        <View style={styles.editor}>
+        <View nativeID={editorId} style={styles.editor}>
           <TextInput
+            ref={input}
+            nativeID={inputId}
             accessibilityLabel="닉네임"
             autoCapitalize="none"
             maxLength={24}
             onChangeText={onChangeDraft}
-            onSubmitEditing={onSave}
+            onSubmitEditing={submit}
+            blurOnSubmit={false}
             placeholder="닉네임"
             placeholderTextColor={colors.textSubtle}
             returnKeyType="done"
@@ -68,7 +105,7 @@ export function ProfileHeaderCard({
           <Pressable
             accessibilityRole="button"
             disabled={saving}
-            onPress={onSave}
+            onPress={submit}
             style={[styles.saveButton, saving ? styles.disabled : null]}
           >
             <Text style={styles.saveText}>{saving ? "저장 중" : "저장"}</Text>

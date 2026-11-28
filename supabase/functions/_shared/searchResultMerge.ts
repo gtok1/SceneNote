@@ -78,7 +78,7 @@ function animeUnit(result: SearchMergeResult) {
   const aliasSeasons = [...new Set(aliases.flatMap(title => title.season === null ? [] : [title.season]))];
   const aliasParts = [...new Set(aliases.flatMap(title => title.part === null ? [] : [title.part]))];
   const season = result.external_source === "tmdb" && result.season_number != null ? result.season_number
-    : native.season ?? (!result.title_is_synthesized ? primary.season : null) ?? (aliasSeasons.length === 1 ? aliasSeasons[0] : null) ?? 1;
+    : native.season ?? (!result.title_is_synthesized ? primary.season : null) ?? (aliasSeasons.length === 1 ? aliasSeasons[0] : null);
   const part = native.part ?? primary.part ?? (aliasParts.length === 1 ? aliasParts[0] : null) ?? 1;
   const special = native.special || primary.special || aliases.some(title => title.special) ||
     ["OVA", "SPECIAL"].includes(result.anime_format ?? "");
@@ -96,6 +96,18 @@ function knownDate(value?: string | null): number | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const time = Date.parse(`${value}T00:00:00Z`);
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? time : null;
+}
+
+/** Old AniList responses can lack the official season alias but retain a numbered native title. */
+function matchesLegacyNativeSeason(anilist: SearchMergeResult, tmdb: SearchMergeResult): boolean {
+  if (anilist.external_source !== "anilist" || tmdb.external_source !== "tmdb" ||
+    !anilist.title_is_synthesized || anilist.season_number == null || anilist.season_number <= 1 ||
+    anilist.season_number !== tmdb.season_number || !tmdb.title_original) return false;
+  const nativeTitle = anilist.title_original?.normalize("NFKC").trim();
+  const numberedTitle = nativeTitle?.match(/^(.*?)\s*(\d+)$/u);
+  if (!numberedTitle || Number(numberedTitle[2]) !== anilist.season_number) return false;
+  const base = compact(numberedTitle[1] ?? "");
+  return base.length >= 2 && base === compact(tmdb.title_original);
 }
 
 export function areSameSearchWork(left: SearchMergeResult, right: SearchMergeResult): boolean {
@@ -120,14 +132,21 @@ export function areSameSearchWork(left: SearchMergeResult, right: SearchMergeRes
   if (!filmPair && (left.content_type !== "anime" || right.content_type !== "anime" || left.has_seasons !== right.has_seasons)) return false;
   if (!left.air_year || !right.air_year || left.air_year !== right.air_year) return false;
   const a = animeUnit(left), b = animeUnit(right);
-  if (a.ambiguous || b.ambiguous || a.season !== b.season || a.part !== b.part || a.special !== b.special) return false;
+  if (a.ambiguous || b.ambiguous || a.part !== b.part || a.special !== b.special) return false;
   const leftDate = knownDate(left.air_date), rightDate = knownDate(right.air_date);
   if (leftDate !== null && rightDate !== null && Math.abs(leftDate - rightDate) > 7 * 86_400_000) return false;
   if (!filmPair && left.episode_count && right.episode_count && left.episode_count !== right.episode_count) return false;
+  const sameRelease = leftDate !== null && rightDate !== null &&
+    Boolean(left.episode_count && left.episode_count === right.episode_count);
+  if ((a.season ?? 1) !== (b.season ?? 1)) {
+    return sameRelease && !a.special && a.part === 1 && (
+      (a.season === null && matchesLegacyNativeSeason(left, right)) ||
+      (b.season === null && matchesLegacyNativeSeason(right, left))
+    );
+  }
   if (rawTitleMatch(left, right)) return true;
   // A shared series name alone is insufficient: both release date and equal coverage are required.
-  return leftDate !== null && rightDate !== null && Boolean(left.episode_count && left.episode_count === right.episode_count) &&
-    a.bases.some(title => b.bases.includes(title));
+  return sameRelease && a.bases.some(title => b.bases.includes(title));
 }
 
 function preference(result: SearchMergeResult): number {

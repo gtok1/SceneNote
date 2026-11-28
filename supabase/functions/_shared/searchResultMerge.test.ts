@@ -132,3 +132,101 @@ it("87 T16 normalized season matching accepts seven days and rejects eight", () 
   assert.equal(compactResults([ani(), tmdb({ air_date: "2026-07-11" })]).length, 1);
   assert.equal(compactResults([ani(), tmdb({ air_date: "2026-07-12" })]).length, 2);
 });
+
+function legacyOnePunchSeasons(season: 2 | 3): [SearchResult, SearchResult] {
+  const isThird = season === 3;
+  const base = {
+    content_type: "anime" as const,
+    season_number: season,
+    air_year: isThird ? 2025 : 2019,
+    air_date: isThird ? "2025-10-12" : "2019-04-10",
+    episode_count: 12,
+    has_seasons: true,
+    poster_url: null,
+    overview: null,
+    title_is_synthesized: true
+  };
+  return [
+    {
+      ...base,
+      external_source: "anilist",
+      external_id: isThird ? "153800" : "97668",
+      title_primary: `원펀맨 ${season}기`,
+      title_original: isThird ? "ワンパンマン３" : "ワンパンマン 2",
+      match_titles: isThird ? ["OPM3", "원펀맨 3기"] : ["OPM2", "Wanpanman 2", "원펀맨 2기"],
+      matched_via: "season_relation"
+    },
+    {
+      ...base,
+      external_source: "tmdb",
+      external_id: "63926",
+      title_primary: `원펀맨 시즌 ${season}`,
+      title_original: "ワンパンマン",
+      match_titles: [`원펀맨 시즌 ${season}`]
+    }
+  ];
+}
+
+it("merges legacy One Punch Man season 2 and 3 aliases in either provider order and preserves both tracking IDs", () => {
+  const seasons = [legacyOnePunchSeasons(2), legacyOnePunchSeasons(3)] as const;
+  const part2 = ani({
+    external_id: "204747",
+    title_primary: "One Punch Man Season 3 Part 2",
+    title_original: "ワンパンマン 第3期第2クール",
+    air_date: "2027-01-01",
+    air_year: 2027,
+    episode_count: null,
+    match_titles: [],
+    anime_format: "TV"
+  });
+  const ova = ani({
+    external_id: "108945",
+    title_primary: "One-Punch Man Season 2 OVA",
+    title_original: "ワンパンマン 2 OVA",
+    air_date: "2019-10-25",
+    air_year: 2019,
+    episode_count: 6,
+    match_titles: [],
+    anime_format: "OVA"
+  });
+  const all = [...seasons.flat(), part2, ova];
+  for (const input of [all, [...all].reverse()]) {
+    const results = compactResults(input);
+    assert.deepEqual(results.map(result => result.external_id).sort(), ["108945", "153800", "204747", "97668"]);
+    for (const [anilistSeason, tmdbSeason] of seasons) {
+      const merged = results.find(result => result.external_id === anilistSeason.external_id);
+      assert.equal(merged?.title_primary, anilistSeason.title_primary);
+      assert.deepEqual(
+        merged?.equivalent_results?.map(result => [result.external_source, result.external_id, result.season_number]).sort(),
+        [
+          ["anilist", anilistSeason.external_id, anilistSeason.season_number],
+          ["tmdb", tmdbSeason.external_id, tmdbSeason.season_number]
+        ]
+      );
+    }
+  }
+});
+
+it("requires complete matching release evidence beyond a season ordinal or native numeric suffix", () => {
+  const [anilistSeason, tmdbSeason] = legacyOnePunchSeasons(3);
+  const incompatible: Partial<SearchResult>[] = [
+    { air_date: null },
+    { air_date: "2025-10-20" },
+    { episode_count: null },
+    { episode_count: 24 },
+    { title_primary: "다른 애니 시즌 3", title_original: "別のアニメ", match_titles: ["다른 애니 시즌 3"] },
+    { season_number: 2, title_primary: "원펀맨 시즌 2" }
+  ];
+  for (const patch of incompatible) {
+    assert.equal(compactResults([anilistSeason, { ...tmdbSeason, ...patch }]).length, 2, JSON.stringify(patch));
+  }
+  for (const patch of [
+    { title_original: "ワンパンマン２" },
+    { match_titles: ["One-Punch Man Season 2"] },
+    { match_titles: ["One-Punch Man Season 2", "One-Punch Man Season 3"] },
+    { match_titles: ["One Punch Man Season 3 Part 2"] },
+    { anime_format: "OVA" }
+  ]) {
+    assert.equal(compactResults([{ ...anilistSeason, ...patch }, tmdbSeason]).length, 2, JSON.stringify(patch));
+  }
+});

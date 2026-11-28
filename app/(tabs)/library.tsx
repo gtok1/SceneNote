@@ -71,6 +71,7 @@ import { getProgressStatusSuggestion } from "@/utils/progressStatusSuggestion";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { selectionAriaProps } from "@/utils/selectionAria";
+import { PIN_LIST_OFFLINE_MESSAGE } from "@/utils/pinListReadState";
 
 const PRIMARY_WATCH_STATUS_SET = new Set<WatchStatus>(["wishlist", "watching", "dropped", "completed"]);
 
@@ -130,6 +131,33 @@ function LibraryScreen() {
   const layout = getHomeLayout(width);
   const { galleryColumns, isDesktop, isMobile } = getLibraryResponsiveLayout(width);
   const library = useLibrary(statusFilter);
+  const hasLibraryData = library.data !== undefined;
+  const libraryQueryKey = useMemo(() => queryKeys.library.byStatus(userId ?? "anonymous", "all"), [userId]);
+  const libraryQuery = queryClient.getQueryCache().find({ queryKey: libraryQueryKey, exact: true });
+  const recoveryScope = useMemo(() => ({ owner: userId ?? null, query: libraryQuery }), [userId, libraryQuery]);
+  const readScope = useMemo(() => ({ recovery: recoveryScope, focused }), [recoveryScope, focused]);
+  const currentReadScope = useRef(readScope);
+  currentReadScope.current = readScope;
+  const readOperation = useRef<{ scope: typeof readScope; token: symbol } | null>(null);
+  const [recoveredScope, setRecoveredScope] = useState<typeof recoveryScope | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (library.isError) setRecoveredScope(recoveryScope);
+  }, [library.isError, recoveryScope]);
+  const retryLibraryRead = async () => {
+    const auth = useAuthStore.getState();
+    if (!mounted.current || currentReadScope.current !== readScope || !readScope.focused ||
+        !recoveryScope.owner || auth.isLoading || auth.user?.id !== recoveryScope.owner ||
+        !recoveryScope.query || queryClient.getQueryCache().find({ queryKey: libraryQueryKey, exact: true }) !== recoveryScope.query ||
+        library.isFetching || readOperation.current?.scope === readScope) return;
+    const operation = { scope: readScope, token: Symbol("library-read") };
+    readOperation.current = operation;
+    setRecoveredScope(recoveryScope);
+    try { await library.refetch({ cancelRefetch: false }); }
+    finally { if (readOperation.current === operation) readOperation.current = null; }
+  };
+  const showReadRecovery = library.isError || recoveredScope === recoveryScope;
   const pullToRefresh = usePullToRefresh([library.refetch]);
   const updateManualProgress = useUpdateLibraryManualProgress();
   const updateStatuses = useUpdateLibraryStatuses();
@@ -189,7 +217,7 @@ function LibraryScreen() {
     query: searchQuery,
     items: filteredItems,
     visibleCount: visibleItems.length,
-    ready: !library.isLoading && !library.isFetching,
+    ready: hasLibraryData && !library.isFetching,
     minimumCount: pageSize,
     listRef,
     reveal: setVisibleItemCount,
@@ -481,7 +509,19 @@ function LibraryScreen() {
     <View style={styles.container}>
       <View style={[styles.page, { paddingHorizontal: layout.gutter }]}>
       <View style={[styles.pageHeader, { paddingTop: insets.top + spacing.md }]}>
-        <Text accessibilityRole="header" style={styles.pageTitle}>라이브러리</Text>
+        <View style={styles.pageTitleRow}>
+          <Text accessibilityRole="header" numberOfLines={1} style={styles.pageTitle}>라이브러리</Text>
+          {showReadRecovery ? <Pressable accessibilityRole="button" accessibilityLabel="라이브러리 다시 불러오기"
+            accessibilityHint={library.isError ? hasLibraryData
+              ? "최신 라이브러리를 불러오지 못했어요. 이전에 불러온 작품을 표시해요."
+              : "라이브러리를 불러오지 못했어요. 다시 시도해 주세요." : undefined}
+            aria-busy={library.isFetching} onPress={() => void retryLibraryRead()}
+            style={[styles.readRecoveryButton, library.isFetching ? { opacity: 0.6 } : null]}>
+            <Text accessibilityLiveRegion="polite" numberOfLines={1} style={[styles.readRecoveryText, library.isError ? { color: colors.warning } : null]}>
+              {library.isFetching ? "불러오는 중…" : library.isError ? "갱신실패·재시도" : "다시 불러오기"}
+            </Text>
+          </Pressable> : null}
+        </View>
         <Pressable accessibilityRole="button" accessibilityLabel="직접 등록 작품"
           onPress={() => router.push("/library/manual")}
           style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingVertical: spacing.sm, opacity: pressed ? 0.72 : 1 })}>
@@ -805,9 +845,10 @@ function LibraryScreen() {
         ) : null}
       </View>
 
-      {library.isLoading ? <View style={styles.sharedInset}><LoadingSkeleton /></View> : null}
-      {library.isError ? <ErrorState onRetry={() => library.refetch()} /> : null}
-      {!library.isLoading && !library.isError && !filteredItems.length ? (
+      {!hasLibraryData && library.isPending && !library.isPaused ? <View style={styles.sharedInset}><LoadingSkeleton /></View> : null}
+      {!hasLibraryData && library.isPaused ? <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.textMuted }]}>{PIN_LIST_OFFLINE_MESSAGE}</Text> : null}
+      {!hasLibraryData && library.isError ? <ErrorState message="라이브러리를 불러오지 못했어요. 다시 시도해 주세요." /> : null}
+      {hasLibraryData && !library.isError && !filteredItems.length ? (
         <EmptyState {...emptyState} />
       ) : null}
 
@@ -980,10 +1021,18 @@ const styles = StyleSheet.create({
   pageHeader: {
     paddingBottom: spacing.xs
   },
+  pageTitleRow: {
+    alignItems: "center", flexDirection: "row", gap: spacing.sm, minHeight: 44
+  },
   pageTitle: {
     ...typography.display,
-    color: colors.text
+    color: colors.text, flex: 1, minWidth: 0
   },
+  readRecoveryButton: {
+    minHeight: 44, minWidth: 44, justifyContent: "center", paddingHorizontal: spacing.sm,
+    borderRadius: radius.md, backgroundColor: colors.surfaceMuted
+  },
+  readRecoveryText: { ...typography.caption, color: colors.textMuted },
   sharedInset: {
     marginHorizontal: -spacing.lg
   },

@@ -5,6 +5,13 @@
 
 
 
+## 일반 서재의 상태 필터·작품 복귀와 조회 복구 (docs/148, 2026-11-28)
+- 일반 서재 갱신 실패의 목록 밀림과 재시도 초점 유실,상세 새로고침 뒤 오류 복귀의 위치 소모를 보완했다.
+- [148](148_library_status_return_recovery_fixes_spec.md): 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.
+- 상태 필터/검색·기존 복원/집계·기존20항목과 인덱스·117/출시/추천 제외 결정을 보존한다.
+- 증거: /private/var/folders/zd/0crxd_2n6hg9wg11kn9b04jw0000gn/T/scenenote-libraryflow148-qss1mgoc/evidence.
+- CH0 종료2/4 유지;실기기/실DB·paused 오프라인은 미확인,새 후속 계획은 만들지 않았다.
+
 ## 배우 상세의 서재 상태·감상 요약과 작품 왕복 (docs/147, 2026-11-28)
 - 등록 ACK 뒤 서재 GET 전 같은 작품의 상태변경/제거가 실제 행 ID를 쓰도록 연결하고 실패 복구를 보완했다.
 - [147](147_person_library_status_return_fixes_spec.md): 합성13동선·후보2338/원본2349 test/type/lint·격리 export 통과;실제commit 검사는 증거에 기록한다.

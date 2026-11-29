@@ -146,6 +146,8 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 | `confirmDestructive`, `confirmDiscard` | `src/utils/` | 확인 창(UI-6.1) |
 | `useModalFocus` | `src/hooks/useModalFocus.ts` | 모달 포커스(웹 Tab 가두기·닫을 때 포커스 복귀, 앱 접근성 포커스) |
 | `useDebouncedValue` | `src/hooks/useDebouncedValue.ts` | 입력 디바운스(검색 300ms) |
+| `ReadRetryButton` | `src/components/common/ReadRetryButton.tsx` | 이전 데이터를 보여 주는 중의 다시 불러오기(높이 44·알약, 문구는 `getReadRetryCopy`) |
+| `moveFocusIfInside` | `src/utils/webFocus.ts` | 웹에서 누른 버튼이 사라질 때 키보드 초점 옮기기 |
 
 ---
 

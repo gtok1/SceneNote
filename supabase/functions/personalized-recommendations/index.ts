@@ -1,6 +1,8 @@
 import { decodeTasteFillCursor, deriveTasteFillQueries, encodeTasteFillCursor, initializeTasteFillProgress, selectTasteFillItems, shouldPrefetchTasteFill, planTasteFill, recommendationScanBudget } from "../_shared/recommendationTasteFill.ts";
 import { readAllRows } from "../_shared/readAllRows.ts";
 import {
+  getKstDateKey,
+  getKstMonthKey,
   hasKoreanDisplayTitle,
   scanRecommendationCatalog,
   type RecommendationProvider,
@@ -17,7 +19,7 @@ import {
   type RecommendationFeedbackAction,
   type RecommendationMediaType
 } from "../_shared/recommendationEngine.ts";
-import { scanLatestRecommendationCatalog } from "../_shared/recommendationLatestCatalog.ts";
+import { createLatestRecommendationStreams, scanLatestRecommendationCatalog, type LatestRecommendationRequest } from "../_shared/recommendationLatestCatalog.ts";
 import {
   collectRecommendationImpressionIdentityKeys,
   createRecommendationImpressionRows,
@@ -178,24 +180,68 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  const earlyPageController = new AbortController();
+  const earlyPageSignal = AbortSignal.any([req.signal, earlyPageController.signal]);
   try {
+    const { discoveryFilters, mediaType, cursor, discoveryMode } = validated.value;
+    const firstPageDate = discoveryMode === "latest" && !cursor && discoveryFilters.year === undefined
+      ? new Date() : undefined;
+    const earlyPages = new Map<string, ReturnType<typeof fetchRecommendationProviderPage>>();
+    let earlyScanStartedAt: number | undefined;
+    let cacheReads = 0;
+    let cacheHits = 0;
+    let publicProviderCache: RecommendationCache | undefined;
+    const getProviderCache = () => publicProviderCache ??= createPublicProviderCache(requestDeadline, (hit) => {
+      cacheReads++;
+      if (hit) cacheHits++;
+    });
+
+    const libraryPromise = readAllRows((from, to) => userClient
+      .from("user_library_items")
+      .select(
+        "id,content_id,status,status_flags,watch_count,contents(id,content_type,source_api,source_id,title_primary,title_original,air_year,air_date,content_external_ids(api_source,external_id,media_type),content_genres(genres(name)),content_themes(family,key,label,centrality,source,source_key),seasons(episode_count))"
+      )
+      .eq("user_id", user.id)
+      .order("id")
+      .range(from, to), { rowKey: row => (row as { id?: string }).id }).then(result => {
+      if (result.error) earlyPageController.abort();
+      return result;
+    });
+    const feedbackPromise = readAllRows((from, to) => userClient
+      .from("user_content_feedback")
+      .select("id,target_type,target_key,action,weight,source_content_id,updated_at")
+      .eq("user_id", user.id)
+      .order("target_type")
+      .order("target_key")
+      .order("action")
+      .range(from, to), { rowKey: row => (row as { id?: string }).id });
+
+    if (firstPageDate) {
+      // Start only the raw public pages the first scan already needs. The
+      // account's library and impressions still gate verification and ranking.
+      void feedbackPromise.then(result => {
+        if (result.error || earlyPageSignal.aborted || Date.now() >= requestDeadline) return;
+        const filters = userRecommendationFiltersFromFeedback((result.data ?? []) as RecommendationFeedback[]);
+        const streams = createLatestRecommendationStreams(mediaType, discoveryFilters, filters);
+        if (!streams.length) return;
+        const cache = getProviderCache();
+        const asOfDate = getKstDateKey(firstPageDate);
+        const month = getKstMonthKey(firstPageDate);
+        earlyScanStartedAt = Date.now();
+        for (const { provider, lane } of streams) {
+          const request: LatestRecommendationRequest = { provider, lane, month, page: 1, asOfDate };
+          const page = fetchRecommendationProviderPage(request, {
+            filters, discoveryFilters, cache, deadlineMs: requestDeadline, ordering: "latest", latestLane: lane, signal: earlyPageSignal
+          });
+          earlyPages.set(latestPageKey(request), page);
+          // The account reads may fail before the scanner consumes this promise.
+          void page.catch(() => {});
+        }
+      }).catch(() => {});
+    }
+
     const [libraryResult, feedbackResult, recentSeenIds] = await Promise.all([
-      readAllRows((from, to) => userClient
-        .from("user_library_items")
-        .select(
-          "id,content_id,status,status_flags,watch_count,contents(id,content_type,source_api,source_id,title_primary,title_original,air_year,air_date,content_external_ids(api_source,external_id,media_type),content_genres(genres(name)),content_themes(family,key,label,centrality,source,source_key),seasons(episode_count))"
-        )
-        .eq("user_id", user.id)
-        .order("id")
-        .range(from, to), { rowKey: row => (row as { id?: string }).id }),
-      readAllRows((from, to) => userClient
-        .from("user_content_feedback")
-        .select("id,target_type,target_key,action,weight,source_content_id,updated_at")
-        .eq("user_id", user.id)
-        .order("target_type")
-        .order("target_key")
-        .order("action")
-        .range(from, to), { rowKey: row => (row as { id?: string }).id }),
+      libraryPromise, feedbackPromise,
       loadRecentSeenIdentityKeys(userClient, user.id)
     ]);
 
@@ -223,42 +269,11 @@ Deno.serve(async (req: Request) => {
           .flatMap((item) => [item.target_key, item.source_content_id ?? ""])
       ].map(normalizeRecommendationIdentityKey).filter(Boolean)
     );
-    // Cache only public provider metadata. Account filters and ranking are
-    // applied below on every request; user records still use the RLS client.
-    const cacheClient = createAdminClient();
-    const persistentProviderCache = createPersistentRecommendationCache({
-      async read(key, source) {
-        const { data, error } = await cacheClient.from("external_search_cache")
-          .select("response_json,expires_at")
-          .eq("query_hash", key).eq("source", source)
-          .gt("expires_at", new Date().toISOString()).maybeSingle();
-        if (error) throw error;
-        return data ? { value: data.response_json, expiresAt: data.expires_at } : null;
-      },
-      async write(key, source, value, expiresAt) {
-        const { error } = await cacheClient.from("external_search_cache").upsert({
-          query_hash: key, query_text: key, source,
-          response_json: value, expires_at: expiresAt
-        }, { onConflict: "query_hash,source" });
-        if (error) throw error;
-      }
-    }, Date.now, 800, requestDeadline);
-    let cacheReads = 0;
-    let cacheHits = 0;
-    const providerCache: RecommendationCache = {
-      async get<T>(key: string, source: Parameters<RecommendationCache["get"]>[1]): Promise<T | null> {
-        cacheReads += 1;
-        const value = await persistentProviderCache.get<T>(key, source);
-        if (value !== null) cacheHits += 1;
-        return value;
-      },
-      set: persistentProviderCache.set
-    };
+    const providerCache = getProviderCache();
     const budget = recommendationScanBudget({ hasCursor: Boolean(validated.value.cursor), discoveryMode: validated.value.discoveryMode });
     let keywordLookupLimited = false;
     const keywordLookupBudget = { remaining: budget.keywordLookups };
-    const scanStartedAt = Date.now();
-    const discoveryFilters = validated.value.discoveryFilters;
+    const scanStartedAt = earlyScanStartedAt ?? Date.now();
     const needsKeywordLookup = (candidate: RecommendationCandidate) =>
       createRecommendationIdentityAliases(candidate)
         .every((identity) => !keywordLookupExclusions.has(normalizeRecommendationIdentityKey(identity)));
@@ -295,9 +310,11 @@ Deno.serve(async (req: Request) => {
       const setupDoneAt = Date.now();
       const catalogStartedAt = Date.now();
       const result = await scanLatestRecommendationCatalog(
-        request => fetchRecommendationProviderPage(request, { filters, discoveryFilters, cache: providerCache, deadlineMs: requestDeadline, ordering: "latest", latestLane: request.lane }),
+        request => earlyPages.get(latestPageKey(request)) ?? fetchRecommendationProviderPage(request, {
+          filters, discoveryFilters, cache: providerCache, deadlineMs: requestDeadline, ordering: "latest", latestLane: request.lane
+        }),
         {
-          limit: validated.value.limit, mediaType: validated.value.mediaType, discoveryFilters,
+          limit: validated.value.limit, mediaType: validated.value.mediaType, discoveryFilters, now: firstPageDate,
           cursor: validated.value.cursor, excludeIds: [...validated.value.excludeIds, ...recentSeenIds],
           libraryItems, feedback, libraryContext, profile, candidateFilter, scopeKey: user.id,
           knownCandidateFilter: candidate => filterRecommendationsForUser([candidate], { excludedThemeKeys: [], excludedGenres: filters.excludedGenres }).length > 0,
@@ -496,8 +513,43 @@ Deno.serve(async (req: Request) => {
       "RECOMMENDATION_FAILED",
       error instanceof Error ? error.message : "Failed to build personalized recommendations"
     );
+  } finally {
+    earlyPageController.abort();
   }
 });
+
+function latestPageKey({ provider, lane, month, page, asOfDate }: LatestRecommendationRequest): string {
+  return JSON.stringify([provider, lane, month, page, asOfDate]);
+}
+
+function createPublicProviderCache(deadline: number, onLookup: (hit: boolean) => void): RecommendationCache {
+  // Only supplier metadata is shared. The account's feedback and ranks stay in the request.
+  const client = createAdminClient();
+  const cache = createPersistentRecommendationCache({
+    async read(key, source) {
+      const { data, error } = await client.from("external_search_cache")
+        .select("response_json,expires_at")
+        .eq("query_hash", key).eq("source", source)
+        .gt("expires_at", new Date().toISOString()).maybeSingle();
+      if (error) throw error;
+      return data ? { value: data.response_json, expiresAt: data.expires_at } : null;
+    },
+    async write(key, source, value, expiresAt) {
+      const { error } = await client.from("external_search_cache").upsert({
+        query_hash: key, query_text: key, source, response_json: value, expires_at: expiresAt
+      }, { onConflict: "query_hash,source" });
+      if (error) throw error;
+    }
+  }, Date.now, 800, deadline);
+  return {
+    async get<T>(key: string, source: Parameters<RecommendationCache["get"]>[1]): Promise<T | null> {
+      const value = await cache.get<T>(key, source);
+      onLookup(value !== null);
+      return value;
+    },
+    set: cache.set
+  };
+}
 
 function validateRequest(
   value: PersonalizedRecommendationRequest

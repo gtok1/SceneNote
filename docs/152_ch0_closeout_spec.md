@@ -5,6 +5,12 @@
 대상 브랜치 기준: main (`8f46b7d`) + 미커밋 27항목(이 명세 포함)
 선행 문서: [00 작업 방향 가이드](00_work_chapters.md), [129 챕터 운영 도입](129_chapter_workflow_adoption_spec.md), [110 묶음 커밋·게이트](110_release_prep_cleanup_spec.md) 6.1·6.3, [117 직접 등록](117_private_manual_content_registration_spec.md), [00 UI 스타일 규칙](00_ui_style_rules.md)
 
+> **취소(2026-11-29). 이 문서를 실행하지 않는다.**
+> - 사람 지시와 어긋났다. 커밋은 사람이 하고, 개선은 승인 없이 진행한다.
+> - 이미 실행된 커밋 중 R1~R7(남은 변경 커밋, 117 진입 숨김)은 유지한다.
+> - R8(가이드·AGENTS·작성 패턴·검사 정정)은 [153](153_implementation_convergence_fixes_spec.md)에서 되돌린다.
+> - 아래 본문은 기록으로만 남긴다.
+
 이 문서는 작업 방식 정정과 CH0 마무리 실행 지시다. 제품 동작 변경은 D-2(직접 등록 진입 숨김) 하나뿐이다.
 
 ## 1. 문제 정의

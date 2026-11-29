@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import {
@@ -229,10 +230,7 @@ export function EpisodeProgressCard({
       {!completedMode && (choiceInfo !== null || showReadRetry) ? (
         <View style={styles.availabilityInfo}>
           <Text accessibilityLiveRegion="polite" style={styles.availabilityText}>{choiceInfo}</Text>
-          {showReadRetry ? <Pressable accessibilityRole="button" accessibilityLabel="공개 회차 다시 불러오기"
-            aria-busy={availability.readState.isFetching} onPress={() => void retryRead()} style={styles.quickButton}>
-            <Text style={styles.availabilityText}>{availability.readState.isFetching ? "불러오는 중…" : availability.readState.isError ? "다시 시도" : "다시 불러오기"}</Text>
-          </Pressable> : null}
+          {showReadRetry ? <ReadRetryButton subject="공개 회차" isFetching={availability.readState.isFetching} onPress={() => void retryRead()} compact isError={availability.readState.isError} style={{ alignItems: "center" }} /> : null}
         </View>
       ) : null}
 

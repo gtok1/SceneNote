@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { EXTENDED_FEATURES_ENABLED, SHARE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -335,11 +336,7 @@ export default function ProfileScreen() {
             {stats.isError ? <Text accessibilityLiveRegion="polite" style={styles.summaryNotice}>
               {stats.data === undefined ? "핀 수를 확인하지 못했어요. 다시 불러와 주세요." : "최신 핀 수를 불러오지 못했어요. 이전 집계를 표시해요."}
             </Text> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="감상 기록 다시 불러오기"
-              aria-busy={summaryFetching} onPress={refreshSummary}
-              style={({ pressed }) => [styles.summaryRetry, summaryFetching ? styles.actionDisabled : null, pressed ? styles.actionDisabled : null]}>
-              <Text style={styles.summaryRetryText}>{summaryFetching ? "감상 기록 불러오는 중…" : "감상 기록 다시 불러오기"}</Text>
-            </Pressable>
+            <ReadRetryButton subject="감상 기록" isFetching={summaryFetching} onPress={refreshSummary} />
           </View>
           {library.isLoading && !library.data ? (
             <ProfileSkeleton layout={layout} />
@@ -485,8 +482,6 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   summaryRead: { alignItems: "flex-start", gap: spacing.sm },
   summaryNotice: { ...typography.caption, color: colors.textMuted },
-  summaryRetry: { minHeight: 44, justifyContent: "center", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  summaryRetryText: { ...typography.label, color: colors.primary },
   screenTitle: {
     ...typography.display,
     color: colors.text

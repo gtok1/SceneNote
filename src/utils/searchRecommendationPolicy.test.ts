@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test, { it } from "node:test";
 import * as recommendationPolicyContract from "./searchRecommendationPolicy";
 import { EXTENDED_FEATURES_ENABLED, SEARCH_RECOMMENDATIONS_ENABLED } from "../constants/features";
-import { canRunSearchRecommendations, createRecommendationRequestScope, recommendationProviderError, searchSeasonIdentity } from "./searchRecommendationPolicy";
+import { getSearchRecommendationAvailability, createRecommendationRequestScope, recommendationProviderError, searchSeasonIdentity } from "./searchRecommendationPolicy";
 import { getSearchGalleryLayout } from "./recommendationLayout";
 import { parseSearchIntent, SIMILAR_SEARCH_EXAMPLES } from "./similarSearchIntent";
 
-const ready = { enabled: SEARCH_RECOMMENDATIONS_ENABLED, signedIn: true, focused: true, online: true, libraryReady: true, query: "", similarityMode: false };
+const ready = { enabled: SEARCH_RECOMMENDATIONS_ENABLED, signedIn: true, focused: true, online: true, libraryStatus: "success" as const, query: "", similarityMode: false };
 test("REG-P0-037 / SRR-01·02: 빈 검색은 개인화, 한 글자는 추천을 요청하지 않는다 (22번 명세로 기대 변경)", () => {
-  for (const query of ["", " ", "\n\t"]) assert.equal(canRunSearchRecommendations({...ready, query}), true);
-  for (const query of ["한", "한자와나오키", "도깨비 같은 드라마"]) assert.equal(canRunSearchRecommendations({...ready, query}), false);
+  for (const query of ["", " ", "\n\t"]) assert.equal(getSearchRecommendationAvailability({...ready, query}).canRequest, true);
+  for (const query of ["한", "한자와나오키", "도깨비 같은 드라마"]) assert.equal(getSearchRecommendationAvailability({...ready, query}).canRequest, false);
 });
 test("SRR-03·05·06: 제목 내부 와/과를 유사 검색으로 오인하지 않고 예시/최근 질의를 같은 parser로 해석", () => {
   for (const query of ["한자와나오키", "한자와 나오키 시즌 2", "신과 함께", "너와 나"]) assert.equal(parseSearchIntent(query).mode, "keyword");
@@ -20,8 +20,14 @@ test("SRR-03·05·06: 제목 내부 와/과를 유사 검색으로 오인하지 
   assert.equal(season.mode === "similarity" && season.anchorText, "한자와 나오키 시즌 2");
 });
 test("SRR-16·17: 인증/라이브러리/연결/화면/모드가 비활성이면 개인화 부수효과도 중단", () => {
-  for (const key of ["signedIn", "focused", "online", "libraryReady", "enabled"] as const) assert.equal(canRunSearchRecommendations({...ready,[key]: false}), false);
-  assert.equal(canRunSearchRecommendations({...ready,similarityMode:true}), false);
+  const inactive = { canRequest: false, canInteract: false };
+  for (const key of ["signedIn", "focused", "online", "enabled"] as const) assert.deepEqual(getSearchRecommendationAvailability({...ready,[key]: false}), inactive);
+  assert.deepEqual(getSearchRecommendationAvailability({...ready,similarityMode:true}), inactive);
+  assert.deepEqual(getSearchRecommendationAvailability({ ...ready, libraryStatus: "error" }), inactive);
+});
+test("라이브러리 첫 조회 중에는 추천을 요청할 수 있고 확인이 끝나면 이어 찾기를 시작할 수 있다", () => {
+  assert.deepEqual(getSearchRecommendationAvailability({ ...ready, libraryStatus: "pending" }), { canRequest: true, canInteract: false });
+  assert.deepEqual(getSearchRecommendationAvailability(ready), { canRequest: true, canInteract: true });
 });
 test("SRR-17: 이전 활성화의 요청 취소와 다음 계정의 독립 수명", async () => {
   const old = createRecommendationRequestScope();
@@ -78,7 +84,7 @@ it("cached recommendation completion survives a disabled request after library r
   const oldRequest = createRecommendationRequestScope();
   oldRequest.close();
   const disabledRequest = createRecommendationRequestScope();
-  assert.equal(canRunSearchRecommendations({ ...ready, libraryReady: false }), false);
+  assert.equal(getSearchRecommendationAvailability({ ...ready, libraryStatus: "error" }).canInteract, false);
   assert.equal(recommendationPolicyContract.canEditCachedRecommendationFeed({
     userId: "user-a", currentUserId: "user-a", cacheIdentity: "feed-a", currentCacheIdentity: "feed-a", scopeActive: disabledRequest.isActive()
   }), true);

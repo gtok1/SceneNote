@@ -28,6 +28,7 @@ export interface RecommendationProviderOptions {
   discoveryFilters?: DiscoveryFilterInput;
   cache?: RecommendationCache;
   deadlineMs?: number;
+  signal?: AbortSignal;
   ordering?: "latest";
   latestLane?: string;
 }
@@ -154,10 +155,13 @@ const TMDB_KEYWORD_CACHE_MAX_ENTRIES = 2_000;
 const TMDB_KEYWORD_CONCURRENCY = 8;
 export const TMDB_RECOMMENDATION_KEYWORD_LOOKUP_LIMIT = 8;
 
-const providerPageCache = new Map<
-  string,
-  { expiresAt: number; promise: Promise<LaneProviderPage> }
->();
+interface ProviderPageCacheEntry {
+  expiresAt: number;
+  promise: Promise<LaneProviderPage>;
+  inFlight?: { controller: AbortController; consumers: number };
+}
+
+const providerPageCache = new Map<string, ProviderPageCacheEntry>();
 const animeLocalizationCache = new Map<
   string,
   { expiresAt: number; promise: Promise<TmdbTvItem[]> }
@@ -421,6 +425,7 @@ export function fetchRecommendationProviderPage(
   request: RecommendationProviderRequest,
   options: RecommendationProviderOptions = {}
 ): Promise<RecommendationProviderPage<CatalogRecommendationCandidate>> {
+  if (options.signal?.aborted) return Promise.reject(options.signal.reason);
   if (!canFetchRecommendationProvider(request.provider, options.discoveryFilters, options.filters)) {
     return Promise.resolve({ items: [], hasMore: false });
   }
@@ -468,41 +473,85 @@ async function getCachedProviderPage(
     if (entry.expiresAt <= now) providerPageCache.delete(cacheKey);
   }
   const cached = providerPageCache.get(key);
-  if (cached && cached.expiresAt > now) return withinDeadline(() => cached.promise, options.deadlineMs);
+  if (cached && cached.expiresAt > now) return waitForProviderPage(key, cached, options.signal, options.deadlineMs);
 
-  const promise = (async () => {
-    const persisted = await readPersisted<PersistedProviderPage>(options.cache, key, source, options.deadlineMs);
-    if (persisted && persisted.expiresAt > Date.now()) {
-      if (!persisted.page) throw new Error("RECOMMENDATION_PROVIDER_RECENTLY_UNAVAILABLE");
-      if (Array.isArray(persisted.page.items) && typeof persisted.page.hasMore === "boolean") {
-        const entry = providerPageCache.get(key);
-        if (entry) entry.expiresAt = persisted.expiresAt;
-        return persisted.page;
+  // A speculative fetch can be shared, but its transport belongs to all current
+  // consumers together. One account's canceled wait must not fail another.
+  const inFlight = options.signal ? { controller: new AbortController(), consumers: 0 } : undefined;
+  const signal = inFlight?.controller.signal;
+  const entry: ProviderPageCacheEntry = {
+    expiresAt: now + PROVIDER_CACHE_TTL_MS,
+    inFlight,
+    promise: Promise.resolve().then(async () => {
+      try {
+        const persisted = await readPersisted<PersistedProviderPage>(options.cache, key, source, options.deadlineMs, signal);
+        signal?.throwIfAborted();
+        if (persisted && persisted.expiresAt > Date.now()) {
+          if (!persisted.page) throw new Error("RECOMMENDATION_PROVIDER_RECENTLY_UNAVAILABLE");
+          if (Array.isArray(persisted.page.items) && typeof persisted.page.hasMore === "boolean") {
+            entry.expiresAt = persisted.expiresAt;
+            return persisted.page;
+          }
+        }
+        try {
+          const page = await fetchUncachedProviderPage(request, { ...options, signal });
+          signal?.throwIfAborted();
+          await writePersisted(options.cache, key, source, {
+            page, expiresAt: Date.now() + PROVIDER_CACHE_TTL_MS
+          }, PROVIDER_CACHE_TTL_MS, options.deadlineMs, signal);
+          return page;
+        } catch (error) {
+          if (signal?.aborted || isDeadlineError(error)) throw error;
+          await writePersisted(options.cache, key, source, {
+            page: null, expiresAt: Date.now() + PROVIDER_FAILURE_TTL_MS
+          }, PROVIDER_FAILURE_TTL_MS, options.deadlineMs, signal);
+          throw error;
+        }
+      } catch (error) {
+        if (signal?.aborted || isDeadlineError(error)) {
+          if (providerPageCache.get(key) === entry) providerPageCache.delete(key);
+        } else {
+          entry.expiresAt = Date.now() + PROVIDER_FAILURE_TTL_MS;
+        }
+        inFlight?.controller.abort();
+        throw error;
+      } finally {
+        entry.inFlight = undefined;
       }
-    }
-    try {
-      const page = await fetchUncachedProviderPage(request, options);
-      await writePersisted(options.cache, key, source, {
-        page, expiresAt: Date.now() + PROVIDER_CACHE_TTL_MS
-      }, PROVIDER_CACHE_TTL_MS, options.deadlineMs);
-      return page;
-    } catch (error) {
-      if (isDeadlineError(error)) throw error;
-      await writePersisted(options.cache, key, source, {
-        page: null, expiresAt: Date.now() + PROVIDER_FAILURE_TTL_MS
-      }, PROVIDER_FAILURE_TTL_MS, options.deadlineMs);
-      throw error;
-    }
-  })();
-  providerPageCache.set(key, { expiresAt: now + PROVIDER_CACHE_TTL_MS, promise });
+    })
+  };
+  // An immediate abort can detach before the first waiter observes the promise.
+  if (inFlight) void entry.promise.catch(() => {});
+  providerPageCache.set(key, entry);
   trimProviderCache();
+  return waitForProviderPage(key, entry, options.signal);
+}
+
+async function waitForProviderPage(
+  key: string,
+  entry: ProviderPageCacheEntry,
+  signal?: AbortSignal,
+  deadlineMs?: number
+): Promise<LaneProviderPage> {
+  const inFlight = entry.inFlight;
+  if (!inFlight) return withinDeadline(() => entry.promise, deadlineMs, signal);
+
+  inFlight.consumers++;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (--inFlight.consumers === 0 && entry.inFlight === inFlight) {
+      if (providerPageCache.get(key) === entry) providerPageCache.delete(key);
+      inFlight.controller.abort();
+    }
+  };
+  signal?.addEventListener("abort", release, { once: true });
   try {
-    return await promise;
-  } catch (error) {
-    const entry = providerPageCache.get(key);
-    if (isDeadlineError(error)) providerPageCache.delete(key);
-    else if (entry) entry.expiresAt = Date.now() + PROVIDER_FAILURE_TTL_MS;
-    throw error;
+    return await withinDeadline(() => entry.promise, deadlineMs, signal);
+  } finally {
+    signal?.removeEventListener("abort", release);
+    release();
   }
 }
 
@@ -526,7 +575,9 @@ async function fetchTmdbDramaMonth(
   const genres = eligibleDiscoveryGenres(discovery.genres, options.filters);
   const nativeIds = [...new Set(genres.map((genre) => tmdbIncludedGenreId(genre, "tv")).filter((id): id is number => typeof id === "number" && id !== 16))];
   const keywordGenres = genres.filter((genre) => TMDB_TV_KEYWORD_GENRES.has(genre));
-  const keywordEntries = await Promise.all(keywordGenres.map(async (genre) => ({ genre, id: await resolveTmdbDiscoveryGenreKeyword(genre, options.cache, options.deadlineMs) })));
+  const keywordEntries = await withinDeadline(() => Promise.all(keywordGenres.map(async (genre) => ({
+    genre, id: await resolveTmdbDiscoveryGenreKeyword(genre, options.cache, options.deadlineMs)
+  }))), undefined, options.signal);
   const verified = keywordEntries.filter((entry): entry is { genre: string; id: number } => entry.id !== null);
   // Genre-ID and keyword predicates cannot express OR across TMDB parameters.
   // At most two discover lanes provide that union without a country/genre cross product.
@@ -549,7 +600,7 @@ async function fetchTmdbDramaMonth(
     url.searchParams.set("without_genres", [...new Set([16, ...tmdbExcludedGenreIds(options.filters)])].join(","));
     setTmdbKeywordExclusions(url, options.filters);
     const headers = applyTmdbAuth(url, apiKey);
-    const payload = await fetchJson<TmdbPage<TmdbTvItem>>(url.toString(), { headers }, 5_000, options.deadlineMs);
+    const payload = await fetchJson<TmdbPage<TmdbTvItem>>(url.toString(), { headers, signal: options.signal }, 5_000, options.deadlineMs);
     const items = (payload.results ?? [])
       .map((item, index) => normalizeTmdbDrama(item, request, index, discovery.countries.length > 0, discovery.genres.length > 0))
       .filter((item): item is CatalogRecommendationCandidate => Boolean(item))
@@ -588,7 +639,7 @@ async function fetchTmdbMovieMonth(
   setTmdbKeywordExclusions(url, options.filters);
 
   const headers = applyTmdbAuth(url, apiKey);
-  const payload = await fetchJson<TmdbPage<TmdbMovieItem>>(url.toString(), { headers }, 5_000, options.deadlineMs);
+  const payload = await fetchJson<TmdbPage<TmdbMovieItem>>(url.toString(), { headers, signal: options.signal }, 5_000, options.deadlineMs);
   const items = (payload.results ?? [])
     .map((item, index) => normalizeTmdbMovie(item, request, index, discovery.countries))
     .filter((item): item is CatalogRecommendationCandidate => Boolean(item))
@@ -619,6 +670,7 @@ async function fetchAniListMonth(
     fetchJson<{ data?: Record<string, NonNullable<AniListPage["data"]>["Page"]>; errors?: { message?: string }[] }>(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: options.signal,
       body: JSON.stringify({
         query: buildAniListMonthQuery(genreLanes, optionalVariables, options.ordering),
         variables: {
@@ -1033,12 +1085,14 @@ async function readPersisted<T>(
   cache: RecommendationCache | undefined,
   key: string,
   source: "tmdb" | "anilist",
-  deadlineMs?: number
+  deadlineMs?: number,
+  signal?: AbortSignal
 ): Promise<T | null> {
   if (!cache) return null;
   try {
-    return await withinDeadline(() => cache.get<T>(key, source), deadlineMs);
+    return await withinDeadline(() => cache.get<T>(key, source), deadlineMs, signal);
   } catch (error) {
+    signal?.throwIfAborted();
     if (!isDeadlineError(error)) console.warn("Recommendation provider cache read failed");
     return null;
   }
@@ -1050,12 +1104,14 @@ async function writePersisted<T>(
   source: "tmdb" | "anilist",
   value: T,
   ttlMs: number,
-  deadlineMs?: number
+  deadlineMs?: number,
+  signal?: AbortSignal
 ): Promise<void> {
   if (!cache) return;
   try {
-    await withinDeadline(() => cache.set(key, source, value, ttlMs), deadlineMs);
+    await withinDeadline(() => cache.set(key, source, value, ttlMs), deadlineMs, signal);
   } catch (error) {
+    signal?.throwIfAborted();
     if (!isDeadlineError(error)) console.warn("Recommendation provider cache write failed");
   }
 }
@@ -1092,12 +1148,14 @@ function applyTmdbAuth(url: URL, apiKeyOrToken: string): HeadersInit {
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 5_000, deadlineMs?: number): Promise<T> {
+  init?.signal?.throwIfAborted();
   const remainingMs = remainingTime(deadlineMs);
   if (remainingMs <= 0) throw deadlineError();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.min(timeoutMs, remainingMs));
   try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
+    const signal = init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
+    const response = await fetch(url, { ...init, signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return (await response.json()) as T;
   } catch (error) {
@@ -1120,20 +1178,29 @@ function isDeadlineError(error: unknown): boolean {
   return error instanceof Error && error.message === "RECOMMENDATION_PROVIDER_DEADLINE";
 }
 
-async function withinDeadline<T>(task: () => Promise<T>, deadlineMs?: number): Promise<T> {
+async function withinDeadline<T>(task: () => Promise<T>, deadlineMs?: number, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
   const remainingMs = remainingTime(deadlineMs);
   if (remainingMs <= 0) throw deadlineError();
-  if (!Number.isFinite(remainingMs)) return task();
+  if (!signal && !Number.isFinite(remainingMs)) return task();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   try {
-    return await Promise.race([
-      task(),
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(deadlineError()), remainingMs);
-      })
-    ]);
+    const limit = new Promise<never>((_resolve, reject) => {
+      if (Number.isFinite(remainingMs)) timer = setTimeout(() => reject(deadlineError()), remainingMs);
+      if (signal) {
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+    });
+    const operation = Promise.resolve().then(() => {
+      signal?.throwIfAborted();
+      return task();
+    });
+    return await Promise.race([operation, limit]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
 }
 

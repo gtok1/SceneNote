@@ -71,13 +71,15 @@ export type RecommendationRefillResult = "refilled" | "pending" | "exhausted" | 
 
 const INITIAL_LOADING_DEADLINE_MS = 15_000;
 const MUTATION_LOADING_DEADLINE_MS = 15_000;
+const EMPTY_LIBRARY_ITEMS: readonly LibraryListItem[] = [];
 export function usePersonalizedRecommendations(
   mediaType: MediaTypeFilter,
-  libraryItems: readonly LibraryListItem[],
-  options: DiscoveryFilterInput & { enabled?: boolean; exclusions?: RecommendationExclusions; additionsInFlight?: boolean; retainedIds?: readonly string[] } = {}
+  verifiedLibraryItems: readonly LibraryListItem[] | undefined,
+  options: DiscoveryFilterInput & { canRequest: boolean; canInteract: boolean; exclusions?: RecommendationExclusions; additionsInFlight?: boolean; retainedIds?: readonly string[] }
 ) {
   const user = useAuthStore((state) => state.user);
   const queryClient = useQueryClient();
+  const libraryItems = verifiedLibraryItems ?? EMPTY_LIBRARY_ITEMS;
   const exclusions = options.exclusions;
   const exclusionIdentity = recommendationExclusionSignature(exclusions);
   const discoveryFilters = useMemo(() => normalizeDiscoveryFilters({ year: options.year, genre: options.genre, country: options.country, genres: options.genres, countries: options.countries, mediaTypes: options.mediaTypes }), [options.year, options.genre, options.country, options.genres, options.countries, options.mediaTypes]);
@@ -89,13 +91,16 @@ export function usePersonalizedRecommendations(
   const cacheIdentity = JSON.stringify(cacheKey);
   const currentCacheIdentity = useRef(cacheIdentity);
   currentCacheIdentity.current = cacheIdentity;
-  const enabled = Boolean(user && (options.enabled ?? true));
+  const requestEnabled = Boolean(user && options.canRequest);
+  const interactionEnabled = Boolean(user && options.canInteract);
   // Each user/filter/activation receives a distinct request lifetime.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const scope = useMemo(() => createRecommendationRequestScope(), [cacheIdentity, enabled]);
+  const scope = useMemo(() => createRecommendationRequestScope(), [cacheIdentity, requestEnabled]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
-  const isCurrent = () => enabled && scope.isActive() && currentScope.current === scope;
+  const currentInteractionEnabled = useRef(interactionEnabled);
+  currentInteractionEnabled.current = interactionEnabled;
+  const isCurrent = () => currentInteractionEnabled.current && scope.isActive() && currentScope.current === scope;
   const canEditCachedFeed = () => canEditCachedRecommendationFeed({
     userId: user?.id,
     currentUserId: useAuthStore.getState().user?.id,
@@ -105,8 +110,8 @@ export function usePersonalizedRecommendations(
   });
   useEffect(() => () => {
     scope.close();
-    if (enabled) void queryClient.cancelQueries({ queryKey: cacheKey, exact: true });
-  }, [scope, enabled, queryClient, cacheKey]);
+    if (requestEnabled) void queryClient.cancelQueries({ queryKey: cacheKey, exact: true });
+  }, [scope, requestEnabled, queryClient, cacheKey]);
   const [timedOutCacheIdentity, setTimedOutCacheIdentity] = useState<string | null>(null);
   const initialLoadingTimedOut = timedOutCacheIdentity === cacheIdentity;
   const [emptyContinuationStopped, setEmptyContinuationStopped] = useState(false);
@@ -145,6 +150,7 @@ export function usePersonalizedRecommendations(
   const emptyContinuationAttempts = useRef(0);
   const emptyContinuationStartedAt = useRef<number | null>(null);
   const emptyContinuationNoProgressStreak = useRef(0);
+  const uncountedInitialPageScope = useRef<typeof scope | null>(null);
   const invocationLog = useRef<RecommendationInvocationLog>({ scope: cacheIdentity, entries: [] });
   const initialRequestReason = useRef<{ scope: string; reason: "resume" | "refresh" } | null>(null);
   const recordInvocation = (reason: RecommendationInvocationReason, identity = cacheIdentity) => {
@@ -166,6 +172,8 @@ export function usePersonalizedRecommendations(
       recordInvocation(reason);
       emptyContinuationAttempts.current = 1;
       emptyContinuationStartedAt.current = Date.now();
+      emptyContinuationNoProgressStreak.current = 0;
+      uncountedInitialPageScope.current = null;
       return getPersonalizedRecommendations(
         createRequest({
           ...discoveryFilters,
@@ -177,13 +185,13 @@ export function usePersonalizedRecommendations(
           signal
         })
       ).then((next) => {
-        if (isCurrent()) emptyContinuationNoProgressStreak.current = advanceRecommendationNoProgressStreak(
-          0, 0, countDisplayedRecommendations(next.items)
-        );
+        if (!signal.aborted && scope.isActive() && currentScope.current === scope) {
+          uncountedInitialPageScope.current = scope;
+        }
         return next;
       });
     },
-    enabled: current => enabled && !isLatestRecommendationPolicyError(current.state.error),
+    enabled: current => requestEnabled && !isLatestRecommendationPolicyError(current.state.error),
     retry: 0,
     staleTime: 10 * 60_000,
     // Cached pages include the scan cursor. Lifecycle refetches must not start
@@ -192,6 +200,9 @@ export function usePersonalizedRecommendations(
     refetchOnWindowFocus: false,
     refetchOnReconnect: false
   });
+  // The server can start its own library read immediately. Keep its candidates
+  // private to the query cache until we can verify them against the local library.
+  const verifiedData = verifiedLibraryItems === undefined ? undefined : recommendationQuery.data;
 
   const refreshMutation = useMutation({
     mutationFn: fetchMutation
@@ -217,24 +228,24 @@ export function usePersonalizedRecommendations(
   }, [cacheIdentity]);
 
   useEffect(() => {
-    if (!enabled || !recommendationQuery.isLoading || recommendationQuery.data || initialLoadingTimedOut) return;
+    if (!requestEnabled || !recommendationQuery.isLoading || recommendationQuery.data || initialLoadingTimedOut) return;
     const timeoutId = setTimeout(() => {
       setTimedOutCacheIdentity(cacheIdentity);
       void queryClient.cancelQueries({ queryKey: cacheKey, exact: true });
     }, INITIAL_LOADING_DEADLINE_MS);
     return () => clearTimeout(timeoutId);
-  }, [enabled, cacheIdentity, cacheKey, initialLoadingTimedOut, queryClient, recommendationQuery.data, recommendationQuery.isLoading]);
+  }, [requestEnabled, cacheIdentity, cacheKey, initialLoadingTimedOut, queryClient, recommendationQuery.data, recommendationQuery.isLoading]);
 
   useEffect(() => {
-    if (!enabled || !user || !recommendationQuery.data?.items.length) return;
-    const items = recommendationQuery.data.items.filter((item) =>
+    if (!interactionEnabled || !user || !verifiedData?.items.length) return;
+    const items = verifiedData.items.filter((item) =>
       (!exclusions || !isExcludedRecommendation(item, exclusions)) && matchesDiscoveryFilters(item, discoveryFilters)
     );
     rememberRecommendationSessionSeenIds(
       user.id,
       collectRecommendationSessionSeenIds(items)
     );
-  }, [enabled, recommendationQuery.data?.items, user, exclusions, discoveryFilters]);
+  }, [interactionEnabled, verifiedData?.items, user, exclusions, discoveryFilters]);
 
   const countDisplayedRecommendations = (items: readonly PersonalizedRecommendation[]) =>
     countRecommendationDisplaySlots(
@@ -322,7 +333,7 @@ export function usePersonalizedRecommendations(
       } catch (error) {
         if (!isCurrent()) return false;
         scope.release(controller);
-        setRefreshError(mediaType, toErrorMessage(error, "새 추천을 불러오지 못했습니다"));
+        setRefreshError(mediaType, toErrorMessage(error, "새 추천을 불러오지 못했어요"));
         return false;
       }
     } finally {
@@ -499,7 +510,7 @@ export function usePersonalizedRecommendations(
         if (!isCurrent()) return "failed";
         scope.release(controller);
         lastFailedRefills.current.set(mediaType, removed);
-        setRefillError(mediaType, toErrorMessage(error, "새 추천 한 작품을 불러오지 못했습니다"));
+        setRefillError(mediaType, toErrorMessage(error, "새 추천 한 작품을 불러오지 못했어요"));
         return "failed";
       }
     } finally {
@@ -675,7 +686,7 @@ export function usePersonalizedRecommendations(
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
 
-  const visibleRecommendationCount = countDisplayedRecommendations(recommendationQuery.data?.items ?? []);
+  const visibleRecommendationCount = countDisplayedRecommendations(verifiedData?.items ?? []);
   const [batchTarget, setBatchTarget] = useState(() => ({
     key: cacheIdentity, target: PERSONALIZED_RECOMMENDATION_BATCH_SIZE
   }));
@@ -715,9 +726,13 @@ export function usePersonalizedRecommendations(
     additionsInFlight: options.additionsInFlight ?? false,
     scheduled: scheduledRefillPending
   });
+  const initialPageNeedsCount = uncountedInitialPageScope.current === scope && Boolean(verifiedData);
+  const noProgressStreak = initialPageNeedsCount
+    ? advanceRecommendationNoProgressStreak(0, 0, visibleRecommendationCount)
+    : emptyContinuationNoProgressStreak.current;
   const continuationDecision = decideEmptyRecommendationContinuation({
-    unsupportedFilter: Boolean(recommendationQuery.data?.unsupported_filter),
-    hasData: Boolean(recommendationQuery.data),
+    unsupportedFilter: Boolean(verifiedData?.unsupported_filter),
+    hasData: Boolean(verifiedData),
     itemCount: visibleRecommendationCount,
     targetItemCount: visibleTarget,
     isLoading:
@@ -729,11 +744,11 @@ export function usePersonalizedRecommendations(
       refillInFlight.current ||
       loadMoreInFlight.current,
     hasError: Boolean(loadMoreErrors[mediaType]),
-    hasMore: recommendationQuery.data?.has_more ?? false,
-    nextCursor: recommendationQuery.data?.next_cursor ?? null,
-    isExhausted: recommendationQuery.data?.is_exhausted ?? false,
+    hasMore: verifiedData?.has_more ?? false,
+    nextCursor: verifiedData?.next_cursor ?? null,
+    isExhausted: verifiedData?.is_exhausted ?? false,
     continuationAttempts: emptyContinuationAttempts.current,
-    consecutiveNoProgressAttempts: emptyContinuationNoProgressStreak.current,
+    consecutiveNoProgressAttempts: noProgressStreak,
     maxContinuationAttempts: MAX_AUTOMATIC_EMPTY_RECOMMENDATION_CONTINUATIONS,
     elapsedMs:
       emptyContinuationStartedAt.current === null
@@ -746,7 +761,12 @@ export function usePersonalizedRecommendations(
     ? "stopped" : continuationDecision;
 
   useEffect(() => {
-    if (!enabled || deferAutomaticRefill) return;
+    if (!interactionEnabled || deferAutomaticRefill) return;
+    if (initialPageNeedsCount) {
+      // Use the locally eligible count, even if the response arrived first.
+      emptyContinuationNoProgressStreak.current = noProgressStreak;
+      uncountedInitialPageScope.current = null;
+    }
     if (emptyContinuationDecision === "idle") {
       // No-data loading is also idle in the shared decision function. Keep
       // the first in-flight request in this batch's six-attempt budget.
@@ -778,7 +798,7 @@ export function usePersonalizedRecommendations(
     // Mutation observers/cache updates may render before the async finally
     // releases its ref lock. Re-evaluate after settlement even when visible
     // count and decision are unchanged, so a short page cannot remain stuck.
-  }, [enabled, deferAutomaticRefill, emptyContinuationDecision, visibleRecommendationCount, visibleTarget, requestSettlementRevision, automaticInvocationAllowed, recommendationQuery.data, recommendationQuery.isFetching]);
+  }, [interactionEnabled, deferAutomaticRefill, emptyContinuationDecision, visibleRecommendationCount, visibleTarget, requestSettlementRevision, automaticInvocationAllowed, recommendationQuery.data, recommendationQuery.isFetching, initialPageNeedsCount, noProgressStreak]);
 
   const feedbackInFlight = useRef(false);
   const submitFeedback = async (
@@ -861,11 +881,12 @@ export function usePersonalizedRecommendations(
 
   return {
     ...recommendationQuery,
-    error: initialTimeoutError ?? recommendationQuery.error,
-    isError: recommendationQuery.isError || initialLoadingTimedOut,
+    data: verifiedData,
+    error: verifiedLibraryItems === undefined ? null : initialTimeoutError ?? recommendationQuery.error,
+    isError: verifiedLibraryItems !== undefined && (recommendationQuery.isError || initialLoadingTimedOut),
     refetch: retryInitial,
-    recommendations: recommendationQuery.data?.items ?? [],
-    isInitialLoading: recommendationQuery.isLoading && !initialLoadingTimedOut,
+    recommendations: verifiedData?.items ?? [],
+    isInitialLoading: requestEnabled && recommendationQuery.isLoading && !initialLoadingTimedOut,
     isRefreshing:
       refreshMutation.isPending && JSON.stringify(refreshVariables?.cacheKey) === cacheIdentity,
     isRefilling:
@@ -877,11 +898,11 @@ export function usePersonalizedRecommendations(
     refillError: refillErrors[mediaType] ?? null,
     loadMoreError: loadMoreErrors[mediaType] ?? null,
     emptyContinuationStopped,
-    unsupportedFilter: recommendationQuery.data?.unsupported_filter ?? null,
+    unsupportedFilter: verifiedData?.unsupported_filter ?? null,
     currentRecommendationIds:
-      collectRecommendationSessionSeenIds(recommendationQuery.data?.items ?? []),
-    recommendationCursor: recommendationQuery.data?.next_cursor ?? null,
-    isExhausted: getRecommendationRetryAction(recommendationQuery.data) === "complete",
+      collectRecommendationSessionSeenIds(verifiedData?.items ?? []),
+    recommendationCursor: verifiedData?.next_cursor ?? null,
+    isExhausted: getRecommendationRetryAction(verifiedData) === "complete",
     refresh: () => refresh(),
     restart: () => refresh(true),
     removeOptimistically,

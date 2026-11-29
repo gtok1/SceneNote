@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useIsFocused } from "@react-navigation/native";
 import { EXTENDED_FEATURES_ENABLED, MANUAL_CONTENT_ENABLED, SHARE_FEATURES_ENABLED } from "@/constants/features";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -511,16 +512,10 @@ function LibraryScreen() {
       <View style={[styles.pageHeader, { paddingTop: insets.top + spacing.md }]}>
         <View style={styles.pageTitleRow}>
           <Text accessibilityRole="header" numberOfLines={1} style={styles.pageTitle}>라이브러리</Text>
-          {showReadRecovery ? <Pressable accessibilityRole="button" accessibilityLabel="라이브러리 다시 불러오기"
-            accessibilityHint={library.isError ? hasLibraryData
+          {showReadRecovery ? <ReadRetryButton subject="라이브러리" isFetching={library.isFetching} onPress={() => void retryLibraryRead()} compact announce isError={library.isError}
+            hint={library.isError ? hasLibraryData
               ? "최신 라이브러리를 불러오지 못했어요. 이전에 불러온 작품을 표시해요."
-              : "라이브러리를 불러오지 못했어요. 다시 시도해 주세요." : undefined}
-            aria-busy={library.isFetching} onPress={() => void retryLibraryRead()}
-            style={[styles.readRecoveryButton, library.isFetching ? { opacity: 0.6 } : null]}>
-            <Text accessibilityLiveRegion="polite" numberOfLines={1} style={[styles.readRecoveryText, library.isError ? { color: colors.warning } : null]}>
-              {library.isFetching ? "불러오는 중…" : library.isError ? "갱신실패·재시도" : "다시 불러오기"}
-            </Text>
-          </Pressable> : null}
+              : "라이브러리를 불러오지 못했어요. 다시 시도해 주세요." : undefined} /> : null}
         </View>
         {MANUAL_CONTENT_ENABLED ? <Pressable accessibilityRole="button" accessibilityLabel="직접 등록 작품"
           onPress={() => router.push("/library/manual")}
@@ -1028,11 +1023,6 @@ const styles = StyleSheet.create({
     ...typography.display,
     color: colors.text, flex: 1, minWidth: 0
   },
-  readRecoveryButton: {
-    minHeight: 44, minWidth: 44, justifyContent: "center", paddingHorizontal: spacing.sm,
-    borderRadius: radius.md, backgroundColor: colors.surfaceMuted
-  },
-  readRecoveryText: { ...typography.caption, color: colors.textMuted },
   sharedInset: {
     marginHorizontal: -spacing.lg
   },

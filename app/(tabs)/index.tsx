@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useCallback, useMemo, useRef } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
@@ -102,11 +103,7 @@ export default function HomeScreen() {
         <SectionHeader title="최근 핀"
           {...(recentPins.length ? { action: "전체 보기", onAction: () => router.push("/pins") } : {})} />
         <View style={styles.pinRead}>
-          <Pressable accessibilityRole="button" accessibilityLabel="최근 핀 다시 불러오기"
-            aria-busy={pins.isFetching} onPress={retryRecentPins}
-            style={({ pressed }) => [styles.pinRetry, pins.isFetching ? styles.pinReading : null, pressed ? styles.pinReading : null]}>
-            <Text style={styles.pinRetryText}>{pins.isFetching ? "최근 핀 불러오는 중…" : "최근 핀 다시 불러오기"}</Text>
-          </Pressable>
+          <ReadRetryButton subject="최근 핀" isFetching={pins.isFetching} onPress={retryRecentPins} />
         </View>
         {initialPinReadPaused ? (
           <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
@@ -165,15 +162,7 @@ export default function HomeScreen() {
           }
         />
         <View style={styles.pinRead}>
-          <Pressable
-            accessibilityLabel="이어보기 다시 불러오기"
-            accessibilityRole="button"
-            aria-busy={library.isFetching}
-            onPress={retryContinueWatching}
-            style={({ pressed }) => [styles.pinRetry, library.isFetching ? styles.pinReading : null, pressed ? styles.pinReading : null]}
-          >
-            <Text style={styles.pinRetryText}>{library.isFetching ? "이어보기 불러오는 중…" : "이어보기 다시 불러오기"}</Text>
-          </Pressable>
+          <ReadRetryButton subject="이어보기" isFetching={library.isFetching} onPress={retryContinueWatching} />
         </View>
         {initialLibraryReadPaused ? (
           <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
@@ -296,9 +285,6 @@ function SectionHeader({
 
 const styles = StyleSheet.create({
   pinRead: { alignItems: "flex-start", marginBottom: spacing.md },
-  pinRetry: { minHeight: 44, justifyContent: "center", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  pinRetryText: { ...typography.label, color: colors.primary },
-  pinReading: { opacity: 0.6 },
   pinReadNotice: { ...typography.caption, color: colors.textMuted, marginBottom: spacing.md },
   scroll: {
     backgroundColor: colors.background,

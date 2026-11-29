@@ -1,3 +1,4 @@
+import { moveFocusIfInside } from "@/utils/webFocus";
 import { KeyboardScreen } from "@/components/common/KeyboardScreen";
 import { PasswordInput } from "@/components/common/PasswordInput";
 import { useId, useRef, useState, type BaseSyntheticEvent } from "react";
@@ -53,8 +54,8 @@ export default function SignInScreen() {
     });
   });
   const submit = (event?: BaseSyntheticEvent) => {
-    if (Platform.OS === "web" && (event?.currentTarget as HTMLElement | null)?.contains(document.activeElement)) {
-      (passwordInputRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    if (Platform.OS === "web") {
+      moveFocusIfInside(event?.currentTarget, passwordInputRef.current, document.activeElement);
     }
     return submitForm(event);
   };

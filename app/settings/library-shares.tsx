@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
@@ -106,15 +107,7 @@ export default function LibraryShareSettingsScreen() {
             <Text style={styles.meta}>{LIBRARY_SHARE_APP_ONLY_COPY.resendUnavailable}</Text>
           ) : null}
           <View style={styles.actions}>
-            <Pressable
-              accessibilityLabel="공유 링크 다시 불러오기"
-              accessibilityRole="button"
-              aria-busy={shares.isFetching}
-              onPress={refreshShares}
-              style={({ pressed }) => [styles.button, pressed && styles.pressed, shares.isFetching && styles.disabled]}
-            >
-              <Text style={styles.buttonText}>{shares.isFetching ? "공유 링크 불러오는 중…" : "공유 링크 다시 불러오기"}</Text>
-            </Pressable>
+            <ReadRetryButton subject="공유 링크" isFetching={shares.isFetching} onPress={refreshShares} />
           </View>
           {hasData && shares.isError ? (
             <Text accessibilityLiveRegion="polite" style={styles.meta}>최신 공유 링크를 불러오지 못했어요. 이전에 불러온 목록을 표시해요.</Text>

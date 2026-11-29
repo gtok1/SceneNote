@@ -1,3 +1,4 @@
+import { moveFocusIfInside } from "@/utils/webFocus";
 import { useRef } from "react";
 import { Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 
@@ -49,8 +50,8 @@ export function PinFilterPanel({
   const tagTitleRef = useRef<Text>(null);
   const retryTags = (event: GestureResponderEvent) => {
     if (tagsFetching) return;
-    if (Platform.OS === "web" && (event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
-      (tagTitleRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    if (Platform.OS === "web") {
+      moveFocusIfInside(event.currentTarget, tagTitleRef.current, document.activeElement);
     }
     onRetryTags();
   };

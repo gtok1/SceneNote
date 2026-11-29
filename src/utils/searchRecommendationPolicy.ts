@@ -1,12 +1,13 @@
 import type { UnsupportedDiscoveryFilter } from "../../supabase/functions/_shared/discoveryFilters";
 import { getSearchResultKey } from "../../supabase/functions/_shared/searchResultMerge";
 
-export function canRunSearchRecommendations(input: {
+export function getSearchRecommendationAvailability(input: {
   enabled: boolean; signedIn: boolean; focused: boolean; online: boolean;
-  libraryReady: boolean; query: string; similarityMode: boolean;
-}): boolean {
-  return input.enabled && input.signedIn && input.focused && input.online &&
-    input.libraryReady && !input.similarityMode && input.query.trim().length === 0;
+  libraryStatus: "pending" | "error" | "success"; query: string; similarityMode: boolean;
+}): { canRequest: boolean; canInteract: boolean } {
+  const canRequest = input.enabled && input.signedIn && input.focused && input.online &&
+    input.libraryStatus !== "error" && !input.similarityMode && input.query.trim().length === 0;
+  return { canRequest, canInteract: canRequest && input.libraryStatus === "success" };
 }
 
 /** Cached card actions remain available when fetching is paused, within the same account and feed. */

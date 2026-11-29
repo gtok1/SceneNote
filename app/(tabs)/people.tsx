@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -299,11 +300,7 @@ function PeopleScreen({ owner }: { owner: string | null }) {
           <SectionHeader count={visibleFavorites.length || undefined} title="내가 좋아하는 인물" />
           {owner ? <View style={styles.favoriteRead}>
             {favorites.isError && hasFavoriteState ? <Text accessibilityLiveRegion="polite" style={styles.notice}>최신 좋아하는 인물을 불러오지 못했어요. 이전에 불러온 목록과 확인된 변경을 유지해요.</Text> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="좋아하는 인물 다시 불러오기"
-              aria-busy={favorites.isFetching} onPress={retryFavorites}
-              style={({ pressed }) => [styles.favoriteRetry, favorites.isFetching && styles.reading, pressed && styles.reading]}>
-              <Text style={styles.favoriteRetryText}>{favorites.isFetching ? "좋아하는 인물 불러오는 중…" : "좋아하는 인물 다시 불러오기"}</Text>
-            </Pressable>
+            <ReadRetryButton subject="좋아하는 인물" isFetching={favorites.isFetching} onPress={retryFavorites} />
           </View> : null}
           {favorites.isLoading && !hasFavoriteState ? (
             skeletons
@@ -354,9 +351,6 @@ function SectionHeader({ title, count }: { title: string; count?: number | undef
 
 const styles = StyleSheet.create({
   favoriteRead: { alignItems: "flex-start", gap: spacing.sm, marginBottom: spacing.md },
-  favoriteRetry: { minHeight: 44, justifyContent: "center", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  favoriteRetryText: { ...typography.label, color: colors.primary },
-  reading: { opacity: 0.6 },
   scroll: {
     backgroundColor: colors.background,
     flex: 1

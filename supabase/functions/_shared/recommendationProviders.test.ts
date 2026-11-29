@@ -190,6 +190,99 @@ describe("recommendation provider query and persistent cache", () => {
     });
   });
 
+  it("aborts an unshared provider prefetch without caching a failure and allows a clean retry", async () => {
+    const cache = memoryProviderCache();
+    const controller = new AbortController();
+    let started!: () => void;
+    const firstFetch = new Promise<void>(resolve => { started = resolve; });
+    let finishCanceledTransport!: () => void;
+    let calls = 0;
+    let transportAborted = false;
+    await withMockProviderFetch((_input, init) => {
+      calls++;
+      if (calls > 1) return Promise.resolve(new Response(JSON.stringify({ results: [], total_pages: 0 })));
+      return new Promise<Response>((_resolve, reject) => {
+        finishCanceledTransport = () => reject(init?.signal?.reason);
+        init?.signal?.addEventListener("abort", () => {
+          transportAborted = true;
+        }, { once: true });
+        started();
+      });
+    }, async () => {
+      const request = { provider: "tmdb_movie" as const, month: "2033-01", page: 1, asOfDate: "2033-01-20" };
+      const page = fetchRecommendationProviderPage(request, { cache, signal: controller.signal });
+      await firstFetch;
+      controller.abort();
+      try {
+        await assert.rejects(page, { name: "AbortError" });
+        assert.equal(transportAborted, true);
+        assert.equal(cache.writes.length, 0);
+        await fetchRecommendationProviderPage(request, { cache });
+      } finally {
+        finishCanceledTransport();
+      }
+      // Even a transport that reports its abort late cannot evict its replacement.
+      await new Promise<void>(resolve => setImmediate(resolve));
+      assert.equal(calls, 2);
+      assert.equal(cache.writes.length, 1);
+      assert.equal(cache.writes[0]?.ttlMs, 600_000);
+      await fetchRecommendationProviderPage(request, { cache });
+      assert.equal(calls, 2);
+    });
+  });
+
+  it("detaches a canceled prefetch while another request is using the same public page", async () => {
+    const cache = memoryProviderCache();
+    const controller = new AbortController();
+    let started!: () => void;
+    const firstFetch = new Promise<void>(resolve => { started = resolve; });
+    let complete!: (response: Response) => void;
+    let transportAborted = false;
+    let calls = 0;
+    await withMockProviderFetch((_input, init) => {
+      calls++;
+      return new Promise<Response>((resolve, reject) => {
+        complete = resolve;
+        init?.signal?.addEventListener("abort", () => {
+          transportAborted = true;
+          reject(init.signal?.reason);
+        }, { once: true });
+        started();
+      });
+    }, async () => {
+      const request = { provider: "tmdb_movie" as const, month: "2033-02", page: 1, asOfDate: "2033-02-20" };
+      const prefetch = fetchRecommendationProviderPage(request, { cache, signal: controller.signal });
+      await firstFetch;
+      const shared = fetchRecommendationProviderPage(request, { cache });
+      controller.abort();
+      await assert.rejects(prefetch, { name: "AbortError" });
+      assert.equal(transportAborted, false);
+
+      complete(new Response(JSON.stringify({ results: [], total_pages: 0 })));
+      assert.deepEqual(await shared, { items: [], hasMore: false });
+      assert.equal(calls, 1);
+      assert.equal(cache.writes.length, 1);
+      assert.equal(cache.writes[0]?.ttlMs, 600_000);
+    });
+  });
+
+  it("does not start a provider or cache write when the prefetch is canceled immediately", async () => {
+    const cache = memoryProviderCache();
+    const controller = new AbortController();
+    let calls = 0;
+    await withMockProviderFetch(async () => {
+      calls++;
+      return new Response(JSON.stringify({ results: [], total_pages: 0 }));
+    }, async () => {
+      const request = { provider: "tmdb_movie" as const, month: "2033-03", page: 1, asOfDate: "2033-03-20" };
+      const prefetch = fetchRecommendationProviderPage(request, { cache, signal: controller.signal });
+      controller.abort();
+      await assert.rejects(prefetch, { name: "AbortError" });
+      assert.equal(calls, 0);
+      assert.equal(cache.writes.length, 0);
+    });
+  });
+
   it("requests only localization pages that exist, still capped at three", async () => {
     for (const totalPages of [1, 2, 6]) {
       const requested: number[] = [];

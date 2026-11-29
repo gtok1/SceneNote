@@ -44,6 +44,10 @@
 | 추천·제외·유사 작품 | `app/search.tsx` → `usePersonalizedRecommendations`, `useRecommendationPreferences`, `useSimilarContent` (`src/hooks/`) → 동명 기능의 `src/services/` → `personalized-recommendations`, `similar-content` Edge Function | [26](26_recommendation_and_season_lookup_fixes_spec.md)·[27](27_excluded_relationship_themes_spec.md)·[28](28_recommendation_scroll_pagination_fixes_spec.md)·[30](30_recommendation_fill_and_action_consistency_fixes_spec.md); 서버 `_shared/recommendation*.ts`와 클라이언트 `src/utils/recommendation*.ts` 양쪽 확인 |
 | 시청처·계정 | `src/hooks/useWatchProviders.ts` → `src/services/watchProviders.ts` → `get-watch-providers`; `src/hooks/useAuth.ts` → `src/services/account.ts` → `delete-account` | 시청처는 선택 시즌·방영일을 전달하고 시즌 매칭 응답을 검증한다([54 §15](54_anime_sequel_watch_providers_fixes_spec.md#15-2026-10-20-후속-정정--선택한-시즌의-제공처만-표시)). 외부 API 키와 관리자 키는 Edge 환경에만 둔다. `delete-account`의 로컬 구현과 실제 배포 성공은 별도 확인 대상이다. |
 
+빈 검색의 첫 추천 요청은 계정 필터와 제외 설정을 읽은 뒤 앱의 라이브러리 조회와 병렬로 진행한다. 서버는 자체 라이브러리 조회로 추천 후보를 거르고, 앱은 라이브러리 보강까지 완료한 뒤 기존 등록 판정으로 후보를 확인한다. 첫 페이지 개수 집계와 이어 찾기는 이 확인 이후 시작한다.
+
+서버는 인증과 추천 제외 설정 확인 후, 연도 지정과 커서가 없는 최신 첫 요청의 공급자 페이지를 자체 라이브러리 조회와 겹쳐 읽는다. 라이브러리 조회가 실패하면 해당 요청을 공개 페이지 조회에서 분리한다. 같은 페이지를 기다리는 요청이 남아 있으면 공유 조회를 이어가고, 마지막 요청이 떠나면 공급자 조회를 취소한다.
+
 개인화 추천의 공개 공급자 페이지·키워드·한국어 제목 보강은 `_shared/recommendationCache.ts`를 통해 기존 `external_search_cache`에 재사용된다. 계정 필터는 조회 요청과 최종 판정에 적용하며, 개인별 라이브러리·피드백·순위는 공유 캐시에 넣지 않는다. 레거시 mixed 모드의 미확인 후보는 `verificationPass` 커서로 이어 확인한다([30 후속 요청](30_recommendation_fill_and_action_consistency_fixes_spec.md#6-2026-09-26-후속-요청-조회-전-필터와-재사용)).
 
 2026-11-15 최신 추천은 [70](70_latest_recommendation_catalog_and_cpu_fixes_spec.md)에 따라 `discovery_mode:latest`를 요청/확인한다. `recommendationLatestCatalog`가 공급자·OR 질의별 공개일 내림차순 스트림을 합치고, `lc1` 커서에 계정·조건·기준일·각 page/raw offset/fingerprint를 보존한다. 최신 페이지가 남으면 전 기간 인기 취향 보충을 실행하지 않는다. 공개 페이지 캐시는 latest 정렬 버전을 분리하되 같은 base page의 OR lane은 함께 저장한다. 요청당 한 번 준비한 라이브러리 context를 프로필·순위·이유 계산에 공유한다. DB 구조와 사용자 기록 접근 권한은 그대로다.

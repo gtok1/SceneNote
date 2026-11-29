@@ -1,3 +1,4 @@
+import { moveFocusIfInside } from "@/utils/webFocus";
 import { MANUAL_CONTENT_ENABLED, PEOPLE_FEATURES_ENABLED, SEARCH_RECOMMENDATIONS_ENABLED } from "@/constants/features";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
@@ -12,7 +13,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { useNetworkOnline } from "@/hooks/useNetworkOnline";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useAuthStore } from "@/stores/authStore";
-import { canRunSearchRecommendations, searchSeasonIdentity, unsupportedRecommendationFilterCopy } from "@/utils/searchRecommendationPolicy";
+import { getSearchRecommendationAvailability, searchSeasonIdentity, unsupportedRecommendationFilterCopy } from "@/utils/searchRecommendationPolicy";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
@@ -179,11 +180,14 @@ export default function SearchScreen() {
     retainedRecommendationSlots.scope === recommendationSlotScope
       ? retainedRecommendationSlots.slots.map(slot => slot.item.canonical_id)
       : [], [retainedRecommendationSlots, recommendationSlotScope]);
-  const recommendationRequestEnabled = searchFilterPreferences.isReady && recommendationPreferences.isReady && canRunSearchRecommendations({ enabled: SEARCH_RECOMMENDATIONS_ENABLED, signedIn: Boolean(user), focused, online, libraryReady: library.isSuccess, query, similarityMode: Boolean(similarIntent) });
+  const recommendationAvailability = getSearchRecommendationAvailability({
+    enabled: SEARCH_RECOMMENDATIONS_ENABLED && searchFilterPreferences.isReady && recommendationPreferences.isReady,
+    signedIn: Boolean(user), focused, online, libraryStatus: library.status, query, similarityMode: Boolean(similarIntent)
+  });
   const personalizedRecommendations = usePersonalizedRecommendations(
     mediaType,
-    library.data ?? [],
-    { enabled: recommendationRequestEnabled, exclusions: recommendationExclusions, additionsInFlight: pendingAddIds.size > 0, retainedIds: retainedRecommendationIds, year: normalizeYearFilter(year), genres: genreFilters, countries: countryFilters, mediaTypes }
+    library.data,
+    { ...recommendationAvailability, exclusions: recommendationExclusions, additionsInFlight: pendingAddIds.size > 0, retainedIds: retainedRecommendationIds, year: normalizeYearFilter(year), genres: genreFilters, countries: countryFilters, mediaTypes }
   );
   const addToLibrary = useAddToLibrary({ libraryRefresh: similarIntent ? "immediate" : "debounced" });
   const addFavoritePerson = useAddFavoritePerson();
@@ -208,9 +212,8 @@ export default function SearchScreen() {
   const revealHiddenResults = () => {
     if (Platform.OS === "web" && focused) {
       const auth = useAuthStore.getState();
-      const empty = hiddenResultsEmptyRef.current as unknown as HTMLElement | null;
-      if (user?.id && !auth.isLoading && auth.user?.id === user.id && empty?.contains(document.activeElement)) {
-        (hiddenResultsToggleRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+      if (user?.id && !auth.isLoading && auth.user?.id === user.id) {
+        moveFocusIfInside(hiddenResultsEmptyRef.current, hiddenResultsToggleRef.current, document.activeElement);
       }
     }
     setShowHiddenResults(true);
@@ -323,15 +326,16 @@ export default function SearchScreen() {
   });
   const showRecommendationFeed = SEARCH_RECOMMENDATIONS_ENABLED && !isSimilarityMode && shouldShowRecommendationFeed(query);
   const recommendationHeadingRef = useRef<Text>(null);
-  const recommendationReadScope = useMemo(() => ({ owner: user?.id ?? null, feed: recommendationSlotScope, active: recommendationRequestEnabled }),
-    [user?.id, recommendationSlotScope, recommendationRequestEnabled]);
+  const recommendationCanInteract = recommendationAvailability.canInteract;
+  const recommendationReadScope = useMemo(() => ({ owner: user?.id ?? null, feed: recommendationSlotScope, active: recommendationCanInteract }),
+    [user?.id, recommendationSlotScope, recommendationCanInteract]);
   const currentRecommendationReadScope = useRef(recommendationReadScope);
   currentRecommendationReadScope.current = recommendationReadScope;
   const recommendationReadPending = useRef<{ scope: typeof recommendationReadScope } | null>(null);
   useEffect(() => {
-    recommendationReadScope.active = recommendationRequestEnabled;
+    recommendationReadScope.active = recommendationCanInteract;
     return () => { recommendationReadScope.active = false; };
-  }, [recommendationReadScope, recommendationRequestEnabled]);
+  }, [recommendationReadScope, recommendationCanInteract]);
   const isCurrentRecommendationRead = (scope = recommendationReadScope) => {
     const auth = useAuthStore.getState();
     return scope.active && activeScreen.current && currentRecommendationReadScope.current === scope &&
@@ -345,9 +349,7 @@ export default function SearchScreen() {
   };
   const preserveRecommendationRetryFocus = (event?: GestureResponderEvent) => {
     if (Platform.OS !== "web" || !event || !isCurrentRecommendationRead()) return;
-    if ((event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
-      (recommendationHeadingRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
-    }
+    moveFocusIfInside(event.currentTarget, recommendationHeadingRef.current, document.activeElement);
   };
   const retryInitialRecommendations = async (event?: GestureResponderEvent) => {
     const operation = beginRecommendationRead();
@@ -670,7 +672,7 @@ export default function SearchScreen() {
       const refreshed = await (restartFromBeginning ? personalizedRecommendations.restart() : personalizedRecommendations.refresh());
       if (!isCurrentRecommendationRead(operation.scope)) return;
       if (!refreshed) {
-        addToast("새 추천을 불러오지 못했습니다. 다시 시도해 주세요.", "error");
+        addToast("새 추천을 불러오지 못했어요. 다시 시도해 주세요.", "error");
       } else {
         setRetainedRecommendationSlots({ scope: recommendationSlotScope, slots: [] });
         if (restartFromBeginning) recommendationScrollState.current = { previousOffsetY: null, lastRequestedCursor: null };
@@ -766,9 +768,7 @@ export default function SearchScreen() {
     personalizedRecommendations.isLoadingMore ||
     pendingAddIds.size > 0 ||
     recommendationIsLoading ||
-    !searchFilterPreferences.isReady ||
-    !recommendationPreferences.isReady ||
-    library.isError || !online || !focused;
+    !recommendationCanInteract;
 
   const renderRecommendationRestart = (message: string) => (
     <View style={styles.inlineError}>

@@ -1,7 +1,9 @@
+import { moveFocusIfInside } from "@/utils/webFocus";
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { getLibraryReturnTarget } from "@/stores/librarySearchReturnStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PEOPLE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
-import { KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, ScrollView, View, type GestureResponderEvent } from "react-native";
+import { KeyboardAvoidingView, Linking, Platform, Text, useWindowDimensions, ScrollView, View, type GestureResponderEvent } from "react-native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,7 +26,7 @@ import { canDisplayWatchProviderAvailability, createLaftelSearchLink } from "@/u
 import { pickSubscribedWatchAction } from "@/utils/subscribedOtt";
 import { resolveWatchProviderMediaType, supportsWatchProviderLookup } from "@/utils/watchProviderLookup";
 import { normalizeWatchStatuses } from "@/constants/status";
-import { colors, radius, spacing, typography } from "@/constants/theme";
+import { colors, spacing, typography } from "@/constants/theme";
 import { useExternalContentDetail } from "@/hooks/useContentSearch";
 import { useHydrated } from "@/hooks/useHydrated";
 import {
@@ -366,9 +368,8 @@ export default function ContentDetailScreen() {
         additionOperation.current?.scope === additionScope || addToLibrary.isPending) return;
     const operation = { scope: additionScope, token: Symbol("content-library-add") };
     additionOperation.current = operation;
-    if (Platform.OS === "web" && event &&
-        (event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
-      (additionHeadingRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    if (Platform.OS === "web" && event) {
+      moveFocusIfInside(event.currentTarget, additionHeadingRef.current, document.activeElement);
     }
     try {
       const response = await addToLibrary.mutateAsync(
@@ -559,10 +560,7 @@ export default function ContentDetailScreen() {
               {libraryItem || libraryAddReady ? <WatchStatusControl model={createWatchStatusControlModel(selectedStatuses, Boolean(libraryItem))} pending={statusPending} onSelect={toggleStatus} {...(!libraryItem ? { focusRef: additionHeadingRef } : {})} /> : <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: library.isError ? colors.warning : colors.textMuted }]}>
                 {library.isError ? "내 목록 등록 여부를 확인하지 못했어요. 다시 불러온 뒤 추가해 주세요." : "내 목록 등록 여부를 확인하고 있어요."}
               </Text>}
-              {showLibraryRecovery ? <Pressable accessibilityRole="button" accessibilityLabel="내 목록 다시 불러오기" aria-busy={library.isFetching}
-                onPress={() => void retryLibraryRead()} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, opacity: library.isFetching ? 0.6 : 1 }}>
-                <Text style={[typography.label, { color: colors.text }]}>{library.isFetching ? "내 목록 불러오는 중…" : "내 목록 다시 불러오기"}</Text>
-              </Pressable> : null}
+              {showLibraryRecovery ? <ReadRetryButton subject="내 목록" isFetching={library.isFetching} onPress={() => void retryLibraryRead()} style={{ alignSelf: "flex-start" }} /> : null}
             </> : null}
             {!externalResult || libraryItem ? <ContentActionBar isMovie={view.contentType === "movie"} pinCount={libraryItem?.pin_count}
               onOpenEpisodes={() => router.push({ pathname: "/content/[id]/episodes", params: { id: libraryItem?.content_id ?? params.id, ...(libraryItem ? { libraryItemId: libraryItem.library_item_id } : {}), ...(params.season ? { season: params.season } : {}) } })}
@@ -570,15 +568,7 @@ export default function ContentDetailScreen() {
               onOpenPins={() => router.push({ pathname: "/content/[id]/pins", params: { id: libraryItem?.content_id ?? params.id, ...(libraryItem ? { libraryItemId: libraryItem.library_item_id } : {}), ...(params.season ? { season: params.season } : {}) } })}
               onOpenList={openLibraryList} /> : null}
             {watchAction ? <WatchNowButton label={watchAction.label} icon={watchAction.kind === "laftel" ? "search" : "play"} onPress={openWatchPlatform} /> : null}
-            {params.source || dbDetailSource ? <Pressable accessibilityRole="button" accessibilityLabel="작품 정보 다시 불러오기"
-              aria-disabled={externalDetail.isFetching}
-              aria-busy={externalDetail.isFetching}
-              disabled={externalDetail.isFetching} onPress={() => void refreshContentInformation()}
-              style={({ pressed }) => ({ minHeight: 44, alignSelf: "flex-start", justifyContent: "center", paddingHorizontal: spacing.md,
-                borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
-                backgroundColor: pressed ? colors.surfaceMuted : colors.surface, opacity: externalDetail.isFetching ? 0.5 : 1 })}>
-              <Text style={{ ...typography.caption, color: colors.textMuted }}>{externalDetail.isFetching ? "작품 정보 불러오는 중…" : "작품 정보 다시 불러오기"}</Text>
-            </Pressable> : null}
+            {params.source || dbDetailSource ? <ReadRetryButton subject="작품 정보" isFetching={externalDetail.isFetching} onPress={() => void refreshContentInformation()} disableWhileFetching style={{ alignSelf: "flex-start" }} /> : null}
           </ContentDetailHero>
           <View onLayout={event => setColumnsY(event.nativeEvent.layout.y)} style={{ flexDirection: layout.columns === 2 ? "row" : "column", alignItems: layout.columns === 2 ? "flex-start" : "stretch", gap: layout.gap }}>
             <View style={{ width: layout.mainWidth, gap: layout.gap }}>{sections.main.map(renderSection)}</View>

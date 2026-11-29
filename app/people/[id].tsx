@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { Redirect , useLocalSearchParams, useRouter } from "expo-router";
 import { PEOPLE_FEATURES_ENABLED } from "@/constants/features";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -448,15 +449,7 @@ function PersonDetailScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.page, { paddingBottom: spacing.xl + insets.bottom }]}>
         <View style={[styles.container, { paddingLeft: Math.max(gutter, insets.left), paddingRight: Math.max(gutter, insets.right) }]}>
           <View style={styles.metadataRefresh}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="인물 정보 다시 불러오기"
-              aria-disabled={detail.isFetching}
-              aria-busy={detail.isFetching}
-              disabled={detail.isFetching}
-              onPress={refreshPersonInformation}
-              style={({ pressed }) => [styles.metadataRefreshButton, pressed ? styles.pressed : null]}
-            ><Text style={styles.metadataRefreshLabel}>{detail.isFetching ? "다시 확인하는 중…" : "인물 정보 다시 불러오기"}</Text></Pressable>
+            <ReadRetryButton subject="인물 정보" isFetching={detail.isFetching} onPress={refreshPersonInformation} disableWhileFetching />
             {detail.isError ? <Text accessibilityLiveRegion="polite" style={styles.metadataRefreshHint}>새 정보를 확인하지 못했어요. 기존 정보를 표시해요.</Text> : null}
           </View>
           <View style={[styles.hero, isWide ? styles.heroWide : null]}>
@@ -574,11 +567,7 @@ function PersonDetailScreen() {
             {library.isError ? <Text accessibilityLiveRegion="polite" style={styles.metadataRefreshHint}>
               {libraryKnown ? "최신 감상 기록을 불러오지 못했어요. 이전에 불러온 기록을 표시해요." : "감상 기록을 확인하지 못했어요."}
             </Text> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="감상 기록 다시 불러오기"
-              aria-busy={library.isFetching} onPress={retryLibraryRead}
-              style={({ pressed }) => [styles.metadataRefreshButton, library.isFetching ? styles.buttonDisabled : null, pressed ? styles.pressed : null]}>
-              <Text style={styles.metadataRefreshLabel}>{library.isFetching ? "감상 기록 불러오는 중…" : "감상 기록 다시 불러오기"}</Text>
-            </Pressable>
+            <ReadRetryButton subject="감상 기록" isFetching={library.isFetching} onPress={retryLibraryRead} />
           </View> : null}
 
           <View style={styles.creditsSurface}>

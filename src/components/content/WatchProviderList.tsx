@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -157,14 +158,7 @@ export function WatchProviderList({ response, isLoading = false, isRefreshing = 
       </> : null}
       {lastCheckedLabel ? <Text style={styles.scopeHint}>{lastCheckedLabel}</Text> : null}
       {persistenceNotice ? <Text style={styles.scopeHint}>{persistenceNotice}</Text> : null}
-      {onRetry ? <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="시청 정보 다시 불러오기"
-        aria-disabled={pending} aria-busy={pending}
-        disabled={pending}
-        onPress={onRetry}
-        style={({ pressed }) => [styles.retryButton, pending || pressed ? styles.laftelPressed : null]}
-      ><Text style={styles.laftelLabel}>{pending ? "불러오는 중…" : "다시 불러오기"}</Text></Pressable> : null}
+      {onRetry ? <ReadRetryButton subject="시청 정보" isFetching={pending} onPress={onRetry} compact disableWhileFetching style={{ alignSelf: "flex-start" }} /> : null}
       {!isLoading && activeProviders.some(provider => normalizeWatchProviderLink(provider.link) === DISNEY_PLUS_HOME_URL) ? (
         <Text style={styles.emptyText}>디즈니+ 홈으로 연결돼요. 로그인 후 작품명을 검색해 주세요.</Text>
       ) : null}

@@ -1,3 +1,4 @@
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -44,11 +45,7 @@ export default function SubscribedOttSettingsScreen() {
         <DashboardPanel title={SUBSCRIBED_OTT_COPY.screenTitle}>
           <Text style={styles.description}>{SUBSCRIBED_OTT_COPY.description}</Text>
           <View style={styles.readActions}>
-            <Pressable accessibilityRole="button" accessibilityLabel="구독 OTT 다시 불러오기"
-              aria-busy={subscribedOtts.isFetching} onPress={subscribedOtts.refetch}
-              style={({ pressed }) => [styles.readButton, subscribedOtts.isFetching ? styles.readPending : null, pressed ? styles.pressed : null]}>
-              <Text style={styles.readButtonText}>{subscribedOtts.isFetching ? "구독 OTT 불러오는 중…" : "구독 OTT 다시 불러오기"}</Text>
-            </Pressable>
+            <ReadRetryButton subject="구독 OTT" isFetching={subscribedOtts.isFetching} onPress={subscribedOtts.refetch} />
           </View>
           {loading ? (
             <LoadingSkeleton accessibilityLabel="구독 OTT 설정을 불러오는 중이에요." count={2} variant="episode-row" />
@@ -103,9 +100,6 @@ const styles = StyleSheet.create({
   },
   description: { ...typography.body, color: colors.textMuted },
   readActions: { alignItems: "flex-start", marginVertical: spacing.md },
-  readButton: { minHeight: 44, justifyContent: "center", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  readButtonText: { ...typography.label, color: colors.primary },
-  readPending: { opacity: 0.6 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chip: {
     alignItems: "center",

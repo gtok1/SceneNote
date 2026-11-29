@@ -1,3 +1,4 @@
+import { moveFocusIfInside } from "@/utils/webFocus";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -154,10 +155,7 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
   }, [rows]);
   const focusFilterTrigger = useCallback((event?: GestureResponderEvent) => {
     if (Platform.OS !== "web" || !event) return;
-    const trigger = event.currentTarget as unknown as HTMLElement | null;
-    if (trigger?.contains(document.activeElement)) {
-      (filterButtonRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
-    }
+    moveFocusIfInside(event.currentTarget, filterButtonRef.current, document.activeElement);
   }, []);
   const resetPanelFilters = useCallback((event?: GestureResponderEvent) => {
     focusFilterTrigger(event);
@@ -251,8 +249,8 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
           {searchQuery ? (
             <Pressable accessibilityRole="button" accessibilityLabel={PINS_SCREEN_COPY.clearSearch} hitSlop={13}
               onPress={event => {
-                if (Platform.OS === "web" && (event.currentTarget as unknown as HTMLElement | null)?.contains(document.activeElement)) {
-                  (searchInputRef.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+                if (Platform.OS === "web") {
+                  moveFocusIfInside(event.currentTarget, searchInputRef.current, document.activeElement);
                 }
                 setSearchQuery("");
               }} style={({ pressed }) => pressed && styles.pressed}>

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+
 import { it } from "node:test";
 import type { TimelinePin } from "../types/pins";
 function pin(overrides: Partial<TimelinePin> = {}): TimelinePin {
@@ -610,5 +611,17 @@ it("K-3 gallery constants match specification", async () => {
   assert.deepEqual(m.PIN_VIEW_OPTIONS, [
     { value: "gallery", label: "갤러리 보기", icon: "grid-outline" },
     { value: "list", label: "목록 보기", icon: "list-outline" }
+  ]);
+});
+
+it("157 T-9 leaves the result count empty until the first pin response", async () => {
+  const { pinResultSummary } = await import("./pinListUi");
+  assert.equal(pinResultSummary({ shown: 0, total: null, filtered: false }), null);
+});
+
+it("157 T-9 shows one unnumbered emotion filter until the first pin response", async () => {
+  const { createEmotionFilterOptions } = await import("./pinListUi");
+  assert.deepEqual(createEmotionFilterOptions(null, "all"), [
+    { value: "all", label: "전체", count: null, text: "전체", accessibilityLabel: "전체" }
   ]);
 });

@@ -1,3 +1,5 @@
+import { needsReadRecovery } from "@/utils/readRetry";
+import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { EXTENDED_FEATURES_ENABLED, SHARE_FEATURES_ENABLED, SUBSCRIBED_OTT_FEATURES_ENABLED } from "@/constants/features";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -54,7 +56,8 @@ import {
   createContentTypeStats,
   createDisplayGenreStats,
   createLibraryStatusSummary,
-  displayNameFromEmail
+  displayNameFromEmail,
+  resolveProfileDisplayName
 } from "@/utils/profileStats";
 import { shareTasteReportImage } from "@/utils/tasteReportShare";
 import { describeSubscribedOtts } from "@/utils/subscribedOtt";
@@ -78,6 +81,7 @@ export default function ProfileScreen() {
   const library = useLibrary("all");
   const genreStats = useGenreStats();
   const summaryOwner = user?.id ?? null;
+  const summaryRecovery = useReadRecoveryVisibility(needsReadRecovery(library) || needsReadRecovery(stats), summaryOwner ? `${summaryOwner}:감상 기록` : null);
   const readScope = useMemo(() => ({ owner: summaryOwner, active: true }), [summaryOwner]);
   const currentReadScope = useRef(readScope);
   currentReadScope.current = readScope;
@@ -160,8 +164,13 @@ export default function ProfileScreen() {
   });
 
   const libraryItems = useMemo(() => library.data ?? [], [library.data]);
-  const fallbackDisplayName = displayNameFromEmail(user?.email);
-  const displayName = profile.data?.display_name?.trim() || fallbackDisplayName;
+  const displayName = resolveProfileDisplayName({
+    hasUser: Boolean(user?.id),
+    isPending: profile.isPending,
+    savedName: profile.data?.display_name,
+    email: user?.email
+  });
+  const reportDisplayName = displayName ?? displayNameFromEmail(user?.email);
   // 숫자 카드·분포·연도 그래프가 모두 같은 라이브러리 목록에서 세어져야 서로 맞는다. 핀 수만 DB 집계를 쓴다.
   const statusSummary = useMemo(() => createLibraryStatusSummary(libraryItems), [libraryItems]);
   const totalCount = statusSummary.total;
@@ -175,6 +184,7 @@ export default function ProfileScreen() {
   );
   const hasLibraryItems = totalCount > 0;
   const shareDisabled =
+    displayName === null ||
     !hasLibraryItems ||
     library.isLoading ||
     stats.isLoading ||
@@ -193,12 +203,12 @@ export default function ProfileScreen() {
     if (deleteAccount.isPending) return;
     confirmDestructive({
       title: "회원 탈퇴",
-      message: "라이브러리, 에피소드 진행률, 핀, 태그, 리뷰, 좋아하는 인물, 공유 링크 등 모든 개인 기록이 영구 삭제됩니다.",
+      message: "라이브러리, 에피소드 진행률, 핀, 태그, 리뷰, 좋아하는 인물, 공유 링크 등 모든 개인 기록이 영구 삭제돼요.",
       confirmLabel: "계속",
       onConfirm: () =>
         confirmDestructive({
           title: "정말 탈퇴하시겠어요?",
-          message: "이 작업은 되돌릴 수 없습니다.",
+          message: "이 작업은 되돌릴 수 없어요.",
           confirmLabel: "탈퇴",
           onConfirm: () =>
             deleteAccount.mutate(undefined, {
@@ -247,14 +257,14 @@ export default function ProfileScreen() {
   };
 
   const shareTasteReport = async () => {
-    setShareFeedback({ status: "loading", message: "취향 카드 이미지를 만들고 있습니다." });
+    setShareFeedback({ status: "loading", message: "취향 카드 이미지를 만들고 있어요." });
     try {
       const result = await shareTasteReportImage(tasteReportRef);
       if (result === "downloaded") {
-        setShareFeedback({ status: "success", message: "이미지 다운로드를 시작했습니다." });
+        setShareFeedback({ status: "success", message: "이미지 다운로드를 시작했어요." });
         return;
       }
-      setShareFeedback({ status: "success", message: "공유가 완료되었습니다." });
+      setShareFeedback({ status: "success", message: "공유가 완료됐어요." });
       setPreviewVisible(false);
     } catch (error) {
       if ((error as { name?: string } | null)?.name === "AbortError") {
@@ -263,7 +273,7 @@ export default function ProfileScreen() {
       }
       setShareFeedback({
         status: "error",
-        message: error instanceof Error ? error.message : "취향 카드를 공유하지 못했습니다."
+        message: error instanceof Error ? error.message : "취향 카드를 공유하지 못했어요."
       });
     }
   };
@@ -272,7 +282,7 @@ export default function ProfileScreen() {
     <TasteReportCard
       completedCount={completedCount}
       currentYearWatchedCount={currentYearWatchedCount}
-      displayName={displayName}
+      displayName={reportDisplayName}
       genreStats={reportGenreStats}
       pinCount={pinCount}
       ref={tasteReportRef}
@@ -317,7 +327,7 @@ export default function ProfileScreen() {
             key={userId}
             accessory={EXTENDED_FEATURES_ENABLED ? shareButton : undefined}
             displayName={displayName}
-            draft={currentNameForm?.draft ?? displayName}
+            draft={currentNameForm?.draft ?? displayName ?? ""}
             email={user?.email ?? null}
             isEditing={currentNameForm !== null}
             onCancel={cancelNameEdit}
@@ -329,15 +339,15 @@ export default function ProfileScreen() {
           {EXTENDED_FEATURES_ENABLED && !hasLibraryItems ? (
             <Text style={styles.shareHint}>작품을 추가하면 내 취향 카드를 만들 수 있어요.</Text>
           ) : null}
-          <View style={styles.summaryRead}>
+          {summaryRecovery.visible ? <View style={styles.summaryRead}>
             {library.isError && library.data !== undefined ? <Text accessibilityLiveRegion="polite" style={styles.summaryNotice}>
               최신 감상 기록을 불러오지 못했어요. 이전에 불러온 통계를 표시해요.
             </Text> : null}
             {stats.isError ? <Text accessibilityLiveRegion="polite" style={styles.summaryNotice}>
               {stats.data === undefined ? "핀 수를 확인하지 못했어요. 다시 불러와 주세요." : "최신 핀 수를 불러오지 못했어요. 이전 집계를 표시해요."}
             </Text> : null}
-            <ReadRetryButton subject="감상 기록" isFetching={summaryFetching} onPress={refreshSummary} />
-          </View>
+            <ReadRetryButton subject="감상 기록" isFetching={summaryFetching} onPress={() => { summaryRecovery.keep(); void refreshSummary(); }} />
+          </View> : null}
           {library.isLoading && !library.data ? (
             <ProfileSkeleton layout={layout} />
           ) : library.isError && !library.data ? (
@@ -424,7 +434,7 @@ export default function ProfileScreen() {
               <TasteReportCard
                 completedCount={completedCount}
                 currentYearWatchedCount={currentYearWatchedCount}
-                displayName={displayName}
+                displayName={reportDisplayName}
                 genreStats={reportGenreStats}
                 pinCount={pinCount}
                 preview

@@ -1,7 +1,9 @@
 import type { PersonalizedRecommendation } from "@/services/personalizedRecommendations";
 import { createDisplayGenreNames, getGenreDisplayName } from "@/utils/genre";
+import { formatProviderName } from "@/utils/providerName";
 import { formatWatchProviderLabel } from "@/utils/watchProviderDisplay";
 
+import { stripHtmlTags } from "../../supabase/functions/_shared/htmlText";
 import type { RecommendationSignal } from "../../supabase/functions/_shared/recommendationEngine";
 
 export interface RecommendationPresentation {
@@ -69,12 +71,11 @@ export function mapRecommendationToCardViewModel(
 
 export function cleanOfficialOverview(value: string | null | undefined): string | null {
   if (!value?.trim()) return null;
-  const decoded = decodeBasicEntities(value)
-    .replace(/<br\s*\/?>/giu, " ")
-    .replace(/<[^>]*>/gu, " ")
+  const decoded = stripHtmlTags(decodeBasicEntities(value))
     .replace(/!\[([^\]]*)\]\([^)]*\)/gu, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
-    .replace(/(^|\s)[#>]+/gu, "$1")
+    .replace(/^([ \t]*)>+/gmu, "$1")
+    .replace(/(^|\s)#+/gu, "$1")
     .replace(/[*_~`]+/gu, "")
     .replace(/\s+/gu, " ")
     .trim()
@@ -253,11 +254,7 @@ function formatLabel(format: string | null | undefined): string | null {
 }
 
 function buildSourceLabel(source: PersonalizedRecommendation["external_source"]): string | null {
-  if (source === "anilist") return "AniList";
-  if (source === "tmdb") return "TMDB";
-  if (source === "kitsu") return "Kitsu";
-  if (source === "tvmaze") return "TVmaze";
-  return null;
+  return formatProviderName(source) ?? null;
 }
 
 function formatCompactNumber(value: number): string {

@@ -50,6 +50,33 @@ export interface LibrarySearchOffsetInput {
   getLayout: (index: number) => { y: number; height: number } | undefined;
 }
 
+/** Keep a visible sibling as the anchor if opening the first tile could remove it from this row. */
+export function captureLibraryRowAnchor(input: {
+  items: readonly { library_item_id: string }[];
+  firstIndex: number;
+  visibleCount: number;
+  offsetInList: number;
+  openedItemId: string | undefined;
+  getLayout: LibrarySearchOffsetInput["getLayout"];
+}): LibrarySearchSnapshot["anchor"] {
+  const { items, firstIndex, visibleCount, offsetInList, openedItemId, getLayout } = input;
+  const first = items[firstIndex];
+  if (!first || firstIndex >= visibleCount) return null;
+  const layout = getLayout(firstIndex);
+  if (!layout) return null;
+
+  const within = offsetInList - layout.y;
+  const nextIndex = firstIndex + 1;
+  const next = items[nextIndex];
+  if (first.library_item_id === openedItemId && next && nextIndex < visibleCount) {
+    const sibling = getLayout(nextIndex);
+    if (sibling && sibling.y === layout.y && sibling.height > Math.max(0, within)) {
+      return { id: next.library_item_id, index: nextIndex, within };
+    }
+  }
+  return { id: first.library_item_id, index: firstIndex, within };
+}
+
 const count = (value: number) => Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 const nonnegative = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
 

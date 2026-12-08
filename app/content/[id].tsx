@@ -47,18 +47,21 @@ import { useAppUIStore } from "@/stores/appUIStore";
 import type { CastMember, SearchResult } from "@/types/content";
 import type { WatchStatus } from "@/types/library";
 import { resolveCastMemberPerson } from "@/utils/peopleScreen";
+import { createDisplayGenreNames } from "@/utils/genre";
 import { createCrewSummary } from "@/utils/contentCrew";
 import { createAirDateLabel, createEpisodeCountLabel } from "@/utils/contentMetaDisplay";
 import { resolveContentLibraryItem } from "@/utils/seasonLibraryMatch";
 import { getProgressStatusSuggestion } from "@/utils/progressStatusSuggestion";
 import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
-import { getContentDetailLayout, createContentDetailMetaItems, createWatchStatusControlModel, contentDetailSections, progressDraftWatchedThrough, progressEpisodeCount, type ContentDetailSection } from "@/utils/contentDetailView";
+import { getContentDetailLayout, createContentDetailMetaItems, createWatchStatusControlModel, contentDetailStatusSlot, contentDetailHeroLines, contentDetailSections, contentDetailSectionsHeld, progressDraftWatchedThrough, progressEpisodeCount, type ContentDetailSection } from "@/utils/contentDetailView";
 import { createNextWatchStatuses, areSameWatchStatuses } from "@/utils/watchStatusSelection";
 import { createLibraryDeleteConfirmCopy, LIBRARY_DELETE_ZONE_COPY } from "@/utils/libraryFeedbackCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { confirmDestructive } from "@/utils/confirmDestructive";
 import { ContentDetailHero } from "@/components/content/ContentDetailHero";
+import { PosterViewer } from "@/components/content/PosterViewer";
+import { usePosterViewer } from "@/hooks/usePosterViewer";
 import { WatchStatusControl } from "@/components/content/WatchStatusControl";
 import { ContentActionBar } from "@/components/content/ContentActionBar";
 import { WatchCountCard } from "@/components/content/WatchCountCard";
@@ -106,6 +109,7 @@ export default function ContentDetailScreen() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const { poster, openPoster, closePoster } = usePosterViewer();
   const layout = getContentDetailLayout(width);
   const [columnsY, setColumnsY] = useState<number | null>(null);
   const [progressY, setProgressY] = useState<number | null>(null);
@@ -127,9 +131,11 @@ export default function ContentDetailScreen() {
   const dbContent = content.data;
   const dbDetailSource =
     !isExternal && dbContent?.source_api && dbContent.source_api !== "manual" ? dbContent.source_api : undefined;
+  const detailSource = params.source ?? dbDetailSource;
+  const detailExternalId = params.externalId ?? dbContent?.source_id;
   const externalDetail = useExternalContentDetail(
-    params.source ?? dbDetailSource,
-    params.externalId ?? dbContent?.source_id,
+    detailSource,
+    detailExternalId,
     (params.contentType ?? dbContent?.content_type) === "movie" ? "movie" : "tv"
   );
   const resolvedContentId = externalDetail.data?.content.content_id ?? params.id;
@@ -295,6 +301,12 @@ export default function ContentDetailScreen() {
         }
       : null;
 
+  const statusSlot = contentDetailStatusSlot({
+    isExternal: Boolean(externalResult),
+    hasLibraryItem: Boolean(libraryItem),
+    libraryLoaded: library.data !== undefined,
+    libraryError: library.isError
+  });
   const rawView = externalResult
     ? {
         title: externalDetail.data?.content.title_primary ?? externalResult.title_primary,
@@ -428,7 +440,7 @@ export default function ContentDetailScreen() {
 
   if (!hydrated || content.isLoading) return <ScreenStateFrame><LoadingSkeleton /></ScreenStateFrame>;
   if (content.isError) return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(content.error, ERROR_COPY.contentLoad)} onRetry={() => content.refetch()} /></ScreenStateFrame>;
-  if (!view) return <ScreenStateFrame><EmptyState title="콘텐츠를 찾을 수 없습니다" /></ScreenStateFrame>;
+  if (!view) return <ScreenStateFrame><EmptyState title="콘텐츠를 찾을 수 없어요" /></ScreenStateFrame>;
 
   const favoritePersonKeys = new Set(
     favoritePeople.data?.map((person) => `${person.source}:${person.external_id}`) ?? []
@@ -442,7 +454,19 @@ export default function ContentDetailScreen() {
   const progressLibraryItem = libraryItem
     ? { ...libraryItem, season_episode_counts: seasonEpisodeCounts }
     : null;
-  const crew = createCrewSummary(externalDetail.data?.content.crew?.length ? externalDetail.data.content.crew : libraryItem?.crew);
+  const crew = createCrewSummary(externalDetail.data?.content.crew?.length ? externalDetail.data.content.crew
+    : libraryItem?.crew?.length ? libraryItem.crew : dbContent?.crew);
+  const heroLines = contentDetailHeroLines({
+    isExternal: Boolean(externalResult),
+    hasDetailTarget: Boolean(detailSource && detailExternalId),
+    detail: {
+      hasData: externalDetail.data !== undefined,
+      isError: externalDetail.isError,
+      isPaused: externalDetail.isPaused
+    },
+    genresCount: createDisplayGenreNames(view.genres).length,
+    crewText: crew.text
+  });
   const airDateLabel = createAirDateLabel(view.airDate, view.airYear);
   const episodeLabel = createEpisodeCountLabel(resolvedEpisodeCount);
 
@@ -551,17 +575,21 @@ export default function ContentDetailScreen() {
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" ref={scrollViewRef} style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}>
         <View style={{ width: "100%", maxWidth: HOME_CONTENT_MAX_WIDTH, alignSelf: "center", paddingLeft: Math.max(layout.gutter, insets.left), paddingRight: Math.max(layout.gutter, insets.right), paddingTop: spacing.lg, gap: layout.gap }}>
           <ContentDetailHero title={view.title} originalTitle={view.originalTitle} posterUrl={view.posterUrl}
+            onOpenPoster={openPoster}
             metaItems={createContentDetailMetaItems({ contentType: view.contentType, airDateLabel, episodeLabel })}
+            genresPlaceholder={heroLines.genres === "reserve"} crewPlaceholder={heroLines.crew === "reserve"}
             crewLine={crew.text || null} crewAccessibilityLabel={crew.accessibilityLabel}
             genres={view.genres} poster={layout.poster} warning={externalDetail.isError ? externalDetail.data || dbContent
               ? "작품 정보를 새로 불러오지 못해 저장된 정보로 표시하고 있어요."
-              : "상세 정보 일부를 불러오지 못해 검색 결과 기준으로 표시합니다." : null}>
-            {externalResult || libraryItem ? <>
-              {libraryItem || libraryAddReady ? <WatchStatusControl model={createWatchStatusControlModel(selectedStatuses, Boolean(libraryItem))} pending={statusPending} onSelect={toggleStatus} {...(!libraryItem ? { focusRef: additionHeadingRef } : {})} /> : <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: library.isError ? colors.warning : colors.textMuted }]}>
-                {library.isError ? "내 목록 등록 여부를 확인하지 못했어요. 다시 불러온 뒤 추가해 주세요." : "내 목록 등록 여부를 확인하고 있어요."}
-              </Text>}
-              {showLibraryRecovery ? <ReadRetryButton subject="내 목록" isFetching={library.isFetching} onPress={() => void retryLibraryRead()} style={{ alignSelf: "flex-start" }} /> : null}
-            </> : null}
+              : "상세 정보 일부를 불러오지 못해 검색 결과 기준으로 표시해요." : null}>
+            {statusSlot.kind === "control" || statusSlot.kind === "loading" ? (
+              <WatchStatusControl model={createWatchStatusControlModel(statusSlot.kind === "loading" ? [] : selectedStatuses, statusSlot.inLibrary)}
+                pending={statusPending} loading={statusSlot.kind === "loading"} onSelect={toggleStatus}
+                {...(statusSlot.kind === "control" && !statusSlot.inLibrary ? { focusRef: additionHeadingRef } : {})} />
+            ) : statusSlot.kind === "error" ? (
+              <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.warning }]}>{statusSlot.message}</Text>
+            ) : null}
+            {statusSlot.kind !== "none" && showLibraryRecovery ? <ReadRetryButton subject="내 목록" isFetching={library.isFetching} onPress={() => void retryLibraryRead()} style={{ alignSelf: "flex-start" }} /> : null}
             {!externalResult || libraryItem ? <ContentActionBar isMovie={view.contentType === "movie"} pinCount={libraryItem?.pin_count}
               onOpenEpisodes={() => router.push({ pathname: "/content/[id]/episodes", params: { id: libraryItem?.content_id ?? params.id, ...(libraryItem ? { libraryItemId: libraryItem.library_item_id } : {}), ...(params.season ? { season: params.season } : {}) } })}
               onAddMoviePin={() => router.push({ pathname: "/pins/new", params: { contentId: libraryItem?.content_id ?? params.id } })}
@@ -570,12 +598,17 @@ export default function ContentDetailScreen() {
             {watchAction ? <WatchNowButton label={watchAction.label} icon={watchAction.kind === "laftel" ? "search" : "play"} onPress={openWatchPlatform} /> : null}
             {params.source || dbDetailSource ? <ReadRetryButton subject="작품 정보" isFetching={externalDetail.isFetching} onPress={() => void refreshContentInformation()} disableWhileFetching style={{ alignSelf: "flex-start" }} /> : null}
           </ContentDetailHero>
-          <View onLayout={event => setColumnsY(event.nativeEvent.layout.y)} style={{ flexDirection: layout.columns === 2 ? "row" : "column", alignItems: layout.columns === 2 ? "flex-start" : "stretch", gap: layout.gap }}>
-            <View style={{ width: layout.mainWidth, gap: layout.gap }}>{sections.main.map(renderSection)}</View>
-            {sections.side.length ? <View style={{ width: layout.sideWidth, gap: layout.gap }}>{sections.side.map(renderSection)}</View> : null}
-          </View>
+          {contentDetailSectionsHeld({ slot: statusSlot, libraryPaused: library.isPaused }) ? (
+            <LoadingSkeleton accessibilityLabel="작품 상세를 불러오는 중이에요." count={2} variant="content-card" />
+          ) : (
+            <View onLayout={event => setColumnsY(event.nativeEvent.layout.y)} style={{ flexDirection: layout.columns === 2 ? "row" : "column", alignItems: layout.columns === 2 ? "flex-start" : "stretch", gap: layout.gap }}>
+              <View style={{ width: layout.mainWidth, gap: layout.gap }}>{sections.main.map(renderSection)}</View>
+              {sections.side.length ? <View style={{ width: layout.sideWidth, gap: layout.gap }}>{sections.side.map(renderSection)}</View> : null}
+            </View>
+          )}
         </View>
       </ScrollView>
+      {poster ? <PosterViewer poster={poster} onClose={closePoster} /> : null}
     </KeyboardAvoidingView>
   );
 }

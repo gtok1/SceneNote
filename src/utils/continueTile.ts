@@ -1,5 +1,6 @@
 import type { LibraryListItem } from "@/types/library";
 
+import { airingBadge } from "./airingAvailability";
 import { createContinueWatchingLabel } from "./continueWatching";
 
 export type ContinueTileSource = Pick<
@@ -16,12 +17,13 @@ export type ContinueTileSource = Pick<
 
 export interface ContinueTileModel {
   title: string;
+  accessibilityLabel: string;
   badge: { tone: "new" | "upcoming"; text: string } | null;
   progress: number | null;
   caption: string | null;
   cta: {
     text: string;
-    icon: "play" | "flag" | "check";
+    icon: "list" | "flag" | "check";
     action: "open_episodes" | "open_progress_setting";
     accessibilityLabel: string;
   } | null;
@@ -31,16 +33,12 @@ export function createContinueTileModel(
   item: ContinueTileSource,
   airing: { availableCount: number; upcomingLabel: string | null },
 ): ContinueTileModel {
-  const upcoming = airing.upcomingLabel?.trim();
-  const date = upcoming?.match(/^\d{2}\.(\d{2})\.(\d{2}) 공개 예정$/);
-  const badge: ContinueTileModel["badge"] = airing.availableCount > 0
-    ? { tone: "new", text: `새 회차 ${airing.availableCount}` }
-    : upcoming
-      ? { tone: "upcoming", text: date ? `${date[1]}.${date[2]} 공개` : upcoming }
-      : null;
+  const badge = airingBadge(airing, { compact: true });
+  const title = item.title_primary;
   const model: ContinueTileModel = {
-    title: item.title_primary,
-    badge,
+    title,
+    accessibilityLabel: badge ? `${title}, ${badge.accessibilityLabel}, 상세 보기` : `${title} 상세 보기`,
+    badge: badge ? { tone: badge.tone, text: badge.text } : null,
     progress: null,
     caption: null,
     cta: null,
@@ -58,7 +56,7 @@ export function createContinueTileModel(
     icon = "flag";
   } else if (watched === 0) {
     text = "1화";
-    icon = "play";
+    icon = "list";
     model.progress = total !== null ? 0 : null;
     model.caption = total !== null ? `총 ${total}화` : null;
   } else if (total !== null && watched >= total) {
@@ -68,7 +66,7 @@ export function createContinueTileModel(
     model.caption = `${total}/${total}화`;
   } else {
     text = `${item.next_episode_number ?? watched + 1}화`;
-    icon = "play";
+    icon = "list";
     model.progress = total !== null && total > 0 ? Math.min(1, watched / total) : null;
     model.caption = total !== null ? `${watched}/${total}화` : `${watched}화까지 봄`;
   }

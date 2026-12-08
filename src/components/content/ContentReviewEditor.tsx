@@ -165,7 +165,7 @@ export function ContentReviewEditor({
       );
       dateErrorScope = "range";
       if (nextFirstWatchedAt && nextLastWatchedAt && nextFirstWatchedAt > nextLastWatchedAt) {
-        throw new Error("처음 본 시기가 마지막 본 시기보다 늦을 수 없습니다.");
+        throw new Error("처음 본 시기가 마지막 본 시기보다 늦을 수 없어요.");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "본 시기를 확인해 주세요.";
@@ -274,7 +274,7 @@ export function ContentReviewEditor({
           maxLength={120}
           onChangeText={setOneLineReview}
           placeholder="짧게 남기는 한 문장"
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.textSubtle}
           style={styles.input}
           value={draft.oneLineReview}
         />
@@ -289,7 +289,7 @@ export function ContentReviewEditor({
           multiline
           onChangeText={setBody}
           placeholder="보고 난 뒤 남기고 싶은 감상"
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.textSubtle}
           style={[styles.input, styles.bodyInput]}
           textAlignVertical="top"
           value={draft.body}
@@ -439,7 +439,7 @@ function DateNumberInput({
         maxLength={maxLength}
         onChangeText={(text) => onChange(text.replace(/\D/g, "").slice(0, maxLength))}
         placeholder={label}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={colors.textSubtle}
         style={styles.dateNumberInput}
         value={value}
       />
@@ -466,7 +466,7 @@ function toIsoWatchDate(value: WatchDateParts, label: string, minimumDate?: stri
 
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
-    throw new Error(`${label}에 존재하지 않는 날짜가 입력되었습니다.`);
+    throw new Error(`${label}에 존재하지 않는 날짜가 입력됐어요.`);
   }
 
   const isoDate = `${year}-${padDatePart(month)}-${padDatePart(day)}`;
@@ -551,7 +551,7 @@ function createDateHint(
     return "작품 공개 연도 이후로 입력돼요. 공개 월/일이 없으면 월/일을 비워두세요.";
   }
 
-  return "연도만 알면 월/일을 비워두세요. 저장 시 1월 1일로 기록됩니다.";
+  return "연도만 알면 월/일을 비워두세요. 저장 시 1월 1일로 기록돼요.";
 }
 
 const styles = StyleSheet.create({

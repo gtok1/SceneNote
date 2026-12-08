@@ -4,6 +4,15 @@ import { describe, it } from "node:test";
 import type { LibraryListItem } from "@/types/library";
 import { createLibraryWatchStateLabel } from "./contentMetaDisplay";
 
+it("158 T-10: format a calendar day, rejecting incomplete dates and timestamps", async () => {
+  const { formatCalendarDate } = await import("./contentMetaDisplay");
+  assert.equal(formatCalendarDate("2026-09-06"), "2026.09.06");
+  assert.equal(formatCalendarDate("1970-01-23"), "1970.01.23");
+  for (const value of ["2026-09", "2026-13-01", "2026-09-32", "2026-09-06T00:00:00Z", "", null, undefined]) {
+    assert.equal(formatCalendarDate(value), null, String(value));
+  }
+});
+
 const item = (watchCount: number): LibraryListItem =>
   ({ watch_count: watchCount } as unknown as LibraryListItem);
 

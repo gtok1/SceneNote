@@ -46,6 +46,10 @@ export interface LibraryListItem {
   content_id: string;
   title_primary: string;
   title_original: string | null;
+  /** Read-only title aliases, enriched before status selection; never a registration identity. */
+  search_titles?: string[];
+  /** 표시 전용. 서비스가 상태 선택 전 전체 목록에서 붙인다. 없으면 범위 줄을 그리지 않는다. */
+  registration_label?: string | null;
   poster_url: string | null;
   content_type: ContentType;
   source_api: ExternalSource;

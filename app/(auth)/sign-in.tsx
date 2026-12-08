@@ -88,6 +88,7 @@ export default function SignInScreen() {
                 onBlur={field.onBlur}
                 onChangeText={value => { markEdited(); field.onChange(value); }}
                 placeholder="name@example.com"
+                placeholderTextColor={colors.textSubtle}
                 style={styles.input}
                 value={field.value}
               />
@@ -113,6 +114,7 @@ export default function SignInScreen() {
                 onBlur={field.onBlur}
                 onChangeText={value => { markEdited(); field.onChange(value); }}
                 placeholder="비밀번호"
+                placeholderTextColor={colors.textSubtle}
                 style={styles.input}
                 value={field.value}
               />

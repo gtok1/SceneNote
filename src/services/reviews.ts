@@ -21,7 +21,7 @@ export function saveContentReview(input: SaveContentReviewInput): Promise<Conten
   return runWithSaveDeadline(async (signal) => {
     const { userId } = await getSessionUserId();
 
-    if (!userId) throw new Error("로그인이 필요합니다");
+    if (!userId) throw new Error("로그인이 필요해요");
 
     const payload = {
       ...input,

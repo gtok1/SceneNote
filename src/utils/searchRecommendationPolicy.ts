@@ -45,7 +45,7 @@ export function createRecommendationRequestScope() {
 
 export function recommendationProviderError(blocked: boolean, count: number): string | null {
   return blocked && count === 0
-    ? "추천 제공처에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
+    ? "추천 제공처에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."
     : null;
 }
 

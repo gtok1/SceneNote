@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "../_shared/htmlText.ts";
 import { corsHeaders, json, jsonError, parseJson } from "../_shared/http.ts";
 import { createAdminClient, requireUser } from "../_shared/supabase.ts";
 import { createPersistentMetadataStore, type PersistentMetadataStore } from "../_shared/persistentMetadataCache.ts";
@@ -348,7 +349,7 @@ function applyTmdbAuth(url: URL, apiKey: string): HeadersInit {
 
 function cleanText(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const stripped = value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  const stripped = stripHtmlTags(value).replace(/\s+/g, " ").trim();
   return stripped.length ? stripped : null;
 }
 

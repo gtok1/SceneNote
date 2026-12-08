@@ -50,7 +50,7 @@ export function libraryShareErrorMessage(info: LibraryShareErrorInfo, action: Li
   }
   if (info.code === "EXPIRED" || info.status === 410) return "공유 기간이 끝난 링크예요.";
   if (action === "open" && (info.code === "NOT_FOUND" || info.status === 404)) {
-    return "공유 링크가 만료되었거나 존재하지 않습니다.";
+    return "공유 링크가 만료되었거나 존재하지 않아요.";
   }
   if (info.code === "INVALID_REQUEST") {
     return action === "create"

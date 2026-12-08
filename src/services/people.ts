@@ -63,7 +63,7 @@ export async function getPersonDetail(params: {
   });
 
   if (error) throw new Error(error.message);
-  if (!data) throw new Error("인물 상세 응답이 비어 있습니다");
+  if (!data) throw new Error("인물 상세 응답이 비어 있어요");
   if (data.category !== params.category) {
     try {
       await updateFavoritePersonCategoryByExternalId(data.source, data.external_id, data.category);
@@ -120,7 +120,7 @@ const MISSING_COLUMN_ERROR_CODE = "PGRST204";
 export async function addFavoritePerson(person: PersonSearchResult): Promise<FavoritePerson> {
   const { userId } = await getSessionUserId();
 
-  if (!userId) throw new Error("로그인이 필요합니다");
+  if (!userId) throw new Error("로그인이 필요해요");
 
   const row: Record<string, unknown> = {
     user_id: userId,
@@ -164,7 +164,7 @@ export async function addFavoritePerson(person: PersonSearchResult): Promise<Fav
 
   const { data, error } = result;
   if (error) throw new Error(error.message);
-  if (!data) throw new Error("좋아하는 인물 저장 응답이 비어 있습니다");
+  if (!data) throw new Error("좋아하는 인물 저장 응답이 비어 있어요");
   return data as FavoritePerson;
 }
 
@@ -175,10 +175,12 @@ export type ResolvedKoreanName = {
   name_ko_source: Exclude<KoreanNameSource, "user"> | null;
 };
 
+export type ResolvedKoreanNameResult = ResolvedKoreanName & { failed?: true };
+
 export async function resolvePersonNames(
   people: Pick<PersonSearchResult, "source" | "external_id">[]
-): Promise<ResolvedKoreanName[]> {
-  const { data, error } = await supabase.functions.invoke<{ results: ResolvedKoreanName[] }>("resolve-person-names", {
+): Promise<ResolvedKoreanNameResult[]> {
+  const { data, error } = await supabase.functions.invoke<{ results: ResolvedKoreanNameResult[] }>("resolve-person-names", {
     body: { people: people.map(({ source, external_id }) => ({ source, external_id })) }
   });
 

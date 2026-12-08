@@ -65,7 +65,7 @@ export function useRecommendationPreferences() {
   });
 
   async function toggle(targetType: RecommendationExclusionTargetType, key: string): Promise<void> {
-    if (!userId) throw new Error("로그인이 필요합니다.");
+    if (!userId) throw new Error("로그인이 필요해요.");
     if (!query.isSuccess) throw new Error("추천 제외 설정을 먼저 불러와 주세요.");
     if (pendingToggle.current) return;
     const targetKey = recommendationExclusionTargetKey(targetType, key);

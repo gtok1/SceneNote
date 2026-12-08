@@ -91,3 +91,50 @@ describe("anilistKoreanNameInput", () => {
     });
   });
 });
+
+describe("TMDB original names", () => {
+  const cast = [
+    { id: 1, original_title: "さくら" },
+    { id: 2, original_name: "ナツ" },
+    { id: 3, origin_country: ["JP"] },
+    { id: 4, original_name: "한국 작품", origin_country: ["KR"] }
+  ];
+  const japaneseAliases = ["中村悠一", "Yuichi Nakamura"];
+
+  it("158 T-1 skips both Han and kana aliases of a Korean-born person", async () => {
+    const { isJapaneseTmdbPerson, pickTmdbOriginalName } = await import("./personNames.ts");
+    const profile = { place_of_birth: "Seoul, South Korea", combined_credits: { cast }, also_known_as: ["李静恩", "イ・ジョンウン", "Lee Jung-eun"] };
+    assert.equal(isJapaneseTmdbPerson(profile), false);
+    assert.equal(pickTmdbOriginalName("이정은", profile), "Lee Jung-eun");
+  });
+
+  it("158 T-2 keeps the first Japanese-script alias for Japanese birthplaces", async () => {
+    const { isJapaneseTmdbPerson, pickTmdbOriginalName } = await import("./personNames.ts");
+    const profile = { place_of_birth: "Osaka, Japan", combined_credits: { cast: [] }, also_known_as: ["堺雅人", "さかい まさと", "Masato Sakai"] };
+    assert.equal(pickTmdbOriginalName("사카이 마사토", profile), "堺雅人");
+    assert.equal(isJapaneseTmdbPerson({ ...profile, place_of_birth: "日本・宮崎県" }), true);
+  });
+
+  it("158 T-3 falls back to a strict Japanese credit majority with no birthplace", async () => {
+    const { isJapaneseTmdbPerson, pickTmdbOriginalName } = await import("./personNames.ts");
+    const profile = { place_of_birth: null, combined_credits: { cast }, also_known_as: japaneseAliases };
+    assert.equal(isJapaneseTmdbPerson(profile), true);
+    assert.equal(pickTmdbOriginalName("나카무라 유이치", profile), "中村悠一");
+    const tied = { ...profile, combined_credits: { cast: [cast[0]!, cast[2]!, cast[3]!, { id: 5, original_title: "영화" }] } };
+    assert.equal(isJapaneseTmdbPerson(tied), false);
+    assert.equal(pickTmdbOriginalName("나카무라 유이치", tied), "Yuichi Nakamura");
+    assert.equal(isJapaneseTmdbPerson({ ...profile, combined_credits: { cast: [] } }), false);
+  });
+
+  it("158 T-4 selects the Latin alias for a Hong Kong birthplace", async () => {
+    const { pickTmdbOriginalName } = await import("./personNames.ts");
+    assert.equal(pickTmdbOriginalName("주성치", { place_of_birth: "Hong Kong", combined_credits: { cast: [] }, also_known_as: ["周星驰", "Stephen Chow"] }), "Stephen Chow");
+  });
+
+  it("158 T-5 omits missing, duplicate, or inapplicable aliases", async () => {
+    const { pickTmdbOriginalName } = await import("./personNames.ts");
+    for (const also_known_as of [[], [" ", "이정은"], ["李静恩"]]) {
+      assert.equal(pickTmdbOriginalName("이정은", { place_of_birth: "Korea", combined_credits: { cast: [] }, also_known_as }), null);
+    }
+  });
+});

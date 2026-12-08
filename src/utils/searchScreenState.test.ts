@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keywordSearchInputPhase, keywordSearchRetryPlan } from "./searchScreenState";
+import { keywordSearchInputPhase, keywordSearchRetryPlan, shouldAutoFetchNextSearchPage } from "./searchScreenState";
 
 test("132 keyword retry: a completed replacement starts the new query before the debounce", () => {
   assert.equal(keywordSearchRetryPlan("새 작품", "이전 작품"), "new-query");
@@ -78,4 +78,15 @@ test("132 input phase and Retry agree as the initial completed value becomes the
   assert.equal(keywordSearchRetryPlan("가나", ""), "new-query");
   assert.equal(keywordSearchInputPhase("가나", "가나"), null);
   assert.equal(keywordSearchRetryPlan("가나", "가나"), "failed-only");
+});
+
+test("156 T-1: keyword paging requires all eight auto-fetch conditions", () => {
+  const ready = {
+    similarityMode: false, focused: true, online: true, hasSearchInput: true, hasSearchQuery: true,
+    hasNextPage: true, isFetchingNextPage: false, isFetchNextPageError: false
+  };
+  assert.equal(shouldAutoFetchNextSearchPage(ready), true, "ready");
+  for (const [key, value] of Object.entries(ready)) {
+    assert.equal(shouldAutoFetchNextSearchPage({ ...ready, [key]: !value }), false, key);
+  }
 });

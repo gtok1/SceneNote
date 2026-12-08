@@ -59,7 +59,7 @@ export function createSearchFilterPreferenceScope(userId: string | null, getActi
     close() { active = false; },
     async save<T>(write: () => Promise<T>, commit: (value: T) => void): Promise<T> {
       if (!isCurrent()) throw new Error("로그인한 계정의 필터를 먼저 불러와 주세요.");
-      if (writeInFlight) throw new Error("필터를 저장하는 중입니다.");
+      if (writeInFlight) throw new Error("필터를 저장하는 중이에요.");
       writeInFlight = true;
       try {
         const value = await write();

@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { EMOTION_LABELS } from "@/constants/emotions";
 import { colors, radius, spacing } from "@/constants/theme";
 import type { TimelinePin } from "@/types/pins";
+import { meaningfulEpisodeTitle } from "@/utils/episodeTitle";
 import { formatSecondsToTimecode } from "@/utils/timecode";
 
 interface PinShareCardProps {
@@ -69,8 +70,9 @@ export const PinShareCard = forwardRef<View, PinShareCardProps>(function PinShar
 });
 
 function getEpisodeLabel(pin: TimelinePin): string | null {
-  if (!pin.episode_number && !pin.episode_title) return null;
-  return [pin.episode_number ? `${pin.episode_number}화` : null, pin.episode_title]
+  const title = meaningfulEpisodeTitle(pin.episode_title, pin.episode_number);
+  if (!pin.episode_number && !title) return null;
+  return [pin.episode_number ? `${pin.episode_number}화` : null, title]
     .filter(Boolean)
     .join(" · ");
 }

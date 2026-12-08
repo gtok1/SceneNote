@@ -34,7 +34,7 @@ export default function NewPinScreen() {
   }, [owner, params.contentId, params.episodeId, epoch]));
 
   if (!hydrated) return null;
-  if (!params.contentId) return <EmptyState title="콘텐츠 정보가 필요합니다" />;
+  if (!params.contentId) return <EmptyState title="콘텐츠 정보가 필요해요" />;
 
   return (
     <View style={styles.container}>

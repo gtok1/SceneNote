@@ -84,7 +84,7 @@ export const SearchResultItem = memo(function SearchResultItem({
               {result.matched_people.join(", ")} 출연/참여
             </Text>
           ) : null}
-          {result.duplicate_hint ? <Text style={styles.hint}>비슷한 검색 결과가 있습니다</Text> : null}
+          {result.duplicate_hint ? <Text style={styles.hint}>비슷한 검색 결과가 있어요</Text> : null}
         </View>
       </Pressable>
       <View style={styles.actions}>

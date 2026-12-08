@@ -70,7 +70,7 @@ export function TimecodeInput({
       setLocalError(
         `입력한 시간(${formatSecondsToTimecode(seconds)})이 에피소드 길이(${formatSecondsToTimecode(
           maxSeconds ?? 0
-        )})를 초과했습니다`
+        )})를 초과했어요`
       );
       return;
     }
@@ -104,6 +104,7 @@ export function TimecodeInput({
           onBlur={normalize}
           onChangeText={(text) => { setLocalError(null); onChangeText(resolveTimecodeInput(text, "change").text); }}
           placeholder={placeholder}
+          placeholderTextColor={colors.textSubtle}
           style={[styles.input, value.length > 0 && styles.inputWithClear, (localError || errorMessage) && styles.inputError]}
           value={value}
         />

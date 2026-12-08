@@ -11,7 +11,7 @@ export async function getTags(): Promise<Tag[]> {
 export async function createTag(name: string): Promise<Tag> {
   const { userId } = await getSessionUserId();
 
-  if (!userId) throw new Error("로그인이 필요합니다");
+  if (!userId) throw new Error("로그인이 필요해요");
 
   const normalized = name.trim();
   if (!normalized) throw new Error("태그 이름을 입력해 주세요");

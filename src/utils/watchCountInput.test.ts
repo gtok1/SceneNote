@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  describeWatchCountSaveState,
   normalizeWatchCountInput,
   resolveWatchCountSaveState,
   COMPLETED_MINIMUM_WATCH_COUNT
@@ -20,6 +21,14 @@ describe("watch count input normalization", () => {
 });
 
 describe("watch count save state", () => {
+  it("158 T-8: only a blocked count needs an explanation", () => {
+    assert.deepEqual([
+      describeWatchCountSaveState({ kind: "unchanged" }),
+      describeWatchCountSaveState({ kind: "below-completed-minimum", minimum: 1 }),
+      describeWatchCountSaveState({ kind: "savable", value: 2 })
+    ], [null, "완료한 작품은 최소 1회예요. 0회로 두려면 완료 상태를 먼저 해제하세요.", null]);
+  });
+
   it("is savable when the typed value differs from the saved value", () => {
     assert.deepEqual(resolveWatchCountSaveState("2", 1, false), { kind: "savable", value: 2 });
   });

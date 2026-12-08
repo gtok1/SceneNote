@@ -121,3 +121,15 @@ export function displayNameFromEmail(email: string | null | undefined): string {
   const localPart = email?.split("@")[0]?.trim();
   return localPart || "SceneNote 사용자";
 }
+
+/** Saved nickname, or null while it is still loading; the e-mail name only after a failed or missing read (docs/159 D-4). */
+export function resolveProfileDisplayName(input: {
+  hasUser: boolean;
+  isPending: boolean;
+  savedName: string | null | undefined;
+  email: string | null | undefined;
+}): string | null {
+  const saved = input.savedName?.trim();
+  if (saved) return saved;
+  return input.hasUser && input.isPending ? null : displayNameFromEmail(input.email);
+}

@@ -16,7 +16,7 @@ export async function getRecommendationExclusions(
     .eq("action", "exclude")
     .in("target_type", ["theme", "genre"]);
 
-  if (error) throw new Error("추천 제외 설정을 불러오지 못했습니다.");
+  if (error) throw new Error("추천 제외 설정을 불러오지 못했어요.");
   return parseRecommendationExclusions(data ?? []);
 }
 
@@ -40,7 +40,7 @@ export async function setRecommendationExclusion(
       },
       { onConflict: "user_id,target_type,target_key" }
     );
-    if (error) throw new Error("추천 제외 설정을 저장하지 못했습니다.");
+    if (error) throw new Error("추천 제외 설정을 저장하지 못했어요.");
     return;
   }
 
@@ -52,5 +52,5 @@ export async function setRecommendationExclusion(
     .eq("target_type", targetType)
     .eq("target_key", targetKey)
     .eq("action", "exclude");
-  if (error) throw new Error("추천 제외 설정을 저장하지 못했습니다.");
+  if (error) throw new Error("추천 제외 설정을 저장하지 못했어요.");
 }

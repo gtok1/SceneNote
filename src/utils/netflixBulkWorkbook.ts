@@ -11,7 +11,7 @@ export function parseNetflixBulkWorkbook(arrayBuffer: ArrayBuffer): NetflixBulkI
   });
   const worksheet = workbook.Sheets[SHEET_NAME];
   if (!worksheet) {
-    throw new Error(`엑셀에 ${SHEET_NAME} 시트가 없습니다.`);
+    throw new Error(`엑셀에 ${SHEET_NAME} 시트가 없어요.`);
   }
 
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {

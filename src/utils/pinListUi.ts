@@ -141,12 +141,16 @@ export function filterPins<T extends TimelinePin>(pins: readonly T[], filters: P
 export interface PinEmotionOption {
   value: EmotionType | "all";
   label: string;
-  count: number;
+  count: number | null;
   text: string;
   accessibilityLabel: string;
 }
 
-export function createEmotionFilterOptions(pins: readonly Pick<TimelinePin, "emotion">[], selected: EmotionType | "all"): PinEmotionOption[] {
+export function createEmotionFilterOptions(pins: readonly Pick<TimelinePin, "emotion">[] | null, selected: EmotionType | "all"): PinEmotionOption[] {
+  if (pins === null) {
+    const label = PINS_SCREEN_COPY.allOption;
+    return [{ value: "all", label, count: null, text: label, accessibilityLabel: label }];
+  }
   const counts = new Map<EmotionType, number>();
   for (const pin of pins) {
     if (pin.emotion) counts.set(pin.emotion, (counts.get(pin.emotion) ?? 0) + 1);
@@ -188,7 +192,8 @@ export function getPinFilterSummary(input: PinListFilters & { tagId: string | nu
   };
 }
 
-export function pinResultSummary(input: { shown: number; total: number; filtered: boolean }): string {
+export function pinResultSummary(input: { shown: number; total: number | null; filtered: boolean }): string | null {
+  if (input.total === null) return null;
   return input.filtered
     ? `${Math.max(input.total, input.shown).toLocaleString("ko-KR")}개 중 ${input.shown.toLocaleString("ko-KR")}개`
     : `핀 ${input.total.toLocaleString("ko-KR")}개`;

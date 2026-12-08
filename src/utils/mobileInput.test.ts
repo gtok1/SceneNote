@@ -70,3 +70,14 @@ test("MU-26 breakpoint and narrow content fallback", () => {
   assert.equal(shouldShowPinDetailPanel(768,600),false);
   assert.equal(shouldShowPinDetailPanel(1200,600),false);
 });
+
+for (const [index, season, episode_number, expected] of [
+  [1, 1, 2, "2화"], [2, 2, 3, "시즌 2 · 3화"], [3, 0, 3, "특별편 · 3화"], [4, null, 2, "2화"]
+] as const) {
+  test(`160 T-22 ${index} pin episode label`, () => {
+    assert.equal(resolvePinContext({ id: "a", title_primary: "작품", content_type: "drama" }, "e", {
+      id: "e", content_id: "a", episode_number, duration_seconds: 3600,
+      seasons: season === null ? null : { season_number: season }
+    }).label, expected);
+  });
+}

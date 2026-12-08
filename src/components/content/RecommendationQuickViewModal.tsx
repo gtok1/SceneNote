@@ -142,7 +142,7 @@ export function RecommendationQuickViewModal({
                 <Text style={styles.trailerText}>예고편 보기</Text>
               </Pressable>
             ) : null}
-            {detail.isError ? <Text style={styles.muted}>추가 상세 정보는 현재 불러오지 못했습니다.</Text> : null}
+            {detail.isError ? <Text style={styles.muted}>추가 상세 정보는 현재 불러오지 못했어요.</Text> : null}
             {resolvedPresentation.sourceLabel ? <Text style={styles.source}>작품 정보 출처: {resolvedPresentation.sourceLabel}</Text> : null}
           <View style={styles.footer}>
             <Pressable accessibilityLabel={`${item.title_primary} 관심 없음`} accessibilityRole="button" onPress={() => onNotInterested(item)} style={styles.feedbackButton}>

@@ -26,7 +26,7 @@ export function LoadingSkeleton({
   const normalizedColumns = Math.max(1, Math.floor(columns));
   const cellWidth = `${100 / normalizedColumns}%` as `${number}%`;
   const loadingLabel = accessibilityLabel ?? (
-    isRecommendation ? "추천 작품을 불러오는 중입니다" : "콘텐츠를 불러오는 중입니다"
+    isRecommendation ? "추천 작품을 불러오는 중이에요" : "콘텐츠를 불러오는 중이에요"
   );
 
   return (

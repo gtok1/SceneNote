@@ -74,7 +74,7 @@ export function ThemeReductionSheet({
 
               return (
                 <Pressable
-                  accessibilityHint="선택하면 이후 추천에서 이 요소의 비중을 줄입니다"
+                  accessibilityHint="선택하면 이후 추천에서 이 요소의 비중을 줄여요"
                   accessibilityLabel={`${theme.label} 요소 줄이기`}
                   accessibilityRole="button"
                   disabled={isSubmitting}

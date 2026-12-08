@@ -94,7 +94,7 @@ export function createPin(input: PinInput): Promise<TimelinePin> {
   return runWithSaveDeadline(async (signal) => {
     const { userId } = await getSessionUserId();
 
-    if (!userId) throw new Error("로그인이 필요합니다");
+    if (!userId) throw new Error("로그인이 필요해요");
 
     let identity = createIdentities.get(input);
     if (!identity) {
@@ -108,7 +108,7 @@ export function createPin(input: PinInput): Promise<TimelinePin> {
 export function updatePin(pinId: string, input: Omit<PinInput, "content_id" | "episode_id">) {
   return runWithSaveDeadline(async (signal) => {
     const { userId } = await getSessionUserId();
-    if (!userId) throw new Error("로그인이 필요합니다");
+    if (!userId) throw new Error("로그인이 필요해요");
     return savePinAtomically(pinId, input, false, signal);
   });
 }

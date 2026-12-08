@@ -77,7 +77,7 @@ function LibraryPhotoImportScreen() {
       setImageUri(asset.uri);
 
       if (Platform.OS !== "web" && !asset.file) {
-        throw new Error("사진 제목 자동 인식은 현재 웹 실행 환경에서만 지원됩니다.");
+        throw new Error("사진 제목 자동 인식은 현재 웹 실행 환경에서만 지원돼요.");
       }
 
       setIsRecognizing(true);
@@ -92,10 +92,10 @@ function LibraryPhotoImportScreen() {
       if (firstCandidate) {
         await runSearch(firstCandidate, mediaType);
       } else {
-        setErrorMessage("사진에서 제목을 찾지 못했습니다. 제목이 크게 보이는 포스터나 목록 화면을 올리거나 직접 입력해 주세요.");
+        setErrorMessage("사진에서 제목을 찾지 못했어요. 제목이 크게 보이는 포스터나 목록 화면을 올리거나 직접 입력해 주세요.");
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "사진을 읽지 못했습니다.";
+      const message = error instanceof Error ? error.message : "사진을 읽지 못했어요.";
       setErrorMessage(message);
     } finally {
       setIsRecognizing(false);
@@ -129,7 +129,7 @@ function LibraryPhotoImportScreen() {
       { result: selectedResult, status: "wishlist" },
       {
         onSuccess: () => {
-          addToast("보고 싶음으로 라이브러리에 추가했습니다.", "success", { actionLabel: "라이브러리 보기", onAction: () => router.replace("/library") });
+          addToast("보고 싶음으로 라이브러리에 추가했어요.", "success", { actionLabel: "라이브러리 보기", onAction: () => router.replace("/library") });
         },
         onError: (error) => addToast(userFacingErrorMessage(error, "등록하지 못했어요. 잠시 후 다시 시도해 주세요."), "error")
       }
@@ -152,10 +152,10 @@ function LibraryPhotoImportScreen() {
       setResults(response.results.slice(0, 8));
       setSelectedKey(response.results[0] ? createResultKey(response.results[0]) : "");
       if (!response.results.length) {
-        setErrorMessage("검색 결과가 없습니다. 제목을 조금 다르게 입력해 다시 검색해 주세요.");
+        setErrorMessage("검색 결과가 없어요. 제목을 조금 다르게 입력해 다시 검색해 주세요.");
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "작품 검색에 실패했습니다.";
+      const message = error instanceof Error ? error.message : "작품 검색에 실패했어요.";
       setErrorMessage(message);
     } finally {
       setIsSearching(false);
@@ -195,7 +195,7 @@ function LibraryPhotoImportScreen() {
       {isRecognizing ? (
         <View style={styles.progressPanel}>
           <ActivityIndicator color={colors.primary} size="small" />
-          <Text style={styles.progressText}>사진에서 제목을 읽고 있습니다. {progressLabel}</Text>
+          <Text style={styles.progressText}>사진에서 제목을 읽고 있어요. {progressLabel}</Text>
         </View>
       ) : null}
 
@@ -207,6 +207,7 @@ function LibraryPhotoImportScreen() {
           onChangeText={setQuery}
           onSubmitEditing={searchCurrentQuery}
           placeholder="사진에서 읽은 제목 또는 직접 입력"
+          placeholderTextColor={colors.textSubtle}
           style={styles.searchInput}
           value={query}
         />
@@ -311,7 +312,7 @@ function LibraryPhotoImportScreen() {
       ) : !imageUri && !isRecognizing ? (
         <EmptyState
           title="사진을 선택해 주세요"
-          description="제목이 보이는 사진을 올리면 제목 후보를 찾고, 검색 결과를 확인한 뒤 보고 싶음으로 등록합니다."
+          description="제목이 보이는 사진을 올리면 제목 후보를 찾고, 검색 결과를 확인한 뒤 보고 싶음으로 등록해요."
         />
       ) : null}
 

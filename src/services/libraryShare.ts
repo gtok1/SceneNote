@@ -7,6 +7,7 @@ import { getLibraryItems } from "@/services/library";
 import { getSessionUserId } from "@/services/sessionUser";
 import { readBatchedRows } from "@/utils/batchedQuery";
 import { LIBRARY_SHARE_MANAGEMENT_COPY, resolveLibraryShareStop } from "@/utils/libraryShareManagement";
+import { pickReusableLibraryShare } from "@/utils/libraryShareReuse";
 import { canBuildLibraryShareUrl, resolveLibraryShareOrigin } from "@/utils/libraryShareUrl";
 import {
   type LibraryShareAction,
@@ -18,7 +19,7 @@ import {
 } from "@/utils/libraryShareErrors";
 import type { Json } from "@/types/database";
 import type { LibraryListItem } from "@/types/library";
-import type { CreateLibraryShareInput, LibraryShareDetail, LibraryShareFilters, LibraryShareSummary, MyLibraryShare } from "@/types/libraryShare";
+import type { CreatedLibraryShare, CreateLibraryShareInput, LibraryShareDetail, LibraryShareFilters, LibraryShareSummary, MyLibraryShare } from "@/types/libraryShare";
 
 interface CreateLibraryShareResponse {
   id: string;
@@ -57,7 +58,7 @@ interface OptionalWebShareNavigator {
 export type LibraryShareDeliveryResult = "shared" | "copied" | "ready";
 
 const SHARE_TABLE_MISSING_MESSAGE =
-  "공유 테이블이 아직 DB에 없습니다. Supabase 마이그레이션 0012_library_shares.sql을 적용한 뒤 다시 시도해 주세요.";
+  "공유 테이블이 아직 DB에 없어요. Supabase 마이그레이션 0012_library_shares.sql을 적용한 뒤 다시 시도해 주세요.";
 
 export const MY_LIBRARY_SHARE_LIMIT = 100;
 export const LIBRARY_SHARE_LINKS_AVAILABLE = canBuildLibraryShareUrl({
@@ -108,12 +109,37 @@ export async function deleteLibraryShare(id: string, expectedOwnerId?: string): 
   }
 }
 
-export async function createLibraryShare(params: CreateLibraryShareInput): Promise<LibraryShareSummary> {
+export async function createLibraryShare(params: CreateLibraryShareInput): Promise<CreatedLibraryShare> {
   const libraryItemIds = params.libraryItemIds === undefined ? null : Array.from(new Set(params.libraryItemIds));
   const contentIds = Array.from(new Set(params.contentIds ?? []));
   const selection = libraryItemIds ?? contentIds;
-  if (!selection.length) throw new Error("공유할 작품이 없습니다.");
+  if (!selection.length) throw new Error("공유할 작품이 없어요.");
   if (selection.length > LIBRARY_SHARE_MAX_ITEMS) throw new Error(tooManyShareItemsMessage(LIBRARY_SHARE_MAX_ITEMS));
+
+  // The same ordered items with the same filters show the same page, so reuse the owner's link instead of
+  // creating a duplicate; a failed lookup never blocks sharing (docs/160 D-10).
+  if (libraryItemIds !== null) {
+    try {
+      const { userId, error: userError } = await getSessionUserId();
+      if (userId && !userError) {
+        const title = normalizeShareTitle(params.title);
+        const { data, error } = await supabase.from("library_shares")
+          .select("id,title,item_count,created_at,filters,library_item_ids,expires_at")
+          .eq("owner_user_id", userId)
+          .eq("title", title)
+          .eq("item_count", libraryItemIds.length)
+          .order("created_at", { ascending: false })
+          .limit(20)
+          .retry(false);
+        if (!error && data) {
+          const reused = pickReusableLibraryShare(data, { title, filters: params.filters, libraryItemIds }, new Date());
+          if (reused) return { ...toLibraryShareSummary(reused), reused: true };
+        }
+      }
+    } catch {
+      // Continue to creation if the existing links could not be read.
+    }
+  }
 
   const body = {
     title: params.title,
@@ -128,15 +154,16 @@ export async function createLibraryShare(params: CreateLibraryShareInput): Promi
     if (libraryItemIds !== null && data.scope !== "library-item-v1") {
       throw new Error("공유 서버가 아직 업데이트되지 않았어요. 잠시 후 다시 시도해 주세요.");
     }
-    return toLibraryShareSummary(data);
+    return { ...toLibraryShareSummary(data), reused: false };
   }
 
   if (error && shouldFallbackToDirectShare(error)) {
-    return createLibraryShareDirectly({ ...params, contentIds, libraryItemIds });
+    const created = await createLibraryShareDirectly({ ...params, contentIds, libraryItemIds });
+    return { ...created, reused: false };
   }
 
   if (error) throw new Error(await toShareFunctionErrorMessage(error, "create"));
-  throw new Error("공유 링크 생성 응답이 비어 있습니다.");
+  throw new Error("공유 링크 생성 응답이 비어 있어요.");
 }
 
 async function toShareFunctionErrorMessage(error: unknown, action: LibraryShareAction): Promise<string> {
@@ -207,7 +234,7 @@ async function createLibraryShareDirectly(params: {
   const { userId, error: userError } = await getSessionUserId();
 
   if (userError) throw new Error(userError.message);
-  if (!userId) throw new Error("공유 링크를 만들려면 로그인이 필요합니다.");
+  if (!userId) throw new Error("공유 링크를 만들려면 로그인이 필요해요.");
 
   let contentIds = Array.from(new Set(params.contentIds));
   if (params.libraryItemIds !== null) {
@@ -221,7 +248,7 @@ async function createLibraryShareDirectly(params: {
     }
     contentIds = Array.from(new Set(params.libraryItemIds.map(id => byId.get(id)!)));
   }
-  if (!contentIds.length) throw new Error("공유할 작품이 없습니다.");
+  if (!contentIds.length) throw new Error("공유할 작품이 없어요.");
 
   const { data, error } = await supabase
     .from("library_shares")
@@ -237,7 +264,7 @@ async function createLibraryShareDirectly(params: {
     .single();
 
   if (error) throw new Error(toCreateShareErrorMessage(error.message));
-  if (!data) throw new Error("공유 링크 생성 응답이 비어 있습니다.");
+  if (!data) throw new Error("공유 링크 생성 응답이 비어 있어요.");
 
   return toLibraryShareSummary(data);
 }
@@ -276,7 +303,7 @@ export async function getLibraryShare(id: string): Promise<LibraryShareDetail> {
     if (info.message && isMissingShareTableMessage(info.message)) throw new Error(SHARE_TABLE_MISSING_MESSAGE);
     throw new Error(libraryShareErrorMessage(info, "open"));
   }
-  if (!data) throw new Error("공유 목록 응답이 비어 있습니다.");
+  if (!data) throw new Error("공유 목록 응답이 비어 있어요.");
   if (data.contract_version !== "library-share-v2") {
     throw new Error("공유 서버가 아직 업데이트되지 않았어요. 잠시 후 다시 시도해 주세요.");
   }
@@ -300,7 +327,7 @@ async function getLibraryShareDirectly(id: string): Promise<LibraryShareDetail> 
     .maybeSingle();
 
   if (error) throw new Error(toCreateShareErrorMessage(error.message));
-  if (!data) throw new Error("공유 링크가 만료되었거나 존재하지 않습니다.");
+  if (!data) throw new Error("공유 링크가 만료되었거나 존재하지 않아요.");
 
   const share = data as DirectLibraryShareRow;
   const allItems = await getLibraryItems("all");

@@ -93,6 +93,7 @@ export function filterLibraryItems(items: LibraryListItem[], filters: LibraryFil
     const searchableFields = [
       item.title_primary,
       item.title_original,
+      ...(item.search_titles ?? []),
       ...(item.crew ?? []).flatMap((member) => [member.name, member.original_name]),
       ...(item.cast ?? []).flatMap((member) => [member.name, member.original_name, member.character])
     ]

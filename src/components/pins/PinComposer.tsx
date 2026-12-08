@@ -313,8 +313,8 @@ function PinComposerForm({
       {recovery.available ? (
         <View style={styles.recovery}>
           <Text accessibilityLiveRegion="polite" style={styles.label}>이전에 입력한 미저장 내용이 있어요.</Text>
-          <Text style={styles.helper}>이 탭에서 작성한 내용입니다. 이어서 작성할지 선택해 주세요.</Text>
-          {dirty ? <Text style={styles.helper}>이어서 작성하면 현재 입력 대신 이전 초안을 불러옵니다.</Text> : null}
+          <Text style={styles.helper}>이 탭에서 작성한 내용이에요. 이어서 작성할지 선택해 주세요.</Text>
+          {dirty ? <Text style={styles.helper}>이어서 작성하면 현재 입력 대신 이전 초안을 불러와요.</Text> : null}
           <View style={styles.recoveryActions}>
             <Pressable accessibilityRole="button" onPress={recovery.resume} style={styles.recoveryButton}><Text style={styles.cancel}>이어서 작성</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={recovery.discardOffer} style={styles.recoveryButton}><Text style={styles.cancel}>초안 버리기</Text></Pressable>
@@ -336,7 +336,7 @@ function PinComposerForm({
           value={draft.timecodeDisplay}
         />
         <Text style={styles.helper}>
-          {context.isPending ? "작품·회차를 확인하는 중입니다." : context.isError ? "정보 조회에 실패했습니다. 다시 확인 후 저장해 주세요." : episodeId && !episodeDurationSeconds ? "회차 길이 정보가 없습니다. 시간 형식을 확인해 주세요." : "시간 없이 메모만 저장할 수도 있어요."}
+          {context.isPending ? "작품·회차를 확인하는 중이에요." : context.isError ? "정보 조회에 실패했어요. 다시 확인 후 저장해 주세요." : episodeId && !episodeDurationSeconds ? "회차 길이 정보가 없어요. 시간 형식을 확인해 주세요." : "시간 없이 메모만 저장할 수도 있어요."}
           {"\n1432 → 14:32, 90 → 01:30"}
         </Text>
       </View>

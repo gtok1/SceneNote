@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, findNodeHandle, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 
@@ -76,9 +77,10 @@ function PinDetail({ id, userId }: { id: string; userId: string | undefined }) {
   useFocusEffect(useCallback(() => { setSpoilerRevealed(false); return () => setSpoilerRevealed(false); }, []));
 
   if (pin.isPaused && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><ErrorState message="인터넷 연결을 확인한 뒤 다시 시도해 주세요." onRetry={() => pin.refetch()} /></ScreenStateFrame>;
-  if (id && (pin.isPending || pin.isFetching) && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><LoadingSkeleton variant="pin-item" accessibilityLabel="핀을 불러오는 중입니다" /></ScreenStateFrame>;
+  if (id && (pin.isPending || pin.isFetching) && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><LoadingSkeleton variant="pin-item" accessibilityLabel="핀을 불러오는 중이에요" /></ScreenStateFrame>;
   if (pin.isError && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><ErrorState message={userFacingErrorMessage(pin.error, ERROR_COPY.pinLoad)} onRetry={() => pin.refetch()} /></ScreenStateFrame>;
-  if (!currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><EmptyState title="핀을 찾을 수 없습니다" actionLabel="핀 목록으로" onAction={() => router.replace("/pins")} /></ScreenStateFrame>;
+  if (!currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><EmptyState title="핀을 찾을 수 없어요" actionLabel="핀 목록으로" onAction={() => router.replace("/pins")} /></ScreenStateFrame>;
+  const contentTitle = context.data?.title ?? currentPin.content_title ?? "작품";
 
   return (
     <View style={styles.container}>
@@ -104,14 +106,22 @@ function PinDetail({ id, userId }: { id: string; userId: string | undefined }) {
               ref={savedHeading}
               nativeID={`saved-pin-result-${currentPin.id}`}
               accessibilityRole="header"
-              accessibilityLabel={`방금 저장한 핀 · ${context.data?.title ?? currentPin.content_title ?? "작품"}`}
+              accessibilityLabel={`방금 저장한 핀 · ${contentTitle}`}
               {...(Platform.OS === "web" ? { tabIndex: -1 as const } : { accessible: true })}
               style={styles.savedHeading}
             >
               <Text style={styles.savedHeadingText}>방금 저장한 핀</Text>
             </View>
           ) : null}
-          <Text style={styles.memo}>{context.data?.title ?? currentPin.content_title ?? "작품"}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${contentTitle} 상세 보기`}
+            onPress={() => router.push({ pathname: "/content/[id]", params: { id: currentPin.content_id } })}
+            style={({ pressed }) => [styles.contentButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.contentTitle}>{contentTitle}</Text>
+            <Ionicons accessible={false} color={colors.primary} name="chevron-forward" size={20} />
+          </Pressable>
           <Text style={styles.detailLabel}>{context.data?.label ?? (currentPin.episode_id ? `${currentPin.episode_number ?? ""}화` : "영화")} · {currentPin.timestamp_seconds === null ? "시간 없음" : formatSecondsToTimecode(currentPin.timestamp_seconds)}</Text>
           <Text style={styles.detailLabel}>메모</Text>
           {currentPin.is_spoiler && !isSpoilerRevealed ? (
@@ -122,7 +132,9 @@ function PinDetail({ id, userId }: { id: string; userId: string | undefined }) {
             <Text style={styles.memo}>{currentPin.memo?.trim() || "메모 없음"}</Text>
           )}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>{currentPin.tags?.map(tag => <TagChip key={tag.id} tag={tag} />)}</View>
-          <Text style={styles.detailLabel}>감정 · {EMOTION_LABELS[currentPin.emotion ?? "none"]}</Text>
+          {currentPin.emotion && currentPin.emotion !== "none" ? (
+            <Text style={styles.detailLabel}>감정 · {EMOTION_LABELS[currentPin.emotion]}</Text>
+          ) : null}
           <Pressable accessibilityRole="button" onPress={() => setEditing(true)} style={styles.editButton}>
             <Text style={styles.editButtonText}>핀 편집</Text>
           </Pressable>
@@ -171,6 +183,9 @@ const styles = StyleSheet.create({
     top: 0
   },
   detailBody: { alignSelf: "center", gap: spacing.md, maxWidth: FORM_CONTENT_MAX_WIDTH, paddingTop: spacing.lg, width: "100%" },
+  contentButton: { alignItems: "center", flexDirection: "row", gap: spacing.sm, minHeight: 44 },
+  contentTitle: { ...typography.title, color: colors.text, flexShrink: 1 },
+  pressed: { opacity: 0.72 },
   detailLabel: { color: colors.textMuted, fontSize: 13, fontWeight: "800" },
   memo: { color: colors.text, fontSize: 16, lineHeight: 25 },
   spoilerGate: { alignItems: "center", borderColor: colors.border, borderRadius: radius.md, borderWidth: 1, justifyContent: "center", minHeight: 56 },

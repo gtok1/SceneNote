@@ -18,7 +18,8 @@ import type {
   WatchStatus
 } from "@/types/library";
 import { extractGenreNames, type ContentGenreJoin } from "@/utils/genre";
-import { createSeasonDisplayTitle } from "@/utils/seasonDisplay";
+import { createLibraryDisplayTitle, withLibraryRegistrationLabels } from "@/utils/seasonDisplay";
+import { withLibrarySearchTitles } from "@/utils/librarySearchTitles";
 import { releasedEpisodeFromKnownDates, upcomingEpisodeFromKnownDates } from "@/utils/airingAvailability";
 import {
   MAX_MANUAL_EPISODE_NUMBER
@@ -42,7 +43,7 @@ interface RawLibraryRow {
   contents: RawContentWithGenres | null;
 }
 
-type RawContentWithGenres = Content & {
+type RawContentWithGenres = Omit<Content, "crew"> & {
   crew?: unknown;
   content_genres?: ContentGenreJoin[] | null;
 };
@@ -179,6 +180,7 @@ export async function getContentById(contentId: string): Promise<Content | null>
   const airDate = content.air_date ?? firstEpisodeAirDate ?? null;
   return {
     ...content,
+    crew: parseStoredCrew(content.crew),
     air_date: airDate,
     end_date: content.end_date ?? lastEpisodeAirDate ?? (content.content_type === "movie" ? airDate : null),
     genres: extractGenreNames(_contentGenres)
@@ -215,7 +217,7 @@ export async function addContentToLibrary(
   }
 
   if (!data) {
-    throw new Error("라이브러리 추가 응답이 비어 있습니다");
+    throw new Error("라이브러리 추가 응답이 비어 있어요");
   }
 
   if (requiresDirectStatusUpdate) {
@@ -293,7 +295,7 @@ export async function updateLibraryWatchCount(
 
   if (error) throw new Error(error.message);
   if (!data || data.length === 0) {
-    throw new Error("본 횟수를 저장하지 못했습니다. 로그인 상태를 확인해 주세요.");
+    throw new Error("본 횟수를 저장하지 못했어요. 로그인 상태를 확인해 주세요.");
   }
 }
 
@@ -327,7 +329,7 @@ export async function updateLibraryManualProgress(
     .select("id");
 
   if (result.error && isMissingOptionalLibraryColumnError(result.error.message)) {
-    throw new Error("시청 진행 위치 기능은 서버 업데이트 후 사용할 수 있습니다.");
+    throw new Error("시청 진행 위치 기능은 서버 업데이트 후 사용할 수 있어요.");
   }
   assertLibraryWriteApplied(result, "시청 위치를 저장하지 못했어요. 작품과 로그인 상태를 다시 확인해 주세요.");
 }
@@ -515,7 +517,8 @@ async function enrichLibraryMetadata(items: LibraryListItem[]): Promise<LibraryL
     progressByContentId.set(row.content_id, contentProgress);
   }
 
-  return items.map((item) => {
+  // Labels and aliases use raw titles of the full list, before display titles and status selection (docs/155 D-3).
+  return withLibraryRegistrationLabels(withLibrarySearchTitles(items)).map((item) => {
     const review = reviewsByContentId.get(item.content_id);
     const contentSeasons = seasonsByContentId.get(item.content_id) ?? [];
     const matchedSeason = typeof item.season_number === "number"
@@ -525,7 +528,7 @@ async function enrichLibraryMetadata(items: LibraryListItem[]): Promise<LibraryL
 
     return {
       ...item,
-      title_primary: createSeasonDisplayTitle(item.title_primary, item.season_number, matchedSeason?.title ?? null),
+      title_primary: createLibraryDisplayTitle(item, matchedSeason?.title ?? null),
       air_date: matchedSeason ? null : item.air_date ?? firstAirDateByContentId.get(item.content_id) ?? null,
       air_year: matchedSeason?.air_year ?? item.air_year,
       end_date: item.source_api === "anilist"
@@ -718,7 +721,7 @@ export async function toggleEpisodeProgress(
   currentlyWatched: boolean
 ): Promise<void> {
   const { userId } = await getSessionUserId();
-  if (!userId) throw new Error("로그인이 필요합니다");
+  if (!userId) throw new Error("로그인이 필요해요");
 
   if (currentlyWatched) {
     const { error } = await supabase

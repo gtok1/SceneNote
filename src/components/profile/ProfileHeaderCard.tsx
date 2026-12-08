@@ -7,8 +7,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { PersonAvatar } from "@/components/people/PersonAvatar";
 import { colors, elevation, radius, spacing, typography } from "@/constants/theme";
 
+const avatarSize = 56;
+
 interface ProfileHeaderCardProps {
-  displayName: string;
+  displayName: string | null;
   email: string | null;
   isEditing: boolean;
   draft: string;
@@ -68,16 +70,26 @@ export function ProfileHeaderCard({
   return (
     <View style={styles.card}>
       <View style={styles.row}>
-        <PersonAvatar name={displayName} profileUrl={null} size={56} />
+        {displayName === null ? (
+          <View style={styles.avatarPlaceholder} />
+        ) : (
+          <PersonAvatar name={displayName} profileUrl={null} size={avatarSize} />
+        )}
         <View style={styles.copy}>
-          <Text numberOfLines={1} style={styles.name}>
-            {displayName}
-          </Text>
+          {displayName === null ? (
+            <View accessible accessibilityLabel="닉네임을 불러오는 중이에요" aria-busy>
+              <View style={styles.namePlaceholder} />
+            </View>
+          ) : (
+            <Text numberOfLines={1} style={styles.name}>
+              {displayName}
+            </Text>
+          )}
           <Text numberOfLines={1} style={styles.email}>
             {email ?? "개인 감상 기록"}
           </Text>
         </View>
-        {isEditing ? null : (
+        {isEditing || displayName === null ? null : (
           <Pressable nativeID={editId} accessibilityRole="button" onPress={onStartEdit} style={styles.editButton}>
             <Ionicons color={colors.primary} name="create-outline" size={16} />
             <Text style={styles.editText}>닉네임 변경</Text>
@@ -148,6 +160,18 @@ const styles = StyleSheet.create({
   name: {
     ...typography.title,
     color: colors.text
+  },
+  avatarPlaceholder: {
+    height: avatarSize,
+    width: avatarSize,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted
+  },
+  namePlaceholder: {
+    width: 120,
+    height: typography.title.lineHeight,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceMuted
   },
   email: {
     ...typography.caption,

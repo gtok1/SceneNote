@@ -9,7 +9,7 @@ interface ErrorStateProps {
 }
 
 export function ErrorState({
-  message = "문제가 발생했습니다. 다시 시도해 주세요.",
+  message = "문제가 발생했어요. 다시 시도해 주세요.",
   onRetry,
   fullScreen = false
 }: ErrorStateProps) {

@@ -1,3 +1,6 @@
+import { useAuthStore } from "@/stores/authStore";
+import { needsReadRecovery } from "@/utils/readRetry";
+import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
@@ -24,6 +27,8 @@ export default function SubscribedOttSettingsScreen() {
   const insets = useSafeAreaInsets();
   const { gutter } = getHomeLayout(width);
   const subscribedOtts = useSubscribedOtts();
+  const owner = useAuthStore(state => state.user?.id ?? null);
+  const ottRecovery = useReadRecoveryVisibility(needsReadRecovery(subscribedOtts), owner ? `${owner}:구독 OTT` : null);
   const statusText = subscribedOttSaveStatusText(subscribedOtts.saveState);
 
   if (!SUBSCRIBED_OTT_FEATURES_ENABLED) return <Redirect href="/profile" />;
@@ -44,9 +49,9 @@ export default function SubscribedOttSettingsScreen() {
       >
         <DashboardPanel title={SUBSCRIBED_OTT_COPY.screenTitle}>
           <Text style={styles.description}>{SUBSCRIBED_OTT_COPY.description}</Text>
-          <View style={styles.readActions}>
-            <ReadRetryButton subject="구독 OTT" isFetching={subscribedOtts.isFetching} onPress={subscribedOtts.refetch} />
-          </View>
+          {ottRecovery.visible ? <View style={styles.readActions}>
+            <ReadRetryButton subject="구독 OTT" isFetching={subscribedOtts.isFetching} onPress={() => { ottRecovery.keep(); void subscribedOtts.refetch(); }} />
+          </View> : null}
           {loading ? (
             <LoadingSkeleton accessibilityLabel="구독 OTT 설정을 불러오는 중이에요." count={2} variant="episode-row" />
           ) : subscribedOtts.isError ? (

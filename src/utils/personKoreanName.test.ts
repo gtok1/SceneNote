@@ -9,6 +9,9 @@ import {
   KOREAN_NAME_RESOLVE_BATCH,
   koreanNameCaption,
   missingKoreanNameNotice,
+  missingKoreanNamePeople,
+  planKoreanNameBackfill,
+  shouldSyncFavoriteKoreanName,
   normalizeKoreanNameInput,
   pickKoreanName,
   selectFavoritesNeedingKoreanName
@@ -148,4 +151,43 @@ describe("pickKoreanName", () => {
     );
     assert.deepEqual(pickKoreanName(undefined, undefined), { name_ko: null, name_ko_source: null });
   });
+});
+
+it("160 T-6 shortcuts preserve missing names in list order", () => {
+  const missing = ["a", "b", "c", "d", "e"].map(id => favorite({ id }));
+  const estimated = favorite({ name_ko: "나가세 토모야", name_ko_source: "romaji" });
+  const user = favorite({ name_ko: "나가세 토모야", name_ko_source: "user" });
+  const provided = favorite({ name_ko: "나가세 토모야", name_ko_source: "tmdb" });
+  const rows = [missing[0]!, estimated, ...missing.slice(1, 3), user, missing[3]!, provided, missing[4]!];
+  assert.deepEqual(missingKoreanNamePeople(rows), { people: missing.slice(0, 3), rest: 2 });
+  assert.deepEqual(missingKoreanNamePeople(missing.slice(0, 1)), { people: missing.slice(0, 1), rest: 0 });
+  assert.deepEqual(missingKoreanNamePeople([estimated, user, provided]), { people: [], rest: 0 });
+  assert.deepEqual(missingKoreanNamePeople(rows, 1), { people: missing.slice(0, 1), rest: 4 });
+});
+
+it("160 T-9 syncs changed automatic names for Japanese favorites only", () => {
+  const detail = { name_ko: "나가세 토모야", name_ko_source: "romaji" } as const;
+  for (const [row, metadata, expected] of [
+    [favorite({ name_ko_source: null }), detail, true],
+    [favorite({ name_ko: "다른 이름", name_ko_source: "kana" }), detail, true],
+    ...(["user", "tmdb", "alias"] as const).map(source => [favorite({ name_ko: "다른 이름", name_ko_source: source }), detail, false] as const),
+    [favorite(), { ...detail, name_ko: "  " }, false],
+    [favorite(detail), detail, false],
+    [null, detail, false],
+    [favorite(), { ...detail, name_ko_source: "user" }, false],
+    [favorite({ name: "Lee Jung-eun", original_name: "이정은" }), { name_ko: "이정은", name_ko_source: "tmdb" }, false]
+  ] as const) assert.equal(shouldSyncFavoriteKoreanName(row, metadata), expected);
+});
+
+it("160 T-10 ignores failed or absent results and retains successful nulls", () => {
+  const rows = ["a", "b", "c"].map(id => favorite({ id, external_id: id }));
+  const name = { name_ko: "합성 이름", name_ko_source: "kana" } as const;
+  const empty = { name_ko: null, name_ko_source: null };
+  assert.deepEqual(planKoreanNameBackfill(rows, [
+    { source: "tmdb", external_id: "a", ...name },
+    { source: "tmdb", external_id: "b", ...empty, failed: true }
+  ]), [{ id: "a", resolved: name }]);
+  assert.deepEqual(planKoreanNameBackfill(rows, [{ source: "tmdb", external_id: "a", ...empty }]),
+    [{ id: "a", resolved: empty }]);
+  assert.deepEqual(planKoreanNameBackfill(rows, []), []);
 });

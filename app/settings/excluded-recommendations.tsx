@@ -78,7 +78,7 @@ function ExcludedRecommendationsScreen() {
       ) : (
         <View style={styles.emptyFrame}>
           <EmptyState
-            description="제외한 작품이 여기에 표시됩니다."
+            description="제외한 작품이 여기에 표시돼요."
             title="제외한 작품이 없어요"
           />
         </View>

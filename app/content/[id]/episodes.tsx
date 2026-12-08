@@ -18,6 +18,9 @@ import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import { selectLibraryProgressSeasons } from "@/utils/episodeProgress";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { useEpisodeScreenReturn } from "@/hooks/useEpisodeScreenReturn";
+import { useEpisodeAvailability } from "@/hooks/useAiringAvailability";
+import { koreaToday, planAiringAvailability } from "@/utils/airingAvailability";
+import { episodeListInitialAnchorId, episodeListMarkers, findEpisodeScreenLibraryItem, initialEpisodeSeasonNumber } from "@/utils/episodeListView";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import {
   useEpisodeProgress,
@@ -44,7 +47,10 @@ export default function EpisodesScreen() {
   const seasons = useSeasons(id);
   const progress = useEpisodeProgress(id);
   const library = useLibrary("all");
-  const libraryItem = library.data?.find((item) => item.content_id === id && (libraryItemId ? item.library_item_id === libraryItemId : item.season_number === (requestedSeason ? Number(requestedSeason) : null)));
+  const libraryItem = useMemo(() => findEpisodeScreenLibraryItem(library.data, {
+    contentId: id, ...(libraryItemId ? { libraryItemId } : {}), ...(requestedSeason ? { season: requestedSeason } : {})
+  }), [library.data, id, libraryItemId, requestedSeason]);
+  const positionItem = library.isError ? undefined : libraryItem;
   const toggleProgress = useToggleEpisodeProgress(id);
   const updateManualProgress = useUpdateLibraryManualProgress();
   const selectableSeasons = useMemo(() => libraryItem
@@ -55,12 +61,22 @@ export default function EpisodesScreen() {
 
   useEffect(() => {
     const validSelection = selectableSeasons.some((season) => season.id === selectedSeasonId);
-    if (!validSelection) setSeason(selectableSeasons.find(season => season.season_number === Number(requestedSeason ?? libraryItem?.season_number))?.id ?? selectableSeasons[0]?.id ?? null);
-  }, [selectableSeasons, selectedSeasonId, setSeason, requestedSeason, libraryItem?.season_number]);
+    if (validSelection || (!requestedSeason && library.isFetching)) return;
+    const initialSeason = initialEpisodeSeasonNumber({ ...(requestedSeason ? { requestedSeason } : {}), ...(positionItem ? { item: positionItem } : {}) });
+    setSeason(selectableSeasons.find(season => season.season_number === initialSeason)?.id ?? selectableSeasons[0]?.id ?? null);
+  }, [selectableSeasons, selectedSeasonId, requestedSeason, positionItem, library.isFetching]);
+
+  const seasonNumber = selectedSeason?.season_number ?? null;
+  const markers = useMemo(() => episodeListMarkers(positionItem, seasonNumber), [positionItem, seasonNumber]);
+  const initialAnchorId = useMemo(() => episodeListInitialAnchorId(episodes.data ?? [], markers.next), [episodes.data, markers.next]);
+  const plan = positionItem ? planAiringAvailability(positionItem, koreaToday()) : null;
+  const airingSeason = plan?.kind === "remote" && plan.seasonNumber === seasonNumber ? seasonNumber : null;
+  const availability = useEpisodeAvailability(id, airingSeason);
 
   const episodeReturn = useEpisodeScreenReturn({
     scope: owner && selectedSeason ? { owner, contentId: id, seasonId: selectedSeason.id } : null,
     episodes: episodes.data ?? [],
+    initialAnchorId,
     ready: episodes.data !== undefined && !episodes.isFetching && !library.isLoading && !library.isFetching && !progress.isFetching
   });
 
@@ -71,7 +87,7 @@ export default function EpisodesScreen() {
       <ScreenStateFrame>
       <EmptyState
         description="아직 시즌 정보를 찾지 못했거나, 회차 정보가 없는 작품이에요."
-        title="시즌 정보가 없습니다"
+        title="시즌 정보가 없어요"
       />
       </ScreenStateFrame>
     );
@@ -91,7 +107,7 @@ export default function EpisodesScreen() {
 
   let listNotice = null;
   if (episodes.isPending) {
-    listNotice = <LoadingSkeleton variant="episode-row" accessibilityLabel="회차 목록을 불러오는 중입니다" />;
+    listNotice = <LoadingSkeleton variant="episode-row" accessibilityLabel="회차 목록을 불러오는 중이에요" />;
   } else if (episodes.isError) {
     listNotice = <ErrorState message={userFacingErrorMessage(episodes.error, ERROR_COPY.episodesLoad)} onRetry={() => retryRead(episodes)} />;
   } else if (!episodes.data.length) {
@@ -115,6 +131,8 @@ export default function EpisodesScreen() {
         key={JSON.stringify([owner, id, selectedSeason?.id ?? null])}
         position={episodeReturn.position}
         episodes={episodes.data ?? []}
+        markers={markers}
+        availability={airingSeason !== null && !availability.isError ? availability.data : undefined}
         progressReadError={progress.isError}
         pendingEpisodeIds={new Set((episodes.data ?? []).filter(episode => pendingWriteKeys.has(writeKey(episode.id))).map(episode => episode.id))}
         listNotice={listNotice}

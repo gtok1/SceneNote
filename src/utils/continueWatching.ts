@@ -30,7 +30,7 @@ export function createContinueWatchingLabel(
     return {
       text: "시청 위치 설정",
       action: "open_progress_setting",
-      accessibilityLabel: "시청 위치가 설정되지 않았습니다. 시청 위치를 설정해 주세요.",
+      accessibilityLabel: "시청 위치가 설정되지 않았어요. 시청 위치를 설정해 주세요.",
     };
   }
 
@@ -39,12 +39,12 @@ export function createContinueWatchingLabel(
       ? {
           text: "1화부터 시작",
           action: "open_episodes",
-          accessibilityLabel: "아직 시청한 회차가 없습니다. 1화부터 시작합니다.",
+          accessibilityLabel: "아직 시청한 회차가 없어요. 1화부터 시작해요.",
         }
       : {
           text: `1화부터 시작 · 총 ${total}화`,
           action: "open_episodes",
-          accessibilityLabel: `총 ${total}화입니다. 아직 시청한 회차가 없습니다. 1화부터 시작합니다.`,
+          accessibilityLabel: `총 ${total}화예요. 아직 시청한 회차가 없어요. 1화부터 시작해요.`,
         };
   }
 
@@ -52,7 +52,7 @@ export function createContinueWatchingLabel(
     return {
       text: "모든 화 시청",
       action: "open_episodes",
-      accessibilityLabel: `총 ${total}화를 모두 시청했습니다.`,
+      accessibilityLabel: `총 ${total}화를 모두 시청했어요.`,
     };
   }
 
@@ -61,13 +61,13 @@ export function createContinueWatchingLabel(
     return {
       text: `다음: ${next}화`,
       action: "open_episodes",
-      accessibilityLabel: `${watchedThrough}화까지 시청했습니다. 다음은 ${next}화입니다.`,
+      accessibilityLabel: `${watchedThrough}화까지 시청했어요. 다음은 ${next}화예요.`,
     };
   }
 
   return {
     text: `다음: ${next}화 · ${watchedThrough}/${total}화`,
     action: "open_episodes",
-    accessibilityLabel: `${total}화 중 ${watchedThrough}화까지 시청했습니다. 다음은 ${next}화입니다.`,
+    accessibilityLabel: `${total}화 중 ${watchedThrough}화까지 시청했어요. 다음은 ${next}화예요.`,
   };
 }

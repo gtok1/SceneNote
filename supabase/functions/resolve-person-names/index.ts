@@ -20,6 +20,7 @@ interface PersonRef {
 }
 
 interface ResolvedPerson extends PersonRef {
+  failed?: true;
   name_ko: string | null;
   name_ko_source: Exclude<KoreanNameSource, "user"> | null;
 }
@@ -89,7 +90,7 @@ async function resolvePerson(person: PersonRef, store: PersistentMetadataStore):
       : await resolveAniList(person.external_id, store);
     return { ...person, name_ko: resolved?.nameKo ?? null, name_ko_source: resolved?.source ?? null };
   } catch {
-    return { ...person, name_ko: null, name_ko_source: null };
+    return { ...person, name_ko: null, name_ko_source: null, failed: true };
   }
 }
 

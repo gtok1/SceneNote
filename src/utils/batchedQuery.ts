@@ -3,7 +3,9 @@ interface QueryPage<T> {
   error: { message: string } | null;
 }
 
-/** Keep PostgREST URLs bounded and read beyond its default row limit. */
+const BATCH_CONCURRENCY = 4;
+
+/** Keep PostgREST URLs bounded; batches run 4 at a time; result order and all-or-nothing are unchanged (docs/159 D-3). */
 export async function readBatchedRows<T>(
   ids: readonly string[],
   readPage: (ids: string[], from: number, to: number) => PromiseLike<QueryPage<T>>,
@@ -14,18 +16,42 @@ export async function readBatchedRows<T>(
     throw new Error("Invalid query batch or page size");
   }
   const uniqueIds = [...new Set(ids)];
-  const data: T[] = [];
-  for (let offset = 0; offset < uniqueIds.length; offset += batchSize) {
-    const batch = uniqueIds.slice(offset, offset + batchSize);
-    for (let from = 0; ; from += pageSize) {
-      const page = await readPage(batch, from, from + pageSize - 1);
-      if (page.error) return { data: null, error: page.error };
-      const rows = page.data ?? [];
-      data.push(...rows);
-      if (rows.length < pageSize) break;
+  const batchCount = Math.ceil(uniqueIds.length / batchSize);
+  const results: T[][] = [];
+  const errors: { message: string }[] = [];
+  let thrown: { cause: unknown } | undefined;
+  let nextIndex = 0;
+  let stopped = false;
+
+  async function readBatches() {
+    try {
+      while (!stopped && nextIndex < batchCount) {
+        const index = nextIndex++;
+        const offset = index * batchSize;
+        const batch = uniqueIds.slice(offset, offset + batchSize);
+        const result: T[] = [];
+        results[index] = result;
+        for (let from = 0; !stopped; from += pageSize) {
+          const page = await readPage(batch, from, from + pageSize - 1);
+          if (page.error) {
+            errors[index] = page.error;
+            stopped = true;
+            return;
+          }
+          const rows = page.data ?? [];
+          result.push(...rows);
+          if (rows.length < pageSize) break;
+        }
+      }
+    } catch (cause) {
+      stopped = true;
+      thrown ??= { cause };
     }
   }
-  return { data, error: null };
+  await Promise.all(Array.from({ length: Math.min(batchCount, BATCH_CONCURRENCY) }, readBatches));
+  if (thrown) throw thrown.cause;
+  const error = errors.find(Boolean);
+  return error ? { data: null, error } : { data: results.flat(), error: null };
 }
 
 /** Read one query to completion; never return a truncated success at the safety limit (docs/72 D-1). */

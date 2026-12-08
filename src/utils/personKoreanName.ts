@@ -1,3 +1,5 @@
+import type { ResolvedKoreanName, ResolvedKoreanNameResult } from "@/services/people";
+import { personKey } from "@/utils/peopleScreen";
 import type { FavoritePerson, KoreanNameSource, PersonDetail } from "@/types/people";
 import { formatPersonName, hasHangul, hasJapaneseScript, type PersonReadingStatus } from "@/utils/japaneseName";
 
@@ -68,4 +70,35 @@ export function pickKoreanName(
   if (detail?.name_ko) return { name_ko: detail.name_ko, name_ko_source: detail.name_ko_source ?? null };
   if (favorite?.name_ko) return { name_ko: favorite.name_ko, name_ko_source: favorite.name_ko_source ?? null };
   return { name_ko: null, name_ko_source: null };
+}
+
+export function missingKoreanNamePeople<T extends FavoritePerson>(favorites: readonly T[], limit = 3): { people: T[]; rest: number } {
+  const missing = favorites.filter(favorite => formatPersonName(favorite).readingStatus === "missing");
+  const people = missing.slice(0, limit);
+  return { people, rest: missing.length - people.length };
+}
+
+export function shouldSyncFavoriteKoreanName(
+  favorite: Pick<FavoritePerson, "source" | "name" | "original_name" | "name_ko" | "name_ko_source"> | null | undefined,
+  detail: Pick<PersonDetail, "name_ko" | "name_ko_source"> | null | undefined
+): boolean {
+  if (!favorite || !detail) return false;
+  const status = formatPersonName(favorite).readingStatus;
+  if (status !== "missing" && status !== "estimated") return false;
+  const source = favorite.name_ko_source;
+  if (source != null && source !== "kana" && source !== "romaji") return false;
+  if (!detail.name_ko?.trim() || detail.name_ko_source === "user") return false;
+  return favorite.name_ko !== detail.name_ko || source !== (detail.name_ko_source ?? null);
+}
+
+export function planKoreanNameBackfill(
+  candidates: readonly FavoritePerson[],
+  results: readonly ResolvedKoreanNameResult[]
+): { id: string; resolved: Pick<ResolvedKoreanName, "name_ko" | "name_ko_source"> }[] {
+  const byKey = new Map(results.map(result => [personKey(result), result]));
+  return candidates.flatMap(favorite => {
+    const result = byKey.get(personKey(favorite));
+    if (!result || result.failed) return [];
+    return [{ id: favorite.id, resolved: { name_ko: result.name_ko, name_ko_source: result.name_ko_source } }];
+  });
 }

@@ -7,7 +7,8 @@ import { libraryContentCategory } from "./libraryFilters";
 import {
   countCurrentYearWatchedItems,
   createContentTypeStats,
-  createLibraryStatusSummary
+  createLibraryStatusSummary,
+  resolveProfileDisplayName
 } from "./profileStats";
 
 function item(overrides: Partial<LibraryListItem>): LibraryListItem {
@@ -26,6 +27,15 @@ function item(overrides: Partial<LibraryListItem>): LibraryListItem {
 const completed: WatchStatus[] = ["completed"];
 const wishlist: WatchStatus[] = ["wishlist"];
 const NOW = new Date("2026-10-01T12:00:00Z");
+
+it("159 T-5 resolves the saved nickname before the email fallback and waits for the first read", () => {
+  const input = { hasUser: true, isPending: true, savedName: undefined, email: "pending-user@example.invalid" };
+  assert.equal(resolveProfileDisplayName({ ...input, savedName: "  달달깡패  " }), "달달깡패");
+  assert.equal(resolveProfileDisplayName(input), null);
+  assert.equal(resolveProfileDisplayName({ ...input, isPending: false, savedName: "  " }), "pending-user");
+  assert.equal(resolveProfileDisplayName({ ...input, isPending: false }), "pending-user");
+  assert.equal(resolveProfileDisplayName({ ...input, hasUser: false, email: undefined }), "SceneNote 사용자");
+});
 
 it("S-1 counts foreign dramas separately from other", () => {
   const stats = createContentTypeStats([

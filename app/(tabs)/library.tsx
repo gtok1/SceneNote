@@ -1,3 +1,4 @@
+import { LIBRARY_SHARE_PREPARING_COPY, libraryShareResultMessage } from "@/utils/libraryShareReuse";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useIsFocused } from "@react-navigation/native";
 import { EXTENDED_FEATURES_ENABLED, MANUAL_CONTENT_ENABLED, SHARE_FEATURES_ENABLED } from "@/constants/features";
@@ -29,6 +30,8 @@ import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { YearSelect } from "@/components/common/YearSelect";
 import { ContentCard } from "@/components/content/ContentCard";
 import { ContentGalleryCard } from "@/components/content/ContentGalleryCard";
+import { PosterViewer } from "@/components/content/PosterViewer";
+import { usePosterViewer } from "@/hooks/usePosterViewer";
 import { EpisodeProgressCard } from "@/components/content/EpisodeProgressCard";
 import { LibraryFilterBottomSheet } from "@/components/library/LibraryFilterBottomSheet";
 import { LibraryStatusFilter as LibraryStatusFilterBar } from "@/components/library/LibraryStatusFilter";
@@ -112,6 +115,7 @@ function LibraryScreen() {
   const [isSharing, setIsSharing] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<ShareFeedback | null>(null);
   const [editingProgressItemId, setEditingProgressItemId] = useState<string | null>(null);
+  const { poster, openPoster, closePoster } = usePosterViewer();
   const listRef = useRef<FlashListRef<LibraryListItem>>(null);
   const searchInputRef = useRef<TextInput>(null);
   const filterButtonRef = useRef<View>(null);
@@ -234,7 +238,7 @@ function LibraryScreen() {
     if (params.libraryReturn) router.setParams({ libraryReturn: undefined });
   }, [navigationReady, focused, params.libraryReturn, router]);
   const openContent = (item: LibraryListItem) => {
-    const snapshot = searchReturn.capture();
+    const snapshot = searchReturn.capture(item.library_item_id);
     const token = userId && snapshot ? rememberLibraryDeparture(userId, {
       contentId: item.content_id, params: libraryRouteParams, snapshot
     }) : null;
@@ -437,12 +441,12 @@ function LibraryScreen() {
       return;
     }
     if (!filteredItems.length) {
-      setShareFeedback({ status: "error", message: "현재 필터 조건에 맞는 공유할 작품이 없습니다." });
+      setShareFeedback({ status: "error", message: "현재 필터 조건에 맞는 공유할 작품이 없어요." });
       return;
     }
 
     setIsSharing(true);
-    setShareFeedback({ status: "loading", message: "공유 링크를 생성하고 있습니다." });
+    setShareFeedback({ status: "loading", message: LIBRARY_SHARE_PREPARING_COPY });
     try {
       const title = createLibraryShareTitle(filters);
       getLibraryShareOrigin();
@@ -452,23 +456,18 @@ function LibraryScreen() {
           filters: { ...filters, sortOrder: shareSortOrder },
           libraryItemIds: filteredItems.map((item) => item.library_item_id)
         }).then((created) => {
-          if (userId) void queryClient.invalidateQueries({ queryKey: queryKeys.libraryShares.mine(userId) });
+          if (userId && !created.reused) void queryClient.invalidateQueries({ queryKey: queryKeys.libraryShares.mine(userId) });
           return created;
         }),
         15000,
-        "공유 링크 생성 요청이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
+        "공유 링크 생성 요청이 지연되고 있어요. 잠시 후 다시 시도해 주세요."
       );
       const url = buildLibraryShareUrl(share.id);
-      setShareFeedback({ status: "success", message: "공유 링크를 생성했습니다.", url });
+      setShareFeedback({ status: "success", message: libraryShareResultMessage("ready", share.reused), url });
 
       try {
         const delivery = await shareLibraryUrl({ title, url });
-        const message =
-          delivery === "shared"
-            ? "공유 앱으로 보낼 준비를 마쳤습니다."
-            : delivery === "copied"
-              ? "공유 링크를 생성하고 클립보드에 복사했습니다."
-              : "공유 링크를 생성했습니다.";
+        const message = libraryShareResultMessage(delivery, share.reused);
         setShareFeedback({
           status: "success",
           message,
@@ -477,7 +476,7 @@ function LibraryScreen() {
       } catch {
         setShareFeedback({
           status: "success",
-          message: "공유 링크를 만들었지만 전달하지 못했어요. 링크를 복사해 다시 공유해 주세요.",
+          message: libraryShareResultMessage("failed", share.reused),
           url
         });
       }
@@ -496,12 +495,12 @@ function LibraryScreen() {
     onAction: clearSearch
   } : hasResultFilter ? {
     title: "조건에 맞는 작품이 없어요",
-    description: "선택한 조건에 맞는 작품이 없습니다.",
+    description: "선택한 조건에 맞는 작품이 없어요.",
     actionLabel: "필터 초기화",
     onAction: resetFilters
   } : {
     title: "라이브러리가 비어 있어요",
-    description: "검색에서 작품을 추가하면 라이브러리가 채워집니다.",
+    description: "검색에서 작품을 추가하면 라이브러리가 채워져요.",
     actionLabel: "작품 검색하기",
     onAction: () => router.push("/search")
   };
@@ -534,7 +533,7 @@ function LibraryScreen() {
             onChangeText={(value) => commitFilters({ searchQuery: value })}
             onSubmitEditing={() => searchInputRef.current?.blur()}
             placeholder="작품명, 감독·작가, 출연자 검색"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.textSubtle}
             returnKeyType="search"
             style={styles.searchInput}
             value={searchQuery}
@@ -885,6 +884,7 @@ function LibraryScreen() {
               bodyMinHeight={galleryBodyMinHeight}
               onBodyHeight={measureGalleryBody}
               item={item}
+              onOpenPoster={openPoster}
               onOpenEpisodes={() =>
                 router.push({
                   pathname: "/content/[id]/episodes",
@@ -897,6 +897,7 @@ function LibraryScreen() {
           ) : (
             <ContentCard
               item={item}
+              onOpenPoster={openPoster}
               onOpenEpisodes={() =>
                 router.push({
                   pathname: "/content/[id]/episodes",
@@ -910,6 +911,7 @@ function LibraryScreen() {
         )}
       /> : null}
       </View>
+      {poster ? <PosterViewer poster={poster} onClose={closePoster} /> : null}
       {isMobile ? (
         <LibraryFilterBottomSheet
           filters={filters}

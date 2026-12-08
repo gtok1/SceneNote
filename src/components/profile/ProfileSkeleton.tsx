@@ -6,7 +6,7 @@ import type { ProfileLayout } from "@/utils/profileDashboard";
 export function ProfileSkeleton({ layout }: { layout: ProfileLayout }) {
   return (
     <View
-      accessibilityLabel="프로필 통계를 불러오는 중입니다"
+      accessibilityLabel="프로필 통계를 불러오는 중이에요"
       aria-busy={true}
       accessible
       style={{ gap: layout.gap }}

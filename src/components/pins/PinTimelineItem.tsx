@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { EMOTION_LABELS } from "@/constants/emotions";
 import { colors, radius, spacing } from "@/constants/theme";
 import type { TimelinePin } from "@/types/pins";
+import { meaningfulEpisodeTitle } from "@/utils/episodeTitle";
 import { formatSecondsToTimecode } from "@/utils/timecode";
 import { PinMarker } from "./PinMarker";
 import { TagChip } from "./TagChip";
@@ -31,10 +32,8 @@ export const PinTimelineItem = memo(function PinTimelineItem({
   const timeLabel =
     pin.display_time_label ??
     (pin.timestamp_seconds === null ? "시간 미지정" : formatSecondsToTimecode(pin.timestamp_seconds));
-  const episodeLabel =
-    pin.episode_number || pin.episode_title
-      ? [pin.episode_number ? `${pin.episode_number}화` : null, pin.episode_title].filter(Boolean).join(" · ")
-      : null;
+  const episodeTitle = meaningfulEpisodeTitle(pin.episode_title, pin.episode_number);
+  const episodeLabel = [pin.episode_number ? `${pin.episode_number}화` : null, episodeTitle].filter(Boolean).join(" · ");
   const contextLabel = [pin.content_title, episodeLabel].filter(Boolean).join(" · ");
 
   return (

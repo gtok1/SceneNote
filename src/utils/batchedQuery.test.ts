@@ -24,7 +24,111 @@ it("reads additional pages and resets pagination for each ID batch", async () =>
     return { data: rows.slice(from, to + 1), error: null };
   }, 1, 2);
   assert.deepEqual(result.data, [1, 2, 3, 4]);
-  assert.deepEqual(calls, [[["a"], 0, 1], [["a"], 2, 3], [["b"], 0, 1]]);
+  assert.deepEqual(calls.filter(([batch]) => batch[0] === "a").map(([, from, to]) => [from, to]), [[0, 1], [2, 3]]);
+  assert.deepEqual(calls.filter(([batch]) => batch[0] === "b").map(([, from, to]) => [from, to]), [[0, 1]]);
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+const flushTasks = () => new Promise<void>(done => setImmediate(done));
+
+it("159 T-2: four batches overlap and results keep input order", async () => {
+  const ids = Array.from({ length: 628 }, (_, i) => String(i));
+  const gates = Array.from({ length: 7 }, () => deferred<void>());
+  let active = 0;
+  let peak = 0;
+  const result = readBatchedRows(ids, async batch => {
+    peak = Math.max(peak, ++active);
+    await gates[Number(batch[0]) / 100]!.promise;
+    active--;
+    return { data: batch, error: null };
+  });
+  await flushTasks();
+  assert.equal(active, 4);
+  // Keep the first three blocked while the fourth worker finishes each later batch.
+  for (const index of [3, 4, 5, 6, 2, 1, 0]) {
+    gates[index]!.resolve();
+    await flushTasks();
+  }
+  assert.deepEqual(await result, { data: ids, error: null });
+  assert.equal(peak, 4);
+  let calls = 0;
+  const single = ids.slice(0, 50);
+  assert.deepEqual(await readBatchedRows(single, async batch => {
+    calls++;
+    return { data: batch, error: null };
+  }), { data: single, error: null });
+  assert.equal(calls, 1);
+});
+
+it("159 T-3: stop claiming batches, wait for in-flight reads and return the earliest batch error", async () => {
+  const ids = ["0", "1", "2", "3", "4", "5", "6"];
+  const gates = ids.map(() => deferred<void>());
+  const calls: string[] = [];
+  let finished = false;
+  const result = readBatchedRows(ids, async batch => {
+    const id = batch[0]!;
+    calls.push(id);
+    await gates[Number(id)]!.promise;
+    return id === "0" || id === "2" ? { data: null, error: { message: id } } : { data: batch, error: null };
+  }, 1).then(value => { finished = true; return value; });
+  gates[2]!.resolve();
+  await flushTasks();
+  gates[0]!.resolve();
+  await flushTasks();
+  assert.equal(finished, false);
+  gates[1]!.resolve();
+  gates[3]!.resolve();
+  assert.deepEqual(await result, { data: null, error: { message: "0" } });
+  assert.deepEqual(calls, ["0", "1", "2", "3"]);
+});
+
+it("159 T-3: propagate a thrown page error without starting more batches or leaking rejections", async () => {
+  const ids = ["0", "1", "2", "3", "4", "5", "6"];
+  const release = deferred<void>();
+  const rejections: unknown[] = [];
+  const observe = (reason: unknown) => rejections.push(reason);
+  let calls = 0;
+  process.on("unhandledRejection", observe);
+  try {
+    const result = readBatchedRows(ids, async batch => {
+      calls++;
+      if (batch[0] === "1") throw new Error("boom");
+      await release.promise;
+      if (batch[0] === "3") throw new Error("later");
+      return { data: batch, error: null };
+    }, 1);
+    const rejected = assert.rejects(result, /boom/);
+    await flushTasks();
+    const startedBeforeRelease = calls;
+    release.resolve();
+    await rejected;
+    await flushTasks();
+    assert.ok(startedBeforeRelease >= 2, "the failing second batch starts while the first is held");
+    assert.ok(calls <= 4);
+    assert.deepEqual(rejections, []);
+  } finally {
+    process.off("unhandledRejection", observe);
+  }
+});
+
+it("159 T-4: each batch reads its next page only after the previous page completes", async () => {
+  const firstPage = deferred<void>();
+  const pages: number[][] = [];
+  const result = readBatchedRows(["a", "b"], async ([id], from, to) => {
+    if (id === "b") return { data: [4], error: null };
+    pages.push([from, to]);
+    if (from === 0) await firstPage.promise;
+    return { data: [1, 2, 3].slice(from, to + 1), error: null };
+  }, 1, 2);
+  await flushTasks();
+  assert.deepEqual(pages, [[0, 1]]);
+  firstPage.resolve();
+  assert.deepEqual(await result, { data: [1, 2, 3, 4], error: null });
+  assert.deepEqual(pages, [[0, 1], [2, 3]]);
 });
 it("does not return partial success when a later batch fails", async () => {
   const result = await readBatchedRows(["a", "b", "c"], async ids => ids[0] === "b"

@@ -21,14 +21,14 @@ const primary = [{ status: "wishlist", label: "보고 싶음", selected: false }
 it("S-1: registered status model", () => assert.deepEqual(createWatchStatusControlModel(["completed", "recommended"], true), { title: "내 상태", hint: null, primary: primary.map(option => ({ ...option, selected: option.status === "completed" })), secondary: [{ status: "recommended", label: "추천", selected: true }, { status: "not_recommended", label: "비추천", selected: false }] }));
 it("S-2: unregistered status model", () => assert.deepEqual(createWatchStatusControlModel([], false), { title: "내 목록에 추가", hint: "상태를 고르면 내 목록에 추가돼요.", primary, secondary: [] }));
 const input = { columns: 2 as const, inLibrary: true, isSeries: true, hasCast: true, peopleEnabled: true };
-it("C-1: registered series two columns", () => assert.deepEqual(contentDetailSections(input), { main: ["progress", "review", "overview", "cast"], side: ["providers", "watchCount", "danger"] }));
-it("C-2: registered series one column", () => assert.deepEqual(contentDetailSections({ ...input, columns: 1 }), { main: ["progress", "watchCount", "providers", "review", "overview", "cast", "danger"], side: [] }));
-it("C-3: movie without cast", () => assert.deepEqual(contentDetailSections({ ...input, isSeries: false, hasCast: false }), { main: ["review", "overview"], side: ["providers", "watchCount", "danger"] }));
+it("C-1: registered series two columns", () => assert.deepEqual(contentDetailSections(input), { main: ["progress", "overview", "review", "cast"], side: ["providers", "watchCount", "danger"] }));
+it("C-2: registered series one column", () => assert.deepEqual(contentDetailSections({ ...input, columns: 1 }), { main: ["progress", "watchCount", "providers", "overview", "review", "cast", "danger"], side: [] }));
+it("C-3: movie without cast", () => assert.deepEqual(contentDetailSections({ ...input, isSeries: false, hasCast: false }), { main: ["overview", "review"], side: ["providers", "watchCount", "danger"] }));
 it("C-4: unregistered sections at both widths", () => {
   assert.deepEqual(contentDetailSections({ ...input, inLibrary: false }), { main: ["overview", "cast"], side: ["providers"] });
   assert.deepEqual(contentDetailSections({ ...input, inLibrary: false, columns: 1 }), { main: ["providers", "overview", "cast"], side: [] });
 });
-it("C-5: disabled people features", () => assert.deepEqual(contentDetailSections({ ...input, peopleEnabled: false }), { main: ["progress", "review", "overview"], side: ["providers", "watchCount", "danger"] }));
+it("C-5: disabled people features", () => assert.deepEqual(contentDetailSections({ ...input, peopleEnabled: false }), { main: ["progress", "overview", "review"], side: ["providers", "watchCount", "danger"] }));
 it("K-1: layout and status constants", () => {
   assert.equal(CONTENT_DETAIL_SIDE_WIDTH, 360);
   assert.deepEqual(PRIMARY_WATCH_STATUSES, ["wishlist", "watching", "dropped", "completed"]);
@@ -279,4 +279,55 @@ it("150: fixed-count choices still omit remote-read feedback in all states", () 
   const mode = { kind: "count" as const, numbers: [1, 2] };
   assert.equal(choiceContract.episodeChoiceInfoText({ mode, totalEpisodes: 2, isFetching: true, isError: true, isPending: true, isPaused: true }), null);
   assert.deepEqual(mode.numbers, [1, 2]);
+});
+
+for (const isExternal of [false, true]) {
+  for (const hasLibraryItem of [false, true]) {
+    for (const [libraryLoaded, libraryError] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+      const input = { isExternal, hasLibraryItem, libraryLoaded, libraryError };
+      it(`160 T-1 status slot ${JSON.stringify(input)}`, () => {
+        const expected = hasLibraryItem ? { kind: "control", inLibrary: true }
+          : libraryError ? { kind: "error", message: isExternal
+            ? "내 목록 등록 여부를 확인하지 못했어요. 다시 불러온 뒤 추가해 주세요."
+            : "내 상태를 불러오지 못했어요. 다시 불러와 주세요." }
+          : !libraryLoaded ? { kind: "loading", inLibrary: !isExternal }
+          : isExternal ? { kind: "control", inLibrary: false }
+          : { kind: "none" };
+        assert.deepEqual(choiceContract.contentDetailStatusSlot(input), expected);
+      });
+    }
+  }
+}
+
+it("161 T-1 reserves only missing search hero lines during an active detail read", () => {
+  const waiting = {
+    isExternal: true, hasDetailTarget: true,
+    detail: { hasData: false, isError: false, isPaused: false }, genresCount: 0, crewText: ""
+  };
+  for (const [change, genres, crew] of [
+    [{}, "reserve", "reserve"],
+    [{ genresCount: 2, crewText: "감독 A" }, "show", "show"],
+    [{ detail: { ...waiting.detail, hasData: true } }, "none", "none"],
+    [{ detail: { ...waiting.detail, isError: true } }, "none", "none"],
+    [{ detail: { ...waiting.detail, isPaused: true } }, "none", "none"],
+    [{ isExternal: false }, "none", "none"],
+    [{ hasDetailTarget: false }, "none", "none"],
+    [{ crewText: "  " }, "reserve", "reserve"],
+    [{ genresCount: 1 }, "show", "reserve"]
+  ] as const) {
+    assert.deepEqual(choiceContract.contentDetailHeroLines({ ...waiting, ...change }), { genres, crew });
+  }
+});
+
+it("161 T-2 holds the lower sections only while an unpaused library read is pending", () => {
+  for (const slot of [
+    { kind: "loading", inLibrary: true },
+    { kind: "control", inLibrary: true },
+    { kind: "error", message: "오류" },
+    { kind: "none" }
+  ] as const) {
+    for (const libraryPaused of [false, true]) {
+      assert.equal(choiceContract.contentDetailSectionsHeld({ slot, libraryPaused }), slot.kind === "loading" && !libraryPaused);
+    }
+  }
 });

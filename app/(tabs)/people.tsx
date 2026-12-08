@@ -1,3 +1,5 @@
+import { needsReadRecovery } from "@/utils/readRetry";
+import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, useRouter } from "expo-router";
@@ -41,7 +43,8 @@ import {
   shouldShowPersonSearchSkeleton,
   toPersonSearchResult
 } from "@/utils/peopleScreen";
-import { missingKoreanNameNotice } from "@/utils/personKoreanName";
+import { formatPersonName } from "@/utils/japaneseName";
+import { missingKoreanNameNotice, missingKoreanNamePeople } from "@/utils/personKoreanName";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 
@@ -56,6 +59,7 @@ function PeopleScreen({ owner }: { owner: string | null }) {
   const searchState = getPeopleSearchState(query);
   const search = usePersonContentSearch(debouncedQuery, category);
   const favorites = useFavoritePeople();
+  const favoriteRecovery = useReadRecoveryVisibility(needsReadRecovery(favorites), owner ? `${owner}:좋아하는 인물` : null);
   useFavoriteKoreanNameBackfill(favorites.data);
   useFavoriteCategorySync(favorites.data);
   const addFavorite = useAddFavoritePerson();
@@ -193,6 +197,7 @@ function PeopleScreen({ owner }: { owner: string | null }) {
   };
 
   const missingNotice = missingKoreanNameNotice(mergedFavorites);
+  const missingNames = useMemo(() => missingKoreanNamePeople(mergedFavorites), [mergedFavorites]);
   const gridStyle = [styles.grid, { gap: layout.gap }];
   const skeletons = (
     <View style={gridStyle}>
@@ -298,9 +303,9 @@ function PeopleScreen({ owner }: { owner: string | null }) {
 
         <View>
           <SectionHeader count={visibleFavorites.length || undefined} title="내가 좋아하는 인물" />
-          {owner ? <View style={styles.favoriteRead}>
+          {owner && favoriteRecovery.visible ? <View style={styles.favoriteRead}>
             {favorites.isError && hasFavoriteState ? <Text accessibilityLiveRegion="polite" style={styles.notice}>최신 좋아하는 인물을 불러오지 못했어요. 이전에 불러온 목록과 확인된 변경을 유지해요.</Text> : null}
-            <ReadRetryButton subject="좋아하는 인물" isFetching={favorites.isFetching} onPress={retryFavorites} />
+            <ReadRetryButton subject="좋아하는 인물" isFetching={favorites.isFetching} onPress={() => { favoriteRecovery.keep(); void retryFavorites(); }} />
           </View> : null}
           {favorites.isLoading && !hasFavoriteState ? (
             skeletons
@@ -311,7 +316,24 @@ function PeopleScreen({ owner }: { owner: string | null }) {
               : <EmptyState {...favoriteEmptyCopy(category, mergedFavorites.length)} />
           ) : (
             <>
-              {missingNotice ? <Text style={styles.notice}>{missingNotice}</Text> : null}
+              {missingNotice ? (
+                <>
+                  <Text style={styles.notice}>{missingNotice}</Text>
+                  <View style={styles.missingNameLinks}>
+                    {missingNames.people.map(person => {
+                      const { name } = formatPersonName(person);
+                      return (
+                        <Pressable key={personKey(person)} accessibilityRole="button" accessibilityLabel={`${name} 한글 이름 넣기`}
+                          onPress={() => openPerson(person)}
+                          style={({ pressed }) => [styles.missingNameLink, pressed && styles.missingNamePressed]}>
+                          <Text numberOfLines={1} style={styles.missingNameText}>{name}</Text>
+                        </Pressable>
+                      );
+                    })}
+                    {missingNames.rest > 0 ? <Text style={typography.caption}>외 {missingNames.rest.toLocaleString("ko-KR")}명</Text> : null}
+                  </View>
+                </>
+              ) : null}
               <View style={gridStyle}>
               {visibleFavorites.map((person) => (
                 <PersonCard
@@ -350,6 +372,10 @@ function SectionHeader({ title, count }: { title: string; count?: number | undef
 }
 
 const styles = StyleSheet.create({
+  missingNameLinks: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
+  missingNameLink: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", paddingHorizontal: spacing.sm },
+  missingNamePressed: { opacity: 0.72 },
+  missingNameText: { ...typography.label, color: colors.primary },
   favoriteRead: { alignItems: "flex-start", gap: spacing.sm, marginBottom: spacing.md },
   scroll: {
     backgroundColor: colors.background,

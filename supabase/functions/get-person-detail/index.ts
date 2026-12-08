@@ -1,11 +1,12 @@
+import { stripHtmlTags } from "../_shared/htmlText.ts";
 import { corsHeaders, json, jsonError, parseJson } from "../_shared/http.ts";
 import { createAdminClient, requireUser } from "../_shared/supabase.ts";
 import { createPersistentMetadataStore, PersistentMetadataCacheError, readThroughPersistentMetadata, type PersistentMetadataStore } from "../_shared/persistentMetadataCache.ts";
 import { calculateStoredPersonAge, createPersonMetadataKey, isStoredPersonDetail, type StoredPersonCredit as PersonCredit, type StoredPersonDetail as PersonDetail } from "../_shared/personMetadataCache.ts";
 import { getStoredTmdbPersonProfile, readSavedTmdbPersonProfile } from "../_shared/personProviderStore.ts";
 import { inferTmdbTvContentType } from "../_shared/tmdbClassification.ts";
-import { hasHangul, resolveKoreanName } from "../_shared/japaneseReading.ts";
-import { anilistKoreanNameInput, tmdbKoreanNameInput } from "../_shared/personNames.ts";
+import { hasHangul, hasJapaneseScript, hasLatin, resolveKoreanName } from "../_shared/japaneseReading.ts";
+import { anilistKoreanNameInput, pickTmdbOriginalName, tmdbKoreanNameInput } from "../_shared/personNames.ts";
 import { classifyTmdbPersonCategory } from "../_shared/personCredits.ts";
 
 type PersonSource = "tmdb" | "anilist";
@@ -88,7 +89,8 @@ Deno.serve(async (req: Request) => {
       const profile = await readSavedTmdbPersonProfile(externalId, { store });
       if (profile) {
         const koreanName = resolveKoreanName(tmdbKoreanNameInput(profile));
-        person = { ...person, category: classifyTmdbPersonCategory(profile.combined_credits?.cast ?? [], category),
+        person = { ...person, original_name: pickTmdbOriginalName(person.name, profile),
+          category: classifyTmdbPersonCategory(profile.combined_credits?.cast ?? [], category),
           name_ko: koreanName?.nameKo ?? null, name_ko_source: koreanName?.source ?? null };
       }
     }
@@ -129,7 +131,7 @@ async function getTmdbPersonDetail(externalId: string, category: PersonCategory,
     external_id: String(detail.id),
     category: classifyTmdbPersonCategory(detail.combined_credits?.cast ?? [], category),
     name: displayName,
-    original_name: pickTmdbAlias(displayName, detail.also_known_as),
+    original_name: pickTmdbOriginalName(displayName, detail),
     name_ko: koreanName?.nameKo ?? null,
     name_ko_source: koreanName?.source ?? null,
     profile_url: detail.profile_path ? `https://image.tmdb.org/t/p/w342${detail.profile_path}` : null,
@@ -519,8 +521,7 @@ function mapTmdbGender(value?: number | null): string | null {
 
 function cleanText(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const stripped = value
-    .replace(/<[^>]*>/g, "")
+  const stripped = stripHtmlTags(value)
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/_{1,3}([^_]+)_{1,3}/g, "$1")
     .replace(/\s+/g, " ")
@@ -552,7 +553,7 @@ function pickPreferredAlias(
 
   return (
     candidates.find((value) => value !== nativeName && hasLatin(value)) ??
-    candidates.find((value) => value !== nativeName && hasJapanese(value)) ??
+    candidates.find((value) => value !== nativeName && hasJapaneseScript(value)) ??
     candidates.find((value) => value !== nativeName) ??
     null
   );
@@ -607,29 +608,8 @@ const PLACE_NAME_KO = new Map<string, string>([
   ["Fujisawa", "후지사와시"]
 ]);
 
-function pickTmdbAlias(displayName: string, aliases?: string[] | null): string | null {
-  const candidates = (aliases ?? [])
-    .map((value) => value?.trim())
-    .filter((value): value is string => Boolean(value && value !== displayName))
-    .filter((value) => hasJapanese(value) || hasLatin(value));
-
-  return (
-    candidates.find((value) => hasJapanese(value)) ??
-    candidates.find((value) => hasLatin(value)) ??
-    null
-  );
-}
-
-function hasLatin(value: string): boolean {
-  return /[A-Za-z]/.test(value);
-}
-
 function hasKorean(value: string): boolean {
   return /[가-힣]/.test(value);
-}
-
-function hasJapanese(value: string): boolean {
-  return /[\u3040-\u30ff\u3400-\u9fff]/.test(value);
 }
 
 function uniqueNonEmpty(values: Array<string | null | undefined>): string[] {

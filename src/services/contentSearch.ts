@@ -171,6 +171,6 @@ export async function fetchExternalContentDetail(params: ExternalContentDetailPa
   );
 
   if (error) throw new Error(error.message);
-  if (!data) throw new Error("콘텐츠 상세 응답이 비어 있습니다");
+  if (!data) throw new Error("콘텐츠 상세 응답이 비어 있어요");
   return data;
 }

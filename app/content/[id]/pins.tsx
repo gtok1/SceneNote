@@ -20,7 +20,7 @@ import { usePinListReturn } from "@/hooks/usePinListReturn";
 import { isInitialPinListReadPaused, PIN_LIST_OFFLINE_MESSAGE, shouldPreservePinListRetryFocus } from "@/utils/pinListReadState";
 
 export default function ContentPinsScreen() {
-  const { id, episodeId } = useLocalSearchParams<{ id: string; episodeId?: string }>();
+  const { id, episodeId, libraryItemId, season } = useLocalSearchParams<{ id: string; episodeId?: string; libraryItemId?: string; season?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -59,7 +59,10 @@ export default function ContentPinsScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            if (!episodeId && content.data?.content_type !== "movie") { router.push({ pathname: "/content/[id]/episodes", params: { id } }); return; }
+            if (!episodeId && content.data?.content_type !== "movie") {
+              router.push({ pathname: "/content/[id]/episodes", params: { id, ...(libraryItemId ? { libraryItemId } : {}), ...(season ? { season } : {}) } });
+              return;
+            }
             pinReturn.captureCreate();
             router.push({
               pathname: "/pins/new",

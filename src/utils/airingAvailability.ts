@@ -114,3 +114,22 @@ export function upcomingEpisodeDate(
 export function formatUpcomingEpisodeDate(date: string): string {
   return `${date.slice(2, 4)}.${date.slice(5, 7)}.${date.slice(8, 10)} 공개 예정`;
 }
+
+export function airingBadge(
+  airing: { availableCount: number; upcomingLabel: string | null },
+  options?: { compact?: boolean }
+): { tone: "new" | "upcoming"; text: string; accessibilityLabel: string } | null {
+  if (airing.availableCount > 0) {
+    return {
+      tone: "new",
+      text: `지금 볼 ${airing.availableCount}개`,
+      accessibilityLabel: `공개된 미시청 회차 ${airing.availableCount}개`
+    };
+  }
+  const upcoming = airing.upcomingLabel;
+  if (!upcoming?.trim()) return null;
+  const text = options?.compact
+    ? upcoming.replace(/^\d{2}\.(\d{2})\.(\d{2}) 공개 예정$/, "$1.$2 공개")
+    : upcoming;
+  return { tone: "upcoming", text, accessibilityLabel: `다음 화 ${upcoming}` };
+}

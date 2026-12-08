@@ -16,6 +16,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { getSearchRecommendationAvailability, searchSeasonIdentity, unsupportedRecommendationFilterCopy } from "@/utils/searchRecommendationPolicy";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
+import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ContentSearchBar, SearchExamples, type ContentSearchBarHandle } from "@/components/content/ContentSearchBar";
 import { PersonalizedRecommendationGalleryCard } from "@/components/content/PersonalizedRecommendationGalleryCard";
@@ -76,7 +77,7 @@ import { mapRecommendationToCardViewModel } from "@/utils/recommendationPresenta
 import { parseSearchIntent, SIMILAR_SEARCH_EXAMPLES, type ParsedSearchIntent, type SimilarityFocus } from "@/utils/similarSearchIntent";
 import { normalizeSimilaritySecondarySort, similarResultsStatus, similaritySortLabel, shouldLoadMoreSimilarOnScroll } from "@/utils/similarContentPagination";
 import { ERROR_COPY } from "@/utils/errorCopy";
-import { keywordSearchInputPhase, keywordSearchRetryPlan } from "@/utils/searchScreenState";
+import { keywordSearchInputPhase, keywordSearchRetryPlan, shouldAutoFetchNextSearchPage } from "@/utils/searchScreenState";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { selectionAriaProps } from "@/utils/selectionAria";
 
@@ -245,6 +246,7 @@ export default function SearchScreen() {
       libraryReady: library.isSuccess
     }
   );
+  const isFetchingNextSimilarPage = similarSearch.isFetchingNextPage;
 
   useEffect(() => {
     if (!SEARCH_RECOMMENDATIONS_ENABLED || urlParams.mode !== "similar" || typeof urlParams.anchorSource !== "string" || typeof urlParams.anchorId !== "string" || typeof urlParams.anchorTitle !== "string") return;
@@ -724,7 +726,7 @@ export default function SearchScreen() {
   const chooseThemeToReduce = (item: PersonalizedRecommendation) => {
     const themes = (item.themes ?? []).filter(isUserActionableTheme).slice(0, 3);
     if (themes.length === 0) {
-      addToast("줄일 수 있는 구체적 테마 정보가 없는 작품입니다.", "error");
+      addToast("줄일 수 있는 구체적 테마 정보가 없는 작품이에요.", "error");
       return;
     }
     setThemeReductionTarget({ ...item, themes });
@@ -756,9 +758,9 @@ export default function SearchScreen() {
   const retryRecommendationRefill = async () => {
     const result = await personalizedRecommendations.retryRefill();
     if (result === "refilled") {
-      addToast("새로운 추천을 불러왔습니다.", "success");
+      addToast("새로운 추천을 불러왔어요.", "success");
     } else if (result === "failed") {
-      addToast("새 추천을 다시 불러오지 못했습니다.", "error");
+      addToast("새 추천을 다시 불러오지 못했어요.", "error");
     }
   };
 
@@ -773,11 +775,14 @@ export default function SearchScreen() {
   const renderRecommendationRestart = (message: string) => (
     <View style={styles.inlineError}>
       <Text style={styles.inlineErrorText}>{message}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="최신 추천 처음부터 다시 찾기"
-        aria-disabled={recommendationActionsDisabled} disabled={recommendationActionsDisabled}
-        onPress={event => void refreshRecommendations(true, event)} style={styles.inlineRetryButton}>
-        <Text style={styles.inlineRetryText}>처음부터 다시 찾기</Text>
-      </Pressable>
+      <ReadRetryButton
+        compact
+        subject="최신 추천"
+        restart
+        isFetching={personalizedRecommendations.isRefreshing}
+        disabled={recommendationActionsDisabled}
+        onPress={event => void refreshRecommendations(true, event)}
+      />
     </View>
   );
 
@@ -1018,17 +1023,16 @@ export default function SearchScreen() {
           {search.data?.genre_filter_limited ? (
             <Text accessibilityLiveRegion="polite" style={styles.partial}>일부 작품의 장르 정보를 확인하지 못했어요. 다시 시도해 주세요.</Text>
           ) : null}
-          <Pressable
-            accessibilityLabel="검색어와 필터를 유지하고 작품 정보 다시 조회"
-            accessibilityRole="button"
-            aria-busy={search.isFetching}
-            aria-disabled={search.isFetching || !online || !focused}
-            disabled={search.isFetching || !online || !focused}
+          <ReadRetryButton
+            compact
+            subject="작품 정보"
+            hint="검색어와 필터는 그대로 유지돼요"
+            isFetching={search.isFetching}
+            disableWhileFetching
+            disabled={!online || !focused}
             onPress={() => void search.refetch()}
-            style={[styles.recommendationFilterButton, { alignSelf: "flex-start", marginBottom: spacing.sm }, (search.isFetching || !online || !focused) && styles.refreshButtonDisabled]}
-          >
-            <Text style={styles.recommendationFilterButtonText}>{search.isFetching ? "확인 중…" : "다시 시도"}</Text>
-          </Pressable>
+            style={{ alignSelf: "flex-start", marginBottom: spacing.sm }}
+          />
         </View>
       ) : null}
 
@@ -1108,7 +1112,7 @@ export default function SearchScreen() {
         </View>
       ) : null}
       {anchorCandidates.length>0 ? <View accessibilityLabel="기준 작품 선택" accessibilityRole="summary" style={styles.anchorDialog}><Text style={styles.sectionTitle}>어떤 작품을 기준으로 찾을까요?</Text><View style={styles.anchorOptions}>{anchorCandidates.map((candidate)=><Pressable accessibilityRole="button" key={searchSeasonIdentity(candidate)} onPress={()=>startSimilarity(candidate,similarIntent as Extract<ParsedSearchIntent,{mode:"similarity"}>)} style={styles.anchorOption}><Text style={styles.anchorTitle}>{candidate.title_primary}</Text><Text style={styles.resultsHint}>{[candidate.air_year,candidate.content_type,candidate.external_source.toUpperCase()].filter(Boolean).join(" · ")}</Text></Pressable>)}</View></View>:null}
-      {anchorResolutionError ? <View style={styles.inlineError}><Text style={styles.inlineErrorText}>{anchorResolutionError}</Text><Pressable accessibilityRole="button" onPress={()=>{setSimilarIntent(null);setAnchorResolutionError(null);void search.refetch();}} style={styles.inlineRetryButton}><Text style={styles.inlineRetryText}>일반 검색으로 보기</Text></Pressable></View>:null}
+      {anchorResolutionError ? <View style={styles.inlineError}><Text style={styles.inlineErrorText}>{anchorResolutionError}</Text><Pressable accessibilityRole="button" onPress={()=>{setSimilarIntent(null);setAnchorResolutionError(null);void search.refetch();}} style={styles.inlineActionButton}><Text style={styles.inlineActionText}>일반 검색으로 보기</Text></Pressable></View>:null}
 
       {showRecommendationFeed ? (
         <View style={[styles.resultsHeader, displayedAsGallery && styles.compactRecommendationHeader]}>
@@ -1145,7 +1149,7 @@ export default function SearchScreen() {
           <View style={styles.recommendationFilterRow}>
             {!displayedAsGallery ? <Pressable
               accessibilityLabel="추천할 장르와 제작 국가 선택"
-              accessibilityHint="제목 검색과 내 취향 추천에 적용할 필터를 엽니다"
+              accessibilityHint="제목 검색과 내 취향 추천에 적용할 필터를 열어요"
               accessibilityRole="button"
               onPress={() => searchBarRef.current?.openFilters()}
               style={[styles.recommendationFilterButton, hasDiscoveryFilters && styles.discoveryFilterSelected]}
@@ -1174,27 +1178,27 @@ export default function SearchScreen() {
           ) : null}
           {recommendationFilterLimited ? (
             <Text style={[styles.resultsHint, galleryVariant === "tablet" && styles.tabletHeaderNote]}>
-              제외 설정을 적용하고, 테마 정보를 확인할 수 있는 작품에서 추천을 찾습니다.
+              제외 설정을 적용하고, 테마 정보를 확인할 수 있는 작품에서 추천을 찾아요.
             </Text>
           ) : null}
           <Text accessibilityLiveRegion="polite" style={styles.liveStatus}>
             {recommendationIsLoading || recommendationIsContinuing
               ? "최근 공개작 중에서 새로운 추천을 찾고 있어요."
               : personalizedRecommendations.isRefreshing
-              ? "새 추천 12개를 불러오는 중입니다."
+              ? "새 추천 12개를 불러오는 중이에요."
               : personalizedRecommendations.isRefilling
-                ? "빈 자리에 표시할 새 추천을 불러오는 중입니다."
+                ? "빈 자리에 표시할 새 추천을 불러오는 중이에요."
                 : library.isError || recommendationPreferences.isError || personalizedRecommendations.isError
                   ? "추천 작품을 불러오지 못했어요. 아래에서 다시 시도해 주세요."
                   : !searchFilterPreferences.isReady || !recommendationPreferences.isReady || !library.isSuccess || !personalizedRecommendations.data
                     ? "추천 작품을 아직 확인하지 못했어요."
-                    : `추천 작품 ${activeRecommendations.length}개가 표시되었습니다.`}
+                    : `추천 작품 ${activeRecommendations.length}개가 표시됐어요.`}
           </Text>
         </View>
       ) : null}
 
       {!online ? <Text accessibilityLiveRegion="polite" style={styles.partial}>오프라인이에요. 저장된 결과를 표시하며, 연결 후 다시 시도할 수 있어요.</Text> : null}
-      {showRecommendationFeed && personalizedRecommendations.data?.partial && personalizedRecommendations.data.failed_sources.length > 0 ? <Text style={styles.partial}>일부 추천 제공처의 결과를 불러오지 못했습니다. 현재 가능한 작품을 표시합니다.</Text> : null}
+      {showRecommendationFeed && personalizedRecommendations.data?.partial && personalizedRecommendations.data.failed_sources.length > 0 ? <Text style={styles.partial}>일부 추천 제공처의 결과를 불러오지 못했어요. 현재 가능한 작품을 표시해요.</Text> : null}
       {hasSearchQuery && isLoading ? <View style={styles.sharedInset}><LoadingSkeleton columns={galleryColumns} galleryVariant={galleryVariant} count={5} variant="search-result" /></View> : null}
       {hasSearchQuery && isError ? (
         <ErrorState
@@ -1230,7 +1234,7 @@ export default function SearchScreen() {
       ) : null}
       {showRecommendationFeed && library.isError ? (
         <ErrorState
-          message="라이브러리 정보를 불러오지 못해 취향을 분석할 수 없습니다"
+          message="라이브러리 정보를 불러오지 못해 취향을 분석할 수 없어요"
           onRetry={() => void library.refetch()}
         />
       ) : null}
@@ -1276,28 +1280,27 @@ export default function SearchScreen() {
       {showRecommendationFeed && personalizedRecommendations.refreshError ? (
         <View style={styles.inlineError}>
           <Text style={styles.inlineErrorText}>{personalizedRecommendations.refreshError}</Text>
-          <Pressable
-            accessibilityLabel={recommendationRestartRequired ? "최신 추천 처음부터 다시 찾기" : "새 추천 12개 다시 시도"}
-            accessibilityRole="button"
+          <ReadRetryButton
+            compact
+            subject={recommendationRestartRequired ? "최신 추천" : "새 추천 12개"}
+            restart={recommendationRestartRequired}
+            isFetching={personalizedRecommendations.isRefreshing}
+            disabled={recommendationActionsDisabled}
             onPress={event => void refreshRecommendations(recommendationRestartRequired, event)}
-            style={styles.inlineRetryButton}
-          >
-            <Text style={styles.inlineRetryText}>{recommendationRestartRequired ? "처음부터 다시 찾기" : "다시 시도"}</Text>
-          </Pressable>
+          />
         </View>
       ) : null}
       {showRecommendationFeed && personalizedRecommendations.refillError ? (
         <View style={styles.inlineError}>
           <Text style={styles.inlineErrorText}>{personalizedRecommendations.refillError}</Text>
-          <Pressable
-            accessibilityLabel={recommendationRestartRequired ? "최신 추천 처음부터 다시 찾기" : "빈 추천 자리 다시 채우기"}
-            accessibilityRole="button"
-            disabled={personalizedRecommendations.isRefilling}
+          <ReadRetryButton
+            compact
+            subject={recommendationRestartRequired ? "최신 추천" : "빈 추천 자리"}
+            restart={recommendationRestartRequired}
+            isFetching={recommendationRestartRequired ? personalizedRecommendations.isRefreshing : personalizedRecommendations.isRefilling}
+            disabled={recommendationActionsDisabled}
             onPress={event => { if (recommendationRestartRequired) void refreshRecommendations(true, event); else void retryRecommendationRefill(); }}
-            style={styles.inlineRetryButton}
-          >
-            <Text style={styles.inlineRetryText}>{recommendationRestartRequired ? "처음부터 다시 찾기" : "1개 다시 불러오기"}</Text>
-          </Pressable>
+          />
         </View>
       ) : null}
       {hasSearchInput && query.trim().length > 0 && !hasSearchQuery ? (
@@ -1323,8 +1326,8 @@ export default function SearchScreen() {
       ) : null}
       {!isSimilarityMode && keywordEmptyReady && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length === 0 ? (
         <EmptyState
-          description={searchFilterLimited ? "검색어와 필터는 유지돼요. 다시 시도를 눌러 작품 정보를 확인해 주세요." : hasDiscoveryFilters ? `${discoveryFilterSummary} 조건을 바꾸거나 다른 작품명이나 배우·성우 이름으로 검색해 보세요.` : "다른 작품명이나 배우·성우 이름으로 검색해 보세요."}
-          title={searchFilterLimited ? "검색 결과를 모두 확인하지 못했어요" : hasDiscoveryFilters ? "선택한 조건에 맞는 검색 결과가 없습니다" : "검색 결과가 없습니다"}
+          description={searchFilterLimited ? "검색어와 필터는 유지돼요. 다시 불러오기를 눌러 작품 정보를 확인해 주세요." : hasDiscoveryFilters ? `${discoveryFilterSummary} 조건을 바꾸거나 다른 작품명이나 배우·성우 이름으로 검색해 보세요.` : "다른 작품명이나 배우·성우 이름으로 검색해 보세요."}
+          title={searchFilterLimited ? "검색 결과를 모두 확인하지 못했어요" : hasDiscoveryFilters ? "선택한 조건에 맞는 검색 결과가 없어요" : "검색 결과가 없어요"}
           {...(!searchFilterLimited && hasDiscoveryFilters ? { actionLabel: "장르·국가 필터 변경", onAction: () => searchBarRef.current?.openFilters() } : {})}
         />
       ) : null}
@@ -1342,7 +1345,7 @@ export default function SearchScreen() {
       personalizedRecommendations.isExhausted &&
       activeRecommendations.length === 0 ? (
         <EmptyState
-          description={hasDiscoveryFilters ? `${discoveryFilterSummary} 조건을 바꾸면 다른 작품을 찾아볼 수 있어요. 추천 제외 설정은 유지됩니다.` : "제외 설정에 맞는 새 작품이 추가되면 추천할 수 있어요."}
+          description={hasDiscoveryFilters ? `${discoveryFilterSummary} 조건을 바꾸면 다른 작품을 찾아볼 수 있어요. 추천 제외 설정은 유지돼요.` : "제외 설정에 맞는 새 작품이 추가되면 추천할 수 있어요."}
           title="현재 조건에 맞는 추천 작품을 모두 확인했어요"
           {...(hasDiscoveryFilters ? { actionLabel: "장르·국가 필터 변경", onAction: () => searchBarRef.current?.openFilters() } : {})}
         />
@@ -1352,7 +1355,7 @@ export default function SearchScreen() {
         <View style={styles.resultsHeader}>
           <Text style={styles.sectionTitle}>검색 결과</Text>
           <Text style={styles.resultsHint}>
-            {yearFilter && !showHiddenResults ? `${yearFilter}년 작품만 ` : ""}제목·확인된 별칭이 일치하는 작품을 먼저, 각 그룹은 선택한 날짜순으로 보여줍니다.
+            {yearFilter && !showHiddenResults ? `${yearFilter}년 작품만 ` : ""}제목·확인된 별칭이 일치하는 작품을 먼저, 각 그룹은 선택한 날짜순으로 보여 줘요.
           </Text>
         </View>
       ) : null}
@@ -1364,7 +1367,7 @@ export default function SearchScreen() {
               : `필터 조건에 맞지 않아 ${hiddenResults.length}개를 숨겼어요.`}
           </Text>
           <Pressable ref={hiddenResultsToggleRef} accessibilityRole="button" onPress={() => setShowHiddenResults(value => !value)} style={styles.hiddenResultsButton}>
-            <Text style={styles.inlineRetryText}>{showHiddenResults ? "필터 적용" : "모두 보기"}</Text>
+            <Text style={styles.hiddenResultsButtonText}>{showHiddenResults ? "필터 적용" : "모두 보기"}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -1413,18 +1416,12 @@ export default function SearchScreen() {
             }
           }}
           onEndReached={() => {
-            if (isSimilarityMode) {
-              return;
-            }
-            if (
-              focused && online &&
-              hasSearchInput &&
-              hasSearchQuery &&
-              search.hasNextPage &&
-              !search.isFetchingNextPage
-            ) {
+            if (shouldAutoFetchNextSearchPage({
+              similarityMode: isSimilarityMode, focused, online, hasSearchInput, hasSearchQuery,
+              hasNextPage: search.hasNextPage, isFetchingNextPage: search.isFetchingNextPage,
+              isFetchNextPageError: search.isFetchNextPageError
+            })) {
               void search.fetchNextPage();
-              return;
             }
           }}
           onEndReachedThreshold={0.35}
@@ -1435,28 +1432,41 @@ export default function SearchScreen() {
                 {similarSearch.isFetching ? (
                   <View accessibilityLabel="비슷한 작품을 불러오는 중이에요." accessibilityRole="progressbar" aria-busy={true} style={styles.similarFooterBusy}>
                     <ActivityIndicator color={colors.primary} size="small" />
-                    <Text accessibilityLiveRegion="polite" style={styles.similarHint}>{similarSearch.isFetchingNextPage ? "비슷한 작품 12개를 더 불러오는 중이에요." : "비슷한 작품을 새로 찾고 있어요."}</Text>
+                    <Text accessibilityLiveRegion="polite" style={styles.similarHint}>{isFetchingNextSimilarPage ? "비슷한 작품 12개를 더 불러오는 중이에요." : "비슷한 작품을 새로 찾고 있어요."}</Text>
                   </View>
                 ) : similarSearch.restartRequired || similarSearch.paginationUnavailable ? (
                   <>
                     <Text accessibilityLiveRegion="polite" style={styles.similarFooterError}>{similarSearch.restartRequired ? "결과를 새로 불러와 주세요." : "추가 결과를 불러올 수 없어요."}</Text>
-                    <Pressable accessibilityRole="button" aria-disabled={!focused||!online||!user} disabled={!focused||!online||!user} onPress={refetch} style={({pressed})=>[styles.similarFooterButton,(!focused||!online||!user)&&styles.similarDisabled,pressed&&styles.similarPressed]}>
-                      <Text style={styles.similarFooterButtonText}>{similarSearch.restartRequired ? "처음부터 다시 찾기" : "다시 찾기"}</Text>
-                    </Pressable>
+                    <ReadRetryButton
+                      compact
+                      subject="비슷한 작품"
+                      restart={similarSearch.restartRequired}
+                      isFetching={similarSearch.isFetching}
+                      disabled={!focused || !online || !user}
+                      onPress={refetch}
+                    />
                   </>
                 ) : similarSearch.isRefetchError ? (
                   <>
                     <Text accessibilityLiveRegion="polite" style={styles.similarFooterError}>비슷한 작품을 새로 찾지 못했어요. 기존 결과를 유지하고 있어요.</Text>
-                    <Pressable accessibilityRole="button" aria-disabled={!focused||!online||!user} disabled={!focused||!online||!user} onPress={refetch} style={({pressed})=>[styles.similarFooterButton,(!focused||!online||!user)&&styles.similarDisabled,pressed&&styles.similarPressed]}>
-                      <Text style={styles.similarFooterButtonText}>다시 찾기</Text>
-                    </Pressable>
+                    <ReadRetryButton
+                      compact
+                      subject="비슷한 작품"
+                      isFetching={similarSearch.isFetching}
+                      disabled={!focused || !online || !user}
+                      onPress={refetch}
+                    />
                   </>
                 ) : similarSearch.isFetchNextPageError ? (
                   <>
                     <Text accessibilityLiveRegion="polite" style={styles.similarFooterError}>다음 비슷한 작품을 불러오지 못했어요. 다시 시도해 주세요.</Text>
-                    <Pressable accessibilityLabel="다음 비슷한 작품 다시 시도" accessibilityRole="button" aria-disabled={!focused||!online||!user} disabled={!focused||!online||!user} onPress={()=>loadMoreSimilar(true)} style={({pressed})=>[styles.similarFooterButton,(!focused||!online||!user)&&styles.similarDisabled,pressed&&styles.similarPressed]}>
-                      <Text style={styles.similarFooterButtonText}>다시 시도</Text>
-                    </Pressable>
+                    <ReadRetryButton
+                      compact
+                      subject="다음 비슷한 작품"
+                      isFetching={isFetchingNextSimilarPage}
+                      disabled={!focused || !online || !user}
+                      onPress={() => loadMoreSimilar(true)}
+                    />
                   </>
                 ) : similarSearch.hasNextPage ? (
                   <Pressable accessibilityRole="button" aria-disabled={!focused||!online||!user} disabled={!focused||!online||!user} onPress={()=>loadMoreSimilar()} style={({pressed})=>[styles.similarFooterButton,(!focused||!online||!user)&&styles.similarDisabled,pressed&&styles.similarPressed]}>
@@ -1474,15 +1484,19 @@ export default function SearchScreen() {
                 <Text style={styles.loadMoreText}>다음 검색 결과를 불러오는 중이에요.</Text>
               </View>
             ) : search.isFetchNextPageError ? (
-              <View style={styles.loadMoreFooter}>
-                <Text style={styles.loadMoreErrorText}>다음 페이지를 불러오지 못했습니다.</Text>
-                <Pressable accessibilityRole="button" onPress={() => void search.fetchNextPage()} style={styles.inlineRetryButton}>
-                  <Text style={styles.inlineRetryText}>다시 시도</Text>
-                </Pressable>
+              <View style={[styles.loadMoreFooter, styles.retryFooter]}>
+                <Text style={styles.loadMoreErrorText}>다음 검색 결과를 불러오지 못했어요.</Text>
+                <ReadRetryButton
+                  compact
+                  subject="다음 검색 결과"
+                  isFetching={search.isFetchingNextPage}
+                  disabled={!online || !focused}
+                  onPress={() => void search.fetchNextPage()}
+                />
               </View>
             ) : !isError && !search.hasNextPage && displayedResults.length > 0 ? (
               <View style={styles.loadMoreFooter}>
-                <Text accessibilityLiveRegion="polite" style={styles.searchEndText}>모든 결과를 확인했습니다.</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.searchEndText}>모든 결과를 확인했어요.</Text>
               </View>
             ) : null
           ) : showRecommendationFeed ? (
@@ -1505,17 +1519,20 @@ export default function SearchScreen() {
                 </Text>
               </View>
             ) : personalizedRecommendations.loadMoreError && !recommendationNeedsContinuation ? (
-              <View style={styles.loadMoreFooter}>
+              <View style={[styles.loadMoreFooter, styles.retryFooter]}>
                 <Text style={styles.loadMoreErrorText}>{personalizedRecommendations.loadMoreError}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={recommendationRestartRequired ? "최신 추천 처음부터 다시 찾기" : "다음 추천 다시 시도"}
-                  aria-disabled={recommendationActionsDisabled} disabled={recommendationActionsDisabled}
-                  onPress={event => { if (recommendationRestartRequired) void refreshRecommendations(true, event); else void personalizedRecommendations.retryEmptyContinuation(); }} style={styles.inlineRetryButton}>
-                  <Text style={styles.inlineRetryText}>{recommendationRestartRequired ? "처음부터 다시 찾기" : "다시 시도"}</Text>
-                </Pressable>
+                <ReadRetryButton
+                  compact
+                  subject={recommendationRestartRequired ? "최신 추천" : "다음 추천"}
+                  restart={recommendationRestartRequired}
+                  isFetching={recommendationRestartRequired ? personalizedRecommendations.isRefreshing : personalizedRecommendations.isLoadingMore}
+                  disabled={recommendationActionsDisabled}
+                  onPress={event => { if (recommendationRestartRequired) void refreshRecommendations(true, event); else void personalizedRecommendations.retryEmptyContinuation(); }}
+                />
               </View>
             ) : !personalizedRecommendations.unsupportedFilter && personalizedRecommendations.emptyContinuationStopped && activeRecommendations.length > 0 && personalizedRecommendations.data?.has_more && personalizedRecommendations.recommendationCursor ? (
               <Text accessibilityLiveRegion="polite" style={styles.loadMoreText}>
-                아래로 스크롤하면 다음 추천을 자동으로 찾습니다.
+                아래로 스크롤하면 다음 추천을 자동으로 찾아요.
               </Text>
             ) : canShowRecommendationCompletion({ hasData: Boolean(personalizedRecommendations.data), visibleCount: activeRecommendations.length,
               hasError: personalizedRecommendations.isError || Boolean(personalizedRecommendations.loadMoreError || personalizedRecommendations.refreshError || personalizedRecommendations.refillError || personalizedRecommendations.unsupportedFilter),
@@ -2017,15 +2034,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700"
   },
-  inlineRetryButton: { minHeight: 44,
+  inlineActionButton: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: "center",
     backgroundColor: colors.surface,
-    borderColor: colors.danger,
-    borderRadius: radius.sm,
+    borderColor: colors.border,
+    borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs
+    paddingHorizontal: spacing.md
   },
-  inlineRetryText: {
+  inlineActionText: { ...typography.label, color: colors.primary },
+  hiddenResultsButtonText: {
     color: colors.danger,
     fontSize: 11,
     fontWeight: "900"
@@ -2054,6 +2074,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md
   },
+  retryFooter: { flexWrap: "wrap" },
   loadMoreText: {
     color: colors.textMuted,
     fontSize: 13,

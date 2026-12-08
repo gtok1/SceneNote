@@ -54,7 +54,7 @@ export function useSearchFilterPreferences() {
   const applyFilters = useCallback(async (filters: SearchFilterDraft): Promise<void> => {
     const scope = scopeRef.current;
     if (!userId || !isReady || !scope?.isCurrent()) throw new Error("로그인한 계정의 필터를 먼저 불러와 주세요.");
-    if (scope.isSaving()) throw new Error("필터를 저장하는 중입니다.");
+    if (scope.isSaving()) throw new Error("필터를 저장하는 중이에요.");
     setSaveState({ scope, pending: true, error: null });
     try {
       await scope.save(async () => {

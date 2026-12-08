@@ -6,6 +6,15 @@ import { getSearchExternalKey } from "../../supabase/functions/_shared/searchRes
 export type PersonCreditFilter = "all" | "watched" | "library";
 export type PersonWorkStatus = "wishlist" | "watching" | "completed";
 
+/** Name of the credit link; status is spoken here because the row shows no status badge (docs/158 D-8). */
+export function personCreditLinkLabel(input: {
+  title: string; originalTitle: string | null; meta: string | null; role: string | null; statusLabel: string | null;
+}): string {
+  const { title, originalTitle, meta, role, statusLabel } = input;
+  return [title, originalTitle !== title ? originalTitle : null, meta, role ? `역할 ${role}` : null, statusLabel]
+    .filter(Boolean).join(", ");
+}
+
 export function createPersonCreditKey(
   credit: Pick<PersonCredit, "external_source" | "external_id" | "content_type">
 ): string {

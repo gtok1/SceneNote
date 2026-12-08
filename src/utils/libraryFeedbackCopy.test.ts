@@ -2,7 +2,7 @@ import { it } from "node:test";
 import assert from "node:assert/strict";
 import { createLibraryDeleteConfirmCopy, LIBRARY_DELETE_ZONE_COPY } from "./libraryFeedbackCopy";
 import { userFacingErrorMessage } from "./profileDashboard";
-it("D-1: exact library deletion copy", () => assert.deepEqual(createLibraryDeleteConfirmCopy("무빙"), { title: "내 목록에서 삭제할까요?", message: "‘무빙’의 감상 상태, 본 횟수, 시청 위치, 감상 날짜가 삭제됩니다. 남긴 핀과 회차 체크, 평점은 그대로 남아요.", confirmLabel: "삭제", cancelLabel: "취소" }));
+it("D-1: exact library deletion copy", () => assert.deepEqual(createLibraryDeleteConfirmCopy("무빙"), { title: "내 목록에서 삭제할까요?", message: "‘무빙’의 감상 상태, 본 횟수, 시청 위치, 감상 날짜가 삭제돼요. 남긴 핀과 회차 체크, 평점은 그대로 남아요.", confirmLabel: "삭제", cancelLabel: "취소" }));
 it("D-2: trim title and fallback for blank title", () => {
   assert.ok(createLibraryDeleteConfirmCopy("   ").message.startsWith("‘이 작품’의 감상 상태,"));
   assert.ok(createLibraryDeleteConfirmCopy("  무빙 ").message.startsWith("‘무빙’의 감상 상태,"));

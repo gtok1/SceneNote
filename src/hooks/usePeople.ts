@@ -1,6 +1,6 @@
 import { PEOPLE_FEATURES_ENABLED } from "@/constants/features";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   addFavoritePerson,
@@ -15,9 +15,9 @@ import {
   setFavoriteKoreanName
 } from "@/services/people";
 import { useAuthStore } from "@/stores/authStore";
-import type { FavoritePerson, PersonCategory, PersonSearchResult, PersonSource } from "@/types/people";
+import type { FavoritePerson, PersonCategory, PersonDetail, PersonSearchResult, PersonSource } from "@/types/people";
 import { createCategorySyncBatches, personKey, planFavoriteCategorySync, selectFavoritesForCategorySync } from "@/utils/peopleScreen";
-import { selectFavoritesNeedingKoreanName } from "@/utils/personKoreanName";
+import { planKoreanNameBackfill, selectFavoritesNeedingKoreanName, shouldSyncFavoriteKoreanName } from "@/utils/personKoreanName";
 import { EDGE_LIST_QUERY_OPTIONS, MANUAL_METADATA_QUERY_OPTIONS } from "@/utils/metadataQuery";
 import { calculateStoredPersonAge } from "../../supabase/functions/_shared/personMetadataCache";
 
@@ -139,17 +139,32 @@ export function useFavoriteKoreanNameBackfill(favorites: FavoritePerson[] | unde
     retry: false,
     queryFn: async () => {
       const results = await resolvePersonNames(candidates);
-      const byKey = new Map(results.map((result) => [personKey(result), result]));
-
-      await Promise.all(
-        candidates.map((favorite) =>
-          applyResolvedKoreanName(favorite.id, byKey.get(personKey(favorite)) ?? { name_ko: null, name_ko_source: null })
-        )
-      );
-      if (user) await queryClient.invalidateQueries({ queryKey: ["favorite-people", user.id] });
-      return results.length;
+      const updates = planKoreanNameBackfill(candidates, results);
+      await Promise.all(updates.map(({ id, resolved }) => applyResolvedKoreanName(id, resolved)));
+      if (user && updates.length > 0) await queryClient.invalidateQueries({ queryKey: ["favorite-people", user.id] });
+      return updates.length;
     }
   });
+}
+
+export function useFavoriteKoreanNameSync(detail: PersonDetail | undefined, favorites: FavoritePerson[] | undefined): void {
+  const queryClient = useQueryClient();
+  const userId = useAuthStore(state => state.user?.id);
+  const attempted = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!userId || !detail) return;
+    const key = personKey(detail);
+    const favorite = favorites?.find(row => row.user_id === userId && personKey(row) === key);
+    const attempt = `${userId}:${key}`;
+    const source = detail.name_ko_source ?? null;
+    if (!favorite || source === "user" || attempted.current.has(attempt) || !shouldSyncFavoriteKoreanName(favorite, detail)) return;
+
+    attempted.current.add(attempt);
+    void applyResolvedKoreanName(favorite.id, { name_ko: detail.name_ko ?? null, name_ko_source: source })
+      .then(() => queryClient.invalidateQueries({ queryKey: ["favorite-people", userId] }))
+      .catch(() => { /* This background update can wait until a later visit. */ });
+  }, [detail, favorites, queryClient, userId]);
 }
 
 export function useSetFavoriteKoreanName() {

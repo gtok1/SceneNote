@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
+  captureLibraryRowAnchor,
   getLibrarySearchTransition,
   getLibrarySearchRestoreCount,
   resolveLibrarySearchOffset,
@@ -35,6 +36,42 @@ const offsetInput = (patch: Partial<LibrarySearchOffsetInput> = {}): LibrarySear
   ...patch
 });
 const mustNotCapture = () => { throw new Error("must not recapture a search origin"); };
+
+const captureInput = {
+  items: ["a", "b", "c", "d"].map(library_item_id => ({ library_item_id })),
+  firstIndex: 2, visibleCount: 4, offsetInList: 345, openedItemId: "c",
+  getLayout: (index: number) => ({ y: Math.floor(index / 2) * 240, height: 240 })
+};
+
+it("keeps the visible gallery neighbor at the same height when the opened title leaves the filter", () => {
+  const anchor = captureLibraryRowAnchor(captureInput);
+  assert.deepEqual(anchor, { id: "d", index: 3, within: 105 });
+  assert.deepEqual(resolveLibrarySearchOffset(snapshot({ anchor }), offsetInput({
+    ids: ["a", "b", "d"], visibleCount: 3, firstItemOffset: 0, getLayout: captureInput.getLayout
+  })), { anchorId: "d", offset: 345 });
+});
+
+it("keeps the first visible item for search, other opened titles and single-column rows", () => {
+  const first = { id: "c", index: 2, within: 105 };
+  assert.deepEqual(captureLibraryRowAnchor({ ...captureInput, openedItemId: undefined }), first);
+  assert.deepEqual(captureLibraryRowAnchor({ ...captureInput, openedItemId: "d" }), first);
+  assert.deepEqual(captureLibraryRowAnchor({ ...captureInput,
+    getLayout: index => ({ y: index * 120, height: 120 })
+  }), first);
+});
+
+it("uses only a rendered, visible neighbor with a layout on the same row", () => {
+  const first = { id: "c", index: 2, within: 105 };
+  assert.deepEqual(captureLibraryRowAnchor({ ...captureInput, visibleCount: 3,
+    getLayout: index => { assert.equal(index, 2); return captureInput.getLayout(index); }
+  }), first);
+  assert.deepEqual(captureLibraryRowAnchor({ ...captureInput,
+    getLayout: index => index === 2 ? captureInput.getLayout(index) : undefined
+  }), first);
+  assert.deepEqual(captureLibraryRowAnchor({ ...captureInput,
+    getLayout: index => ({ y: 240, height: index === 2 ? 240 : 80 })
+  }), first);
+});
 
 it("captures the first nonblank query and copies the origin values", () => {
   const original = snapshot();

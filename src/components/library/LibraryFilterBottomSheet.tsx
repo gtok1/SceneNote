@@ -175,7 +175,7 @@ export function LibraryFilterBottomSheet({
                 <Ionicons color={colors.text} name="cloud-upload-outline" size={19} />
                 <View style={styles.importTextBox}>
                   <Text style={styles.importTitle}>엑셀 업로드</Text>
-                  <Text style={styles.importDescription}>엑셀 파일에서 작품을 라이브러리로 가져옵니다.</Text>
+                  <Text style={styles.importDescription}>엑셀 파일에서 작품을 라이브러리로 가져와요.</Text>
                 </View>
                 <Ionicons color={colors.textMuted} name="chevron-forward" size={18} />
               </Pressable>

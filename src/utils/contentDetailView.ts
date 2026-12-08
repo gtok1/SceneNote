@@ -63,7 +63,7 @@ export function contentDetailSections(input: { columns: 1 | 2; inLibrary: boolea
       default: return true;
     }
   };
-  const main: ContentDetailSection[] = input.columns === 2 ? ["progress", "review", "overview", "cast"] : ["progress", "watchCount", "providers", "review", "overview", "cast", "danger"];
+  const main: ContentDetailSection[] = input.columns === 2 ? ["progress", "overview", "review", "cast"] : ["progress", "watchCount", "providers", "overview", "review", "cast", "danger"];
   const side: ContentDetailSection[] = input.columns === 2 ? ["providers", "watchCount", "danger"] : [];
   return { main: main.filter(enabled), side: side.filter(enabled) };
 }
@@ -206,4 +206,52 @@ export function progressDraftWatchedThrough(
 /** A missing season total stays unknown; the series header is not a progress denominator. */
 export function progressEpisodeCount(item: Pick<LibraryListItem, "episode_count"> | null | undefined, fallback: number | null): number | null {
   return item ? item.episode_count : fallback;
+}
+
+export const CONTENT_DETAIL_STATUS_COPY = {
+  loading: "내 목록 등록 여부를 확인하고 있어요.",
+  externalError: "내 목록 등록 여부를 확인하지 못했어요. 다시 불러온 뒤 추가해 주세요.",
+  libraryError: "내 상태를 불러오지 못했어요. 다시 불러와 주세요."
+} as const;
+
+export type ContentDetailStatusSlot =
+  | { kind: "control"; inLibrary: boolean }
+  | { kind: "loading"; inLibrary: boolean }
+  | { kind: "error"; message: string }
+  | { kind: "none" };
+
+/** Which status UI the content hero shows; same place and height while the library read is pending (docs/160 D-2). */
+export function contentDetailStatusSlot(input: {
+  isExternal: boolean;
+  hasLibraryItem: boolean;
+  libraryLoaded: boolean;
+  libraryError: boolean;
+}): ContentDetailStatusSlot {
+  if (input.hasLibraryItem) return { kind: "control", inLibrary: true };
+  if (input.libraryError) return { kind: "error", message: input.isExternal
+    ? CONTENT_DETAIL_STATUS_COPY.externalError : CONTENT_DETAIL_STATUS_COPY.libraryError };
+  if (!input.libraryLoaded) return { kind: "loading", inLibrary: !input.isExternal };
+  if (input.isExternal) return { kind: "control", inLibrary: false };
+  return { kind: "none" };
+}
+
+export type ContentDetailHeroLine = "show" | "reserve" | "none";
+
+/** Search-route hero lines keep their place until the provider detail settles, so the status buttons below never move (docs/161 D-2). */
+export function contentDetailHeroLines(input: {
+  isExternal: boolean;
+  hasDetailTarget: boolean;
+  detail: { hasData: boolean; isError: boolean; isPaused: boolean };
+  genresCount: number;
+  crewText: string;
+}): { genres: ContentDetailHeroLine; crew: ContentDetailHeroLine } {
+  const { detail } = input;
+  const waiting = input.isExternal && input.hasDetailTarget && !detail.hasData && !detail.isError && !detail.isPaused;
+  const missing = waiting ? "reserve" : "none";
+  return { genres: input.genresCount > 0 ? "show" : missing, crew: input.crewText.trim() ? "show" : missing };
+}
+
+/** While the library read is in flight, the sections below wait as one skeleton and then appear in their final order (docs/161 D-4). */
+export function contentDetailSectionsHeld(input: { slot: ContentDetailStatusSlot; libraryPaused: boolean }): boolean {
+  return input.slot.kind === "loading" && !input.libraryPaused;
 }

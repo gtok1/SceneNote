@@ -26,7 +26,7 @@ export function createRecommendationRequestError(status: number | null, code: un
     return new RecommendationRequestError("INVALID_CURSOR", INVALID_CURSOR_MESSAGE);
   }
   return new RecommendationRequestError("REQUEST_FAILED", status === null
-    ? "추천 연결이 끊겼거나 응답 시간이 초과되었습니다. 다시 시도해 주세요."
+    ? "추천 연결이 끊겼거나 응답 시간이 초과됐어요. 다시 시도해 주세요."
     : "추천 서버가 처리를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.");
 }
 

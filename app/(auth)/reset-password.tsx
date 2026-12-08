@@ -66,6 +66,7 @@ export default function ResetPasswordScreen() {
                   onBlur={field.onBlur}
                   onChangeText={field.onChange}
                   placeholder="8자 이상"
+                  placeholderTextColor={colors.textSubtle}
                   style={styles.input}
                   value={field.value}
                 />
@@ -89,6 +90,7 @@ export default function ResetPasswordScreen() {
                   onBlur={field.onBlur}
                   onChangeText={field.onChange}
                   placeholder="한 번 더 입력"
+                  placeholderTextColor={colors.textSubtle}
                   style={styles.input}
                   value={field.value}
                 />

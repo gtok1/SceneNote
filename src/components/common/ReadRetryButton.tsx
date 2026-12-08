@@ -9,6 +9,8 @@ type ReadRetryButtonProps = {
   onPress: (event: GestureResponderEvent) => void;
   isError?: boolean;
   compact?: boolean;
+  restart?: boolean;
+  disabled?: boolean;
   hint?: string | undefined;
   disableWhileFetching?: boolean;
   announce?: boolean;
@@ -16,20 +18,21 @@ type ReadRetryButtonProps = {
 };
 
 export function ReadRetryButton({
-  subject, isFetching, onPress, isError, compact = false, hint, disableWhileFetching, announce, style
+  subject, isFetching, onPress, isError, compact = false, restart = false, disabled = false,
+  hint, disableWhileFetching = false, announce, style
 }: ReadRetryButtonProps) {
-  const { accessibilityLabel, text } = getReadRetryCopy({ subject, isFetching, compact });
-  const disabled = disableWhileFetching && isFetching;
+  const { accessibilityLabel, text } = getReadRetryCopy({ subject, isFetching, compact, restart });
+  const isDisabled = disabled || (disableWhileFetching && isFetching);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={hint}
       aria-busy={isFetching}
-      aria-disabled={disabled}
-      disabled={disabled}
+      aria-disabled={isDisabled}
+      disabled={isDisabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, style, pressed ? styles.pressed : null, isFetching ? styles.pending : null]}
+      style={({ pressed }) => [styles.button, style, pressed && styles.pressed, isFetching && styles.pending, isDisabled && styles.disabled]}
     >
       <Text numberOfLines={1} accessibilityLiveRegion={announce ? "polite" : undefined}
         style={[styles.label, isError ? styles.warning : null]}>{text}</Text>
@@ -51,6 +54,7 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.surfaceMuted },
   pending: { opacity: 0.6 },
+  disabled: { opacity: 0.5 },
   label: { ...typography.label, color: colors.primary },
   warning: { color: colors.warning }
 });

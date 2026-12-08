@@ -53,8 +53,8 @@ export async function recordPersonalizedRecommendationFeedback(
     "personalized-recommendations",
     { body: createPersonalizedRecommendationFeedbackBody(feedback), timeout: 10_000 }
   );
-  if (error) throw new Error(error.message || "추천 피드백을 저장하지 못했습니다");
-  if (!data?.saved) throw new Error("추천 피드백 응답이 올바르지 않습니다");
+  if (error) throw new Error(error.message || "추천 피드백을 저장하지 못했어요");
+  if (!data?.saved) throw new Error("추천 피드백 응답이 올바르지 않아요");
 }
 
 export interface PersonalizedRecommendationsResponse {
@@ -189,9 +189,9 @@ export async function recordPersonalizedRecommendationImpressions(
       }
     }
   );
-  if (error) throw new Error(error.message || "추천 노출 기록을 저장하지 못했습니다");
+  if (error) throw new Error(error.message || "추천 노출 기록을 저장하지 못했어요");
   if (!data || typeof data.saved !== "number") {
-    throw new Error("추천 노출 기록 응답이 올바르지 않습니다");
+    throw new Error("추천 노출 기록 응답이 올바르지 않아요");
   }
 }
 
@@ -235,7 +235,7 @@ async function fetchPersonalizedRecommendationPage(input: DiscoveryFilterInput &
   }
   assertLatestRecommendationMode(data?.discovery_mode);
   if (!data || !Array.isArray(data.items)) {
-    throw new Error("개인화 추천 응답이 올바르지 않습니다");
+    throw new Error("개인화 추천 응답이 올바르지 않아요");
   }
 
   if (__DEV__) console.info("recommendation response", JSON.stringify({
@@ -254,7 +254,7 @@ async function fetchPersonalizedRecommendationPage(input: DiscoveryFilterInput &
   const nextCursor = data.next_cursor ?? null;
   const hasMore = data.has_more ?? (!exhausted && Boolean(nextCursor));
   if (hasMore && !nextCursor) {
-    throw new Error("추천 탐색 커서가 누락되었습니다");
+    throw new Error("추천 탐색 커서가 누락됐어요");
   }
 
   return {

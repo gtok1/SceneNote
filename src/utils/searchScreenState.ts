@@ -2,6 +2,21 @@ import { hasComposingHangulJamo, nextSearchRequestQuery } from "./searchRequestQ
 
 export type KeywordSearchRetryPlan = "none" | "new-query" | "failed-only";
 
+/** 직전 다음 페이지 요청이 실패했으면 자동으로 다시 요청하지 않는다. 실패 뒤 요청은 화면의 재시도 버튼만 한다(docs/156 D-2). */
+export function shouldAutoFetchNextSearchPage(input: {
+  similarityMode: boolean;
+  focused: boolean;
+  online: boolean;
+  hasSearchInput: boolean;
+  hasSearchQuery: boolean;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+}): boolean {
+  return !input.similarityMode && input.focused && input.online && input.hasSearchInput && input.hasSearchQuery
+    && input.hasNextPage && !input.isFetchingNextPage && !input.isFetchNextPageError;
+}
+
 /** Retry the failed request unless the completed input now names a different request. */
 export function keywordSearchRetryPlan(rawQuery: string, requestQuery: string): KeywordSearchRetryPlan {
   const next = nextSearchRequestQuery(requestQuery, rawQuery);

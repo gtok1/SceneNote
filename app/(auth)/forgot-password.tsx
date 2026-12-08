@@ -51,6 +51,7 @@ export default function ForgotPasswordScreen() {
                 onBlur={field.onBlur}
                 onChangeText={field.onChange}
                 placeholder="name@example.com"
+                placeholderTextColor={colors.textSubtle}
                 style={styles.input}
                 value={field.value}
               />
@@ -63,7 +64,7 @@ export default function ForgotPasswordScreen() {
         ) : null}
         {requestPasswordReset.isSuccess ? (
           <Text style={styles.success}>
-            메일을 보냈습니다. 링크를 열어 새 비밀번호를 설정해 주세요.
+            메일을 보냈어요. 링크를 열어 새 비밀번호를 설정해 주세요.
           </Text>
         ) : null}
         <Pressable

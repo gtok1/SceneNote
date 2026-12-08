@@ -85,7 +85,7 @@ function LibraryImportScreen() {
       setCommitProgress(null);
       bulkImport.reset();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "엑셀을 읽지 못했습니다.";
+      const message = error instanceof Error ? error.message : "엑셀을 읽지 못했어요.";
       setParseError(message);
     }
   };
@@ -125,7 +125,7 @@ function LibraryImportScreen() {
 
     const commitRows = createCommitRowsFromDryRun(rows, report);
     if (!commitRows.length) {
-      setBatchError("자동 등록할 항목이 없습니다. 검토 필요 항목은 먼저 제목이나 TMDB 정보를 보정해 주세요.");
+      setBatchError("자동 등록할 항목이 없어요. 검토 필요 항목은 먼저 제목이나 TMDB 정보를 보정해 주세요.");
       setCommitConfirmVisible(false);
       return;
     }
@@ -151,7 +151,7 @@ function LibraryImportScreen() {
 
       setReport(mergeCommitReports(report, batchReports, rows.length, selectedCount));
     } catch (error) {
-      const message = error instanceof Error ? error.message : "대량 등록 중 오류가 발생했습니다.";
+      const message = error instanceof Error ? error.message : "대량 등록 중 오류가 발생했어요.";
       setBatchError(message);
     } finally {
       setCommitProgress(null);
@@ -246,22 +246,22 @@ function LibraryImportScreen() {
           {attentionRows.length ? (
             <ResultSection
               rows={attentionRows.slice(0, 50)}
-              subtitle={`${attentionRows.length}개 항목은 자동 등록되지 않습니다.`}
+              subtitle={`${attentionRows.length}개 항목은 자동 등록되지 않아요.`}
               title="확인 필요"
             />
           ) : (
             <View style={styles.okPanel}>
               <Ionicons color={colors.success} name="checkmark-circle-outline" size={20} />
-              <Text style={styles.okText}>검토 필요 항목이 없습니다.</Text>
+              <Text style={styles.okText}>검토 필요 항목이 없어요.</Text>
             </View>
           )}
 
-          <ResultSection rows={previewRows} subtitle="상위 40개만 표시합니다." title="처리 미리보기" />
+          <ResultSection rows={previewRows} subtitle="상위 40개만 표시해요." title="처리 미리보기" />
         </View>
       ) : !rows.length ? (
         <EmptyState
           title="업로드할 엑셀을 선택해 주세요"
-          description="선택 후 Dry-run으로 기존 작품과 신규 등록 예정 항목을 먼저 확인합니다."
+          description="선택 후 Dry-run으로 기존 작품과 신규 등록 예정 항목을 먼저 확인해요."
         />
       ) : null}
     </ScrollView>
@@ -365,7 +365,7 @@ async function readDocumentArrayBuffer(asset: DocumentPicker.DocumentPickerAsset
   if (asset.file) return asset.file.arrayBuffer();
 
   const response = await fetch(asset.uri);
-  if (!response.ok) throw new Error("선택한 엑셀 파일을 열 수 없습니다.");
+  if (!response.ok) throw new Error("선택한 엑셀 파일을 열 수 없어요.");
   return response.arrayBuffer();
 }
 
@@ -447,8 +447,8 @@ function CommitConfirmPanel({
         <Text style={styles.confirmTitle}>등록 실행 확인</Text>
       </View>
       <Text style={styles.confirmText}>
-        자동 매칭된 {targetCount}개 항목을 실제 저장합니다. 신규 작품 {newCount}개를 만들고,
-        기존 작품 {existingCount}개는 시청완료 상태로 갱신합니다. 검토 필요 {manualCount}개는 자동 등록하지 않고 보류합니다.
+        자동 매칭된 {targetCount}개 항목을 실제 저장해요. 신규 작품 {newCount}개를 만들고,
+        기존 작품 {existingCount}개는 시청완료 상태로 갱신해요. 검토 필요 {manualCount}개는 자동 등록하지 않고 보류해요.
       </Text>
       <View style={styles.confirmActions}>
         <Pressable
@@ -480,13 +480,13 @@ function ProgressPanel({ isCommit, progress }: { isCommit: boolean; progress: Co
         <Text style={styles.progressTitle}>{isCommit ? "등록 처리 중" : "Dry-run 검사 중"}</Text>
         <Text style={styles.progressText}>
           {progress
-            ? `${progress.currentBatch}/${progress.totalBatches}번째 묶음을 저장하고 있습니다. 약 ${Math.min(
+            ? `${progress.currentBatch}/${progress.totalBatches}번째 묶음을 저장하고 있어요. 약 ${Math.min(
                 progress.doneRows + COMMIT_BATCH_SIZE,
                 progress.totalRows
-              )}/${progress.totalRows}개 처리 중입니다.`
+              )}/${progress.totalRows}개 처리 중이에요.`
             : isCommit
-              ? "TMDB 매칭 결과와 기존 라이브러리를 확인하면서 저장하고 있습니다."
-              : "기존 작품 중복 여부와 TMDB 매칭 후보를 확인하고 있습니다."}
+              ? "TMDB 매칭 결과와 기존 라이브러리를 확인하면서 저장하고 있어요."
+              : "기존 작품 중복 여부와 TMDB 매칭 후보를 확인하고 있어요."}
         </Text>
       </View>
     </View>

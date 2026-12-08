@@ -118,7 +118,7 @@ export const PersonalizedRecommendationGalleryCard = memo(
                   <Ionicons color={colors.textMuted} name="git-compare-outline" size={18} />
                 </Pressable>
                 <Pressable
-                  accessibilityHint={onReduceTheme ? "이 작품과 비슷한 테마의 추천을 줄입니다" : "이 작품에는 조절할 수 있는 테마 정보가 없습니다"}
+                  accessibilityHint={onReduceTheme ? "이 작품과 비슷한 테마의 추천을 줄여요" : "이 작품에는 조절할 수 있는 테마 정보가 없어요"}
                   accessibilityLabel={`${result.title_primary} 이런 요소 줄이기`}
                   accessibilityRole="button"
                   aria-disabled={!onReduceTheme}

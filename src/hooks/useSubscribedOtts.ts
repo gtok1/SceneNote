@@ -115,6 +115,8 @@ export function useSubscribedOtts(): {
   isLoading: boolean;
   isFetching: boolean;
   isError: boolean;
+  isPaused: boolean;
+  data: string[] | undefined;
   refetch: () => void;
   saveState: SubscribedOttSaveState;
   setGroups: (desired: readonly string[]) => void;
@@ -164,6 +166,8 @@ export function useSubscribedOtts(): {
     isLoading: enabled && query.isLoading,
     isFetching: enabled && query.isFetching,
     isError: enabled && query.isError,
+    isPaused: enabled && query.isPaused,
+    data: query.data,
     refetch,
     saveState,
     setGroups

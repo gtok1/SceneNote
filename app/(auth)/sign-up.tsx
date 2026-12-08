@@ -66,6 +66,7 @@ export default function SignUpScreen() {
                 onBlur={field.onBlur}
                 onChangeText={field.onChange}
                 placeholder="name@example.com"
+                placeholderTextColor={colors.textSubtle}
                 style={styles.input}
                 value={field.value}
               />
@@ -89,6 +90,7 @@ export default function SignUpScreen() {
                 onBlur={field.onBlur}
                 onChangeText={field.onChange}
                 placeholder="8자 이상"
+                placeholderTextColor={colors.textSubtle}
                 style={styles.input}
                 value={field.value}
               />
@@ -103,7 +105,7 @@ export default function SignUpScreen() {
         {signUp.error ? <Text accessibilityRole="alert" style={styles.error}>{signUp.error.message}</Text> : null}
         {verificationEmailSent ? (
           <Text style={styles.success}>
-            인증 메일을 보냈습니다. 메일 확인 후 로그인해 주세요.
+            인증 메일을 보냈어요. 메일 확인 후 로그인해 주세요.
           </Text>
         ) : null}
         <Pressable

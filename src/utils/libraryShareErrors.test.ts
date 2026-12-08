@@ -26,7 +26,7 @@ it("LSE-1 too many items uses the server limit, then the message number, then th
 it("LSE-2 auth, expiry, missing and invalid links", () => {
   assert.equal(libraryShareErrorMessage(info({ status: 401 }), "create"), "로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.");
   assert.equal(libraryShareErrorMessage(info({ status: 410, code: "EXPIRED" }), "open"), "공유 기간이 끝난 링크예요.");
-  assert.equal(libraryShareErrorMessage(info({ status: 404, code: "NOT_FOUND" }), "open"), "공유 링크가 만료되었거나 존재하지 않습니다.");
+  assert.equal(libraryShareErrorMessage(info({ status: 404, code: "NOT_FOUND" }), "open"), "공유 링크가 만료되었거나 존재하지 않아요.");
   assert.equal(libraryShareErrorMessage(info({ status: 400, code: "INVALID_REQUEST" }), "open"), "공유 링크 주소가 올바르지 않아요. 링크가 잘리지 않았는지 확인해 주세요.");
   assert.equal(
     libraryShareErrorMessage(info({ status: 400, code: "INVALID_REQUEST" }), "create"),
@@ -85,6 +85,6 @@ it("151: unknown and temporary public-read failures do not claim the link expire
     assert.equal(libraryShareErrorMessage(info(value), "open"), LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE);
   }
   assert.equal(LIBRARY_SHARE_OPEN_TEMPORARY_MESSAGE, "공유 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
-  assert.equal(libraryShareErrorMessage(info({ status: 404, code: "NOT_FOUND" }), "open"), "공유 링크가 만료되었거나 존재하지 않습니다.");
+  assert.equal(libraryShareErrorMessage(info({ status: 404, code: "NOT_FOUND" }), "open"), "공유 링크가 만료되었거나 존재하지 않아요.");
   assert.equal(libraryShareErrorMessage(info({ status: 410, code: "EXPIRED" }), "open"), "공유 기간이 끝난 링크예요.");
 });

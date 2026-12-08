@@ -239,3 +239,20 @@ describe("docs/71 airing availability lookup plan", () => {
     assert.equal(airingAvailability.koreaToday(new Date("2026-11-15T14:59:59Z")), "2026-11-15");
   });
 });
+
+it("157 T-8 builds the visible and spoken release badge for tiles and library cards", () => {
+  const upcomingLabel = "26.12.11 공개 예정";
+  assert.deepEqual(airingAvailability.airingBadge({ availableCount: 3, upcomingLabel }), {
+    tone: "new", text: "지금 볼 3개", accessibilityLabel: "공개된 미시청 회차 3개"
+  });
+  assert.deepEqual(airingAvailability.airingBadge({ availableCount: 0, upcomingLabel }, { compact: true }), {
+    tone: "upcoming", text: "12.11 공개", accessibilityLabel: "다음 화 26.12.11 공개 예정"
+  });
+  assert.deepEqual(airingAvailability.airingBadge({ availableCount: 0, upcomingLabel }), {
+    tone: "upcoming", text: upcomingLabel, accessibilityLabel: "다음 화 26.12.11 공개 예정"
+  });
+  assert.equal(airingAvailability.airingBadge({ availableCount: 0, upcomingLabel: null }), null);
+  assert.deepEqual(airingAvailability.airingBadge({ availableCount: 0, upcomingLabel: "내일" }, { compact: true }), {
+    tone: "upcoming", text: "내일", accessibilityLabel: "다음 화 내일"
+  });
+});

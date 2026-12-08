@@ -33,3 +33,9 @@ it("T-16b can omit episode title", async () => {
     const m = await import("./pinLabels");
     assert.equal(m.formatPinEpisodeLabel(pin({ season_number: 2, episode_number: 3, episode_title: "각성" }), { includeTitle: false }), "시즌 2 · 3화");
 });
+
+it("157 T-7 keeps the episode and season labels when a provider repeats the episode number", async () => {
+  const { formatPinEpisodeLabel } = await import("./pinLabels");
+  assert.equal(formatPinEpisodeLabel(pin({ episode_number: 10, episode_title: "에피소드 10" })), "10화");
+  assert.equal(formatPinEpisodeLabel(pin({ season_number: 2, episode_number: 3, episode_title: "Episode 3" })), "시즌 2 · 3화");
+});

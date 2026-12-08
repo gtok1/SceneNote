@@ -3,13 +3,18 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { FlashList } from "@shopify/flash-list";
 
-import { colors, radius, spacing } from "@/constants/theme";
+import { colors, radius, spacing, typography } from "@/constants/theme";
 import type { Episode } from "@/types/content";
 import type { EpisodeProgress, LibraryListItem } from "@/types/library";
 import type { EpisodeScreenPosition } from "@/hooks/useEpisodeScreenReturn";
+import { formatCalendarDate } from "@/utils/contentMetaDisplay";
+import { episodeListSummary, episodeRowAiringLabel, episodeRowLinkLabel, type EpisodeRowAvailability } from "@/utils/episodeListView";
+import { meaningfulEpisodeTitle } from "@/utils/episodeTitle";
 
 interface EpisodeSelectorProps {
   episodes: Episode[];
+  markers: { watchedThrough: number | null; next: number | null };
+  availability: EpisodeRowAvailability | undefined;
   position?: EpisodeScreenPosition;
   progress: EpisodeProgress[] | undefined;
   listNotice: ReactElement | null;
@@ -25,6 +30,8 @@ interface EpisodeSelectorProps {
 
 export function EpisodeSelector({
   episodes,
+  markers,
+  availability,
   position,
   progress,
   listNotice,
@@ -38,7 +45,7 @@ export function EpisodeSelector({
   onSetManualProgress
 }: EpisodeSelectorProps) {
   const watchedIds = useMemo(() => progress && new Set(progress.map((item) => item.episode_id)), [progress]);
-  const progressSummary = libraryItem ? createProgressSummary(libraryItem) : null;
+  const progressSummary = libraryItem ? episodeListSummary(libraryItem) : null;
 
   return (
     <View style={styles.container}>
@@ -46,7 +53,7 @@ export function EpisodeSelector({
         <View style={styles.progressBanner}>
           <View style={styles.progressCopy}>
             <Text style={styles.progressSummary}>{progressSummary}</Text>
-            <Text style={styles.progressHint}>길게 누르면 그 회차까지 봤음으로 설정됩니다</Text>
+            <Text style={styles.progressHint}>길게 누르면 그 회차까지 봤음으로 설정돼요</Text>
           </View>
           <Pressable accessibilityRole="button" onPress={onOpenProgressSetting} style={styles.progressButton}>
             <Text style={styles.progressButtonText}>진행 위치 설정</Text>
@@ -67,11 +74,14 @@ export function EpisodeSelector({
         ListHeaderComponent={listNotice}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         data={episodes}
-        extraData={{ watchedIds, pendingEpisodeIds, progressReadError }}
+        extraData={{ watchedIds, pendingEpisodeIds, progressReadError, markers, availability }}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <EpisodeRow
             episode={item}
+            watchedThrough={item.episode_number === markers.watchedThrough}
+            next={item.episode_number === markers.next}
+            airingLabel={episodeRowAiringLabel(item.episode_number, availability)}
             position={position}
             watched={watchedIds?.has(item.id)}
             pending={pendingEpisodeIds.has(item.id)}
@@ -90,6 +100,9 @@ export function EpisodeSelector({
 interface EpisodeRowProps {
   position: EpisodeScreenPosition | undefined;
   episode: Episode;
+  watchedThrough: boolean;
+  next: boolean;
+  airingLabel: string | null;
   watched: boolean | undefined;
   pending: boolean;
   progressReadError: boolean;
@@ -101,6 +114,9 @@ interface EpisodeRowProps {
 
 const EpisodeRow = memo(function EpisodeRow({
   episode,
+  watchedThrough,
+  next,
+  airingLabel,
   position,
   watched,
   pending,
@@ -110,6 +126,11 @@ const EpisodeRow = memo(function EpisodeRow({
   onAddPin,
   onLongPress
 }: EpisodeRowProps) {
+  const title = meaningfulEpisodeTitle(episode.title, episode.episode_number);
+  const meta = pending ? "시청 기록 저장 중…" : [
+    airingLabel ?? formatCalendarDate(episode.air_date),
+    episode.duration_seconds ? `${Math.round(episode.duration_seconds / 60)}분` : null
+  ].filter(Boolean).join(" · ");
   return (
     <View style={styles.row}>
       {watched === undefined ? (
@@ -135,19 +156,20 @@ const EpisodeRow = memo(function EpisodeRow({
       <Pressable
         nativeID={position?.itemNativeID(episode.id, "pins")}
         ref={node => { position?.itemRef(episode.id, "pins", node); }}
-        accessibilityHint="길게 누르면 이 회차까지 봤음으로 설정합니다"
+        accessibilityHint="길게 누르면 이 회차까지 봤음으로 설정해요"
+        accessibilityLabel={episodeRowLinkLabel({ episodeNumber: episode.episode_number, title, watchedThrough, next, meta })}
         accessibilityRole="button"
         onLongPress={onLongPress}
         onPress={onOpenPins}
         style={styles.info}
       >
-        <Text style={styles.title}>
-          {episode.episode_number}화 {episode.title ?? ""}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>{episode.episode_number}화{title ? ` ${title}` : ""}</Text>
+          {watchedThrough ? <Text style={styles.marker}>여기까지 봤어요</Text> : null}
+          {next ? <Text style={styles.marker}>다음 화</Text> : null}
+        </View>
         <Text accessibilityLiveRegion="polite" style={styles.meta}>
-          {pending ? "시청 기록 저장 중…" : [episode.air_date, episode.duration_seconds ? `${Math.round(episode.duration_seconds / 60)}분` : null]
-            .filter(Boolean)
-            .join(" · ")}
+          {meta}
         </Text>
       </Pressable>
       <Pressable nativeID={position?.itemNativeID(episode.id, "create")} ref={node => { position?.itemRef(episode.id, "create", node); }} accessibilityLabel={`${episode.episode_number}화 핀 추가`} accessibilityRole="button" onPress={onAddPin} style={styles.pinButton}>
@@ -215,6 +237,7 @@ const styles = StyleSheet.create({
     justifyContent: "center"
   },
   title: {
+    flexShrink: 1,
     color: colors.text,
     fontSize: 15,
     fontWeight: "700"
@@ -223,6 +246,8 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 12
   },
+  marker: { ...typography.caption, color: colors.primary },
+  titleRow: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   pinButton: {
     backgroundColor: colors.primarySoft,
     borderRadius: radius.sm,
@@ -237,13 +262,3 @@ const styles = StyleSheet.create({
     fontWeight: "800"
   }
 });
-
-function createProgressSummary(item: LibraryListItem): string {
-  const watched = item.effective_watched_through;
-  if (item.episode_count !== null) {
-    return item.next_episode_number === null
-      ? `${watched}/${item.episode_count}화 시청 · 모든 화 시청`
-      : `${watched}/${item.episode_count}화 시청 · 다음 ${item.next_episode_number}화`;
-  }
-  return `현재 ${watched}화까지 시청 · 다음 ${item.next_episode_number ?? watched + 1}화`;
-}

@@ -91,6 +91,7 @@ export interface Content {
   air_date: string | null;
   end_date: string | null;
   genres?: string[];
+  crew?: CrewMember[];
   created_at: string;
   updated_at: string;
 }

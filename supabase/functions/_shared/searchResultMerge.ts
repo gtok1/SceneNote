@@ -69,6 +69,9 @@ function parseTitle(value: string): { base: string; season: number | null; part:
   return { base: base.trim(), season, part, special };
 }
 
+// Reuse title evidence for client display/search without changing release identity matching.
+export { parseTitle as parseAnimeTitle };
+
 function animeUnit(result: SearchMergeResult) {
   const native = parseTitle(result.title_original ?? "");
   const primary = parseTitle(result.title_primary);

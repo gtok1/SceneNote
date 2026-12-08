@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "../_shared/htmlText.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import {
@@ -813,8 +814,7 @@ function names(value: any): string[] {
 }
 function clean(v: any): string | null {
   return typeof v === "string"
-    ? v
-        .replace(/<[^>]+>/g, " ")
+    ? stripHtmlTags(v)
         .replace(/\s+/g, " ")
         .trim() || null
     : null;

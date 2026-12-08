@@ -668,13 +668,13 @@ export function usePersonalizedRecommendations(
       rememberRecommendationSessionSeenIds(user.id, collectRecommendationSessionSeenIds(next.items));
 
       if (next.has_more && !next.is_exhausted && next.next_cursor === current.next_cursor) {
-        setLoadMoreError(mediaType, "다음 추천으로 이동하지 못했습니다. 다시 시도해 주세요.");
+        setLoadMoreError(mediaType, "다음 추천으로 이동하지 못했어요. 다시 시도해 주세요.");
       }
 
       return appendedItemCount > 0;
     } catch (error) {
       if (!isCurrent()) return false;
-      setLoadMoreError(mediaType, toErrorMessage(error, "다음 추천을 불러오지 못했습니다"));
+      setLoadMoreError(mediaType, toErrorMessage(error, "다음 추천을 불러오지 못했어요"));
       return false;
     } finally {
       if (requestController) scope.release(requestController);
@@ -805,7 +805,7 @@ export function usePersonalizedRecommendations(
     item: PersonalizedRecommendation,
     input: { targetType: "content" | "theme"; targetKey: string; action: "more" | "less" | "exclude" | "not_interested"; remove: boolean }
   ): Promise<RecommendationRefillResult | "saved"> => {
-    if (!isCurrent() || feedbackInFlight.current) throw new Error("지금은 추천 피드백을 저장할 수 없습니다. 연결 상태를 확인해 주세요.");
+    if (!isCurrent() || feedbackInFlight.current) throw new Error("지금은 추천 피드백을 저장할 수 없어요. 연결 상태를 확인해 주세요.");
     feedbackInFlight.current = true;
     const removed = input.remove ? removeOptimistically(item.canonical_id) : null;
     try {
@@ -843,7 +843,7 @@ export function usePersonalizedRecommendations(
   const loadMoreVariables = loadMoreMutation.variables;
   const initialTimeoutError = initialLoadingTimedOut
     ? new Error(
-        `추천 조회가 ${INITIAL_LOADING_DEADLINE_MS / 1_000}초를 초과해 중단되었습니다. 다시 시도해 주세요.`
+        `추천 조회가 ${INITIAL_LOADING_DEADLINE_MS / 1_000}초를 초과해 중단됐어요. 다시 시도해 주세요.`
       )
     : null;
 
@@ -965,7 +965,7 @@ async function runWithDeadline<T>(
       new Promise<T>((_resolve, reject) => {
         timeoutId = setTimeout(() => {
           onTimeout();
-          reject(new Error("추천 조회 시간이 초과되었습니다. 다시 시도해 주세요."));
+          reject(new Error("추천 조회 시간이 초과됐어요. 다시 시도해 주세요."));
         }, timeoutMs);
       })
     ]);

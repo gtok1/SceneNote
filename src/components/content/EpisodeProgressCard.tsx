@@ -321,7 +321,7 @@ export function EpisodeProgressCard({
             <Ionicons color={colors.text} name="remove" size={20} />
           </Pressable>
           <TextInput
-            accessibilityHint="숫자만 입력합니다. 0은 아직 보지 않음을 뜻합니다."
+            accessibilityHint="숫자만 입력해요. 0은 아직 보지 않음을 뜻해요."
             accessibilityLabel="여기까지 본 회차 입력"
             editable={!disabled}
             keyboardType="number-pad"
@@ -398,12 +398,12 @@ export function EpisodeProgressCard({
       </> : null}
 
       {isUnavailable ? (
-        <Text style={styles.notice}>서버 업데이트 후 사용할 수 있습니다</Text>
+        <Text style={styles.notice}>서버 업데이트 후 사용할 수 있어요</Text>
       ) : null}
-      {isOffline ? <Text style={styles.notice}>오프라인에서는 저장할 수 없습니다</Text> : null}
+      {isOffline ? <Text style={styles.notice}>오프라인에서는 저장할 수 없어요</Text> : null}
       {derivedDiffers ? (
         <Text style={styles.notice}>
-          에피소드 체크로는 {item.derived_watched_through}화까지 기록되어 있습니다
+          에피소드 체크로는 {item.derived_watched_through}화까지 기록되어 있어요
         </Text>
       ) : null}
 

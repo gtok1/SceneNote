@@ -88,11 +88,11 @@ export function LibraryShareScreenContent({ shareId }: LibraryShareScreenContent
         <View style={styles.errorPanel}>
           <Ionicons color={colors.danger} name="warning-outline" size={22} />
           <View style={styles.errorTextBox}>
-            <Text style={styles.errorTitle}>공유 목록을 열 수 없습니다</Text>
+            <Text style={styles.errorTitle}>공유 목록을 열 수 없어요</Text>
             <Text style={styles.errorText}>
               {receivedShareId
                 ? "링크 주소가 잘렸거나 바뀐 것 같아요. 공유한 사람에게 링크를 다시 받아 주세요."
-                : "공유 링크에 필요한 ID가 없습니다."}
+                : "공유 링크에 필요한 ID가 없어요."}
             </Text>
             {receivedShareId ? (
               <Text selectable style={styles.errorText}>{`받은 링크 ID: ${receivedShareId.slice(0, 60)}`}</Text>
@@ -104,7 +104,7 @@ export function LibraryShareScreenContent({ shareId }: LibraryShareScreenContent
       {!hydrated || (share.isLoading && !showRecovery) ? (
         <View style={styles.centerPanel}>
           <ActivityIndicator color={colors.primary} />
-          <Text style={styles.centerText}>공유 목록을 불러오고 있습니다.</Text>
+          <Text style={styles.centerText}>공유 목록을 불러오고 있어요.</Text>
         </View>
       ) : null}
 
@@ -113,7 +113,7 @@ export function LibraryShareScreenContent({ shareId }: LibraryShareScreenContent
           <Ionicons color={share.isError ? colors.danger : colors.textMuted} name={share.isError ? "warning-outline" : "refresh-outline"} size={22} />
           <View style={styles.errorTextBox}>
             <Text accessibilityLiveRegion="polite" style={[styles.errorTitle, !share.isError && styles.recoveryText]}>
-              {share.isError ? "공유 목록을 열 수 없습니다" : share.isPaused ? "연결을 기다리고 있습니다." : share.isFetching ? "공유 목록을 다시 불러오고 있습니다." : "공유 목록을 불러왔습니다."}
+              {share.isError ? "공유 목록을 열 수 없어요" : share.isPaused ? "연결을 기다리고 있어요." : share.isFetching ? "공유 목록을 다시 불러오고 있어요." : "공유 목록을 불러왔어요."}
             </Text>
             {share.isError ? (
               <Text accessibilityLiveRegion="polite" style={styles.errorText}>
@@ -135,8 +135,8 @@ export function LibraryShareScreenContent({ shareId }: LibraryShareScreenContent
 
       {share.data && !share.data.items.length ? (
         <View style={styles.centerPanel}>
-          <Text style={styles.centerTitle}>공유된 작품이 없습니다</Text>
-          <Text style={styles.centerText}>공유 후 라이브러리 항목이 삭제되었을 수 있습니다.</Text>
+          <Text style={styles.centerTitle}>공유된 작품이 없어요</Text>
+          <Text style={styles.centerText}>공유 후 라이브러리 항목이 삭제되었을 수 있어요.</Text>
         </View>
       ) : null}
 
@@ -155,7 +155,7 @@ function SharedGalleryItem({ item, cardWidth }: { item: SharedLibraryItem; cardW
   const [revealed, setRevealed] = useState(false);
   const episodeLabel = createEpisodeCountLabel(item.episode_count);
   const airDateLabel = createAirDateLabel(item.air_date, item.air_year);
-  const watchCountLabel = createWatchCountLabel(item.watch_count, { includeZero: true });
+  const watchCountLabel = createWatchCountLabel(item.watch_count);
   const { label, spoilerHidden } = createSharedReviewView({
     rating: item.rating,
     oneLineReview: item.one_line_review,

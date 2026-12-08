@@ -3,22 +3,26 @@ import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { GenreBadgeList } from "@/components/GenreBadge";
-import { AppImage as Image } from "@/components/common/AppImage";
+import { PosterThumbnail } from "./PosterThumbnail";
+import type { PosterViewerImage } from "./PosterViewer";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { ContentCast } from "@/components/content/ContentCast";
 import { useAiringAvailability } from "@/hooks/useAiringAvailability";
 import type { LibraryListItem } from "@/types/library";
 import { createAirDateLabel, createEpisodeCountLabel, createWatchCountLabel } from "@/utils/contentMetaDisplay";
+import { airingBadge } from "@/utils/airingAvailability";
 import { createLastWatchedEpisodeLabel } from "@/utils/lastWatchedEpisode";
 import { createContinueWatchingLabel } from "@/utils/continueWatching";
 import { createCrewSummary } from "@/utils/contentCrew";
 import { CONTENT_TYPE_LABELS, libraryContentCategory } from "@/utils/libraryFilters";
 import { createReviewLabel } from "@/utils/reviewDisplay";
+import { createLibraryCardDisplay } from "@/utils/seasonDisplay";
 import { WatchStatusBadge } from "./WatchStatusBadge";
 
 interface ContentCardProps {
   item: LibraryListItem;
   onPress: () => void;
+  onOpenPoster: (poster: PosterViewerImage) => void;
   onOpenEpisodes?: () => void;
   onOpenProgressSetting?: () => void;
   compact?: boolean;
@@ -27,72 +31,80 @@ interface ContentCardProps {
 export const ContentCard = memo(function ContentCard({
   item,
   onPress,
+  onOpenPoster,
   onOpenEpisodes,
   onOpenProgressSetting,
   compact = false
 }: ContentCardProps) {
+  const { title: displayTitle, registrationLabel, accessibilityTitle } = createLibraryCardDisplay(item);
   const crew = createCrewSummary(item.crew, 1);
   const reviewLabel = createReviewLabel(item.rating, item.one_line_review);
   const airDateLabel = createAirDateLabel(item.air_date, item.air_year);
   const episodeLabel = createEpisodeCountLabel(item.episode_count);
-  const watchCountLabel = createWatchCountLabel(item.watch_count, { includeZero: true });
+  const watchCountLabel = createWatchCountLabel(item.watch_count);
   const lastWatchedLabel = createLastWatchedEpisodeLabel(item);
   const continueLabel = createContinueWatchingLabel(item);
-  const { availableCount, upcomingLabel } = useAiringAvailability(item);
+  const badge = airingBadge(useAiringAvailability(item));
   const onOpenContinue = continueLabel?.action === "open_progress_setting"
     ? onOpenProgressSetting ?? onOpenEpisodes
     : onOpenEpisodes;
 
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.card, compact ? styles.cardCompact : null]}>
-      <Image
-        source={item.poster_url ? { uri: item.poster_url } : null}
+    <View style={[styles.card, compact ? styles.cardCompact : null]}>
+      <PosterThumbnail
+        uri={item.poster_url}
+        title={displayTitle}
+        accessibilityTitle={accessibilityTitle}
+        onOpen={onOpenPoster}
         style={[styles.poster, compact ? styles.posterCompact : null]}
-        contentFit="cover"
       />
       <View style={[styles.body, compact ? styles.bodyCompact : null]}>
-        <Text numberOfLines={compact ? 1 : 2} style={[styles.title, compact ? styles.titleCompact : null]}>
-          {item.title_primary}{item.season_number != null ? ` · 시즌 ${item.season_number}` : ""}
-        </Text>
-        {availableCount > 0 ? (
-          <Text accessibilityLabel={`공개된 미시청 회차 ${availableCount}개`} style={styles.availableBadge}>
-            새 회차 · 지금 볼 {availableCount}개
+        <Pressable
+          accessibilityLabel={`${accessibilityTitle} 상세 보기`}
+          accessibilityRole="button"
+          onPress={onPress}
+          style={[styles.details, compact ? styles.bodyCompact : null]}
+        >
+          <Text numberOfLines={compact ? 1 : 2} style={[styles.title, compact ? styles.titleCompact : null]}>
+            {displayTitle}
           </Text>
-        ) : upcomingLabel ? (
-          <Text accessibilityLabel={`다음 화 ${upcomingLabel}`} style={styles.upcomingBadge}>
-            {upcomingLabel}
+          {badge ? (
+            <Text
+              accessibilityLabel={badge.accessibilityLabel}
+              style={badge.tone === "new" ? styles.availableBadge : styles.upcomingBadge}
+            >
+              {badge.text}
+            </Text>
+          ) : null}
+          <Text numberOfLines={1} style={[styles.meta, compact ? styles.metaCompact : null]}>
+            {[airDateLabel, CONTENT_TYPE_LABELS[libraryContentCategory(item)], episodeLabel, watchCountLabel].filter(Boolean).join(" · ")}
           </Text>
-        ) : null}
-        <Text numberOfLines={1} style={[styles.meta, compact ? styles.metaCompact : null]}>
-          {[airDateLabel, CONTENT_TYPE_LABELS[libraryContentCategory(item)], episodeLabel, watchCountLabel].filter(Boolean).join(" · ")}
-        </Text>
-        <GenreBadgeList genres={item.genres} maxVisible={2} />
-        {crew.text ? <Text accessibilityLabel={crew.accessibilityLabel} numberOfLines={1} style={[styles.cast, compact ? styles.castCompact : null]}>{crew.text}</Text> : null}
-        <ContentCast
-          source={item.source_api}
-          externalId={item.source_id}
-          contentType={item.content_type}
-          genres={item.genres}
-          cast={item.cast}
-        />
-        {EXTENDED_FEATURES_ENABLED && reviewLabel ? (
-          <Text numberOfLines={1} style={[styles.review, compact ? styles.reviewCompact : null]}>
-            {reviewLabel}
-          </Text>
-        ) : null}
-        {lastWatchedLabel ? (
-          <Text accessibilityLabel={`마지막 시청: ${lastWatchedLabel}`} style={styles.lastWatched}>
-            {lastWatchedLabel}
-          </Text>
-        ) : null}
+          {registrationLabel ? <Text numberOfLines={1} style={styles.registrationMeta}>{registrationLabel}</Text> : null}
+          <GenreBadgeList genres={item.genres} maxVisible={2} />
+          {crew.text ? <Text accessibilityLabel={crew.accessibilityLabel} numberOfLines={1} style={[styles.cast, compact ? styles.castCompact : null]}>{crew.text}</Text> : null}
+          <ContentCast
+            source={item.source_api}
+            externalId={item.source_id}
+            contentType={item.content_type}
+            genres={item.genres}
+            cast={item.cast}
+          />
+          {EXTENDED_FEATURES_ENABLED && reviewLabel ? (
+            <Text numberOfLines={1} style={[styles.review, compact ? styles.reviewCompact : null]}>
+              {reviewLabel}
+            </Text>
+          ) : null}
+          {lastWatchedLabel ? (
+            <Text accessibilityLabel={`마지막 시청: ${lastWatchedLabel}`} style={styles.lastWatched}>
+              {lastWatchedLabel}
+            </Text>
+          ) : null}
+        </Pressable>
         {continueLabel && onOpenContinue ? (
           <Pressable
-            accessibilityLabel={`${item.title_primary} ${continueLabel.accessibilityLabel}`}
+            accessibilityLabel={`${accessibilityTitle} ${continueLabel.accessibilityLabel}`}
             accessibilityRole="button"
-            onPress={(event) => {
-              event.stopPropagation();
-              onOpenContinue();
-            }}
+            onPress={onOpenContinue}
             style={[
               styles.continueButton,
               continueLabel.action === "open_progress_setting" ? styles.continueButtonCta : null,
@@ -110,7 +122,7 @@ export const ContentCard = memo(function ContentCard({
           ))}
         </View>
       </View>
-    </Pressable>
+    </View>
   );
 });
 
@@ -147,6 +159,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: spacing.sm
   },
+  details: {
+    gap: spacing.sm
+  },
   bodyCompact: {
     gap: 2
   },
@@ -168,6 +183,11 @@ const styles = StyleSheet.create({
   meta: {
     color: colors.textMuted,
     fontSize: 13
+  },
+  registrationMeta: {
+    ...typography.micro,
+    color: colors.textMuted,
+    fontVariant: ["tabular-nums"]
   },
   availableBadge: {
     alignSelf: "flex-start",

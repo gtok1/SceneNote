@@ -7,6 +7,7 @@ import type { LayoutChangeEvent } from "react-native";
 import { clearLibraryNavigation, getLibrarySearchOrigin, saveLibrarySearchOrigin } from "@/stores/librarySearchReturnStore";
 import { getSavedListPosition, useListScrollStore } from "@/stores/listScrollStore";
 import {
+  captureLibraryRowAnchor,
   getLibrarySearchTransition,
   getLibrarySearchRestoreCount,
   resolveLibrarySearchOffset,
@@ -173,22 +174,19 @@ export function useLibrarySearchReturn<T extends { library_item_id: string }>(op
     };
   }, [interrupt]);
 
-  const capture = useCallback((): LibrarySearchSnapshot | null => {
+  const capture = useCallback((openedItemId?: string): LibrarySearchSnapshot | null => {
     const now = current.current;
     if (!now.enabled || !now.accountId || !now.focused) return null;
     const list = now.listRef.current;
     if (!list || !now.items.length) return null;
-    const index = Math.max(0, list.getFirstVisibleIndex());
-    const item = now.items[index];
-    const layout = list.getLayout(index);
     const offset = Math.max(0, list.getAbsoluteLastScrollOffset());
     return {
       context: now.context, scope: now.scope,
       position: { ...getSavedListPosition(now.scope), offset, itemCount: now.visibleCount },
-      anchor: item && layout ? {
-        id: item.library_item_id, index,
-        within: offset - layout.y - list.getFirstItemOffset()
-      } : null
+      anchor: captureLibraryRowAnchor({
+        items: now.items, firstIndex: Math.max(0, list.getFirstVisibleIndex()), visibleCount: now.visibleCount,
+        offsetInList: offset - list.getFirstItemOffset(), openedItemId, getLayout: index => list.getLayout(index)
+      })
     };
   }, []);
   const active = () => current.current.generation === generation;

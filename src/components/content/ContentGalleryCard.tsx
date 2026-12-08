@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import { Ionicons } from "@expo/vector-icons";
 
 import { GenreBadgeList } from "@/components/GenreBadge";
-import { AppImage as Image } from "@/components/common/AppImage";
+import { PosterThumbnail } from "./PosterThumbnail";
+import type { PosterViewerImage } from "./PosterViewer";
 import { colors, elevation, radius, spacing, typography } from "@/constants/theme";
 import { useAiringAvailability } from "@/hooks/useAiringAvailability";
 import { ContentCast } from "@/components/content/ContentCast";
@@ -15,16 +16,19 @@ import {
   createEpisodeCountLabel,
   createWatchCountLabel
 } from "@/utils/contentMetaDisplay";
+import { airingBadge } from "@/utils/airingAvailability";
 import { createLastWatchedEpisodeLabel } from "@/utils/lastWatchedEpisode";
 import { createContinueWatchingLabel } from "@/utils/continueWatching";
 import { createCrewShortLine } from "@/utils/contentCrew";
 import { CONTENT_TYPE_LABELS, libraryContentCategory } from "@/utils/libraryFilters";
 import { createReviewLabel } from "@/utils/reviewDisplay";
+import { createLibraryCardDisplay } from "@/utils/seasonDisplay";
 import { WatchStatusBadge } from "./WatchStatusBadge";
 
 interface ContentGalleryCardProps {
   item: LibraryListItem;
   onPress: () => void;
+  onOpenPoster: (poster: PosterViewerImage) => void;
   onOpenEpisodes?: () => void;
   onOpenProgressSetting?: () => void;
   onAddPin?: () => void;
@@ -35,6 +39,7 @@ interface ContentGalleryCardProps {
 export const ContentGalleryCard = memo(function ContentGalleryCard({
   item,
   onPress,
+  onOpenPoster,
   onOpenEpisodes,
   onOpenProgressSetting,
   onAddPin,
@@ -42,14 +47,15 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
   onBodyHeight
 }: ContentGalleryCardProps) {
   const { fontScale } = useWindowDimensions();
+  const { title: displayTitle, registrationLabel, accessibilityTitle } = createLibraryCardDisplay(item);
   const crew = createCrewShortLine(item.crew);
   const reviewLabel = createReviewLabel(item.rating, item.one_line_review);
   const airDateLabel = createAirDateLabel(item.air_date, item.air_year);
   const episodeLabel = createEpisodeCountLabel(item.episode_count);
-  const watchCountLabel = createWatchCountLabel(item.watch_count, { includeZero: true });
+  const watchCountLabel = createWatchCountLabel(item.watch_count);
   const lastWatchedLabel = createLastWatchedEpisodeLabel(item);
   const continueLabel = createContinueWatchingLabel(item);
-  const { availableCount, upcomingLabel } = useAiringAvailability(item);
+  const badge = airingBadge(useAiringAvailability(item));
   const onOpenContinue =
     continueLabel?.action === "open_progress_setting"
       ? (onOpenProgressSetting ?? onOpenEpisodes)
@@ -58,17 +64,13 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
   return (
     <View style={styles.cell}>
       <View style={styles.card}>
-        <Pressable
-          accessibilityLabel={`${item.title_primary} 상세 보기`}
-          accessibilityRole="button"
-          onPress={onPress}
-        >
-          <Image
-            contentFit="cover"
-            source={item.poster_url ? { uri: item.poster_url } : null}
-            style={styles.poster}
-          />
-        </Pressable>
+        <PosterThumbnail
+          uri={item.poster_url}
+          title={displayTitle}
+          accessibilityTitle={accessibilityTitle}
+          onOpen={onOpenPoster}
+          style={styles.poster}
+        />
         <View style={[styles.body, { minHeight: bodyMinHeight }]}>
           <View
             onLayout={(event) =>
@@ -77,7 +79,7 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
             style={styles.bodyContent}
           >
             <Pressable
-              accessibilityLabel={`${item.title_primary} 상세 보기`}
+              accessibilityLabel={`${accessibilityTitle} 상세 보기`}
               accessibilityRole="button"
               onPress={onPress}
               style={styles.details}
@@ -86,19 +88,14 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
                 numberOfLines={2}
                 style={[styles.title, { minHeight: typography.label.lineHeight * 2 * fontScale }]}
               >
-                {item.title_primary}
-                {item.season_number != null ? ` · 시즌 ${item.season_number}` : ""}
+                {displayTitle}
               </Text>
-              {availableCount > 0 ? (
+              {badge ? (
                 <Text
-                  accessibilityLabel={`공개된 미시청 회차 ${availableCount}개`}
-                  style={styles.availableBadge}
+                  accessibilityLabel={badge.accessibilityLabel}
+                  style={badge.tone === "new" ? styles.availableBadge : styles.upcomingBadge}
                 >
-                  새 회차 · 지금 볼 {availableCount}개
-                </Text>
-              ) : upcomingLabel ? (
-                <Text accessibilityLabel={`다음 화 ${upcomingLabel}`} style={styles.upcomingBadge}>
-                  {upcomingLabel}
+                  {badge.text}
                 </Text>
               ) : null}
               <Text numberOfLines={1} style={styles.meta}>
@@ -106,6 +103,7 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
+              {registrationLabel ? <Text numberOfLines={1} style={styles.registrationMeta}>{registrationLabel}</Text> : null}
               <GenreBadgeList genres={item.genres} maxVisible={2} />
               {crew.text ? <Text accessibilityLabel={crew.accessibilityLabel} numberOfLines={1} style={styles.cast}>{crew.text}</Text> : null}
               <ContentCast
@@ -128,7 +126,7 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
             </Pressable>
             {continueLabel && onOpenContinue ? (
               <Pressable
-                accessibilityLabel={`${item.title_primary} ${continueLabel.accessibilityLabel}`}
+                accessibilityLabel={`${accessibilityTitle} ${continueLabel.accessibilityLabel}`}
                 accessibilityRole="button"
                 onPress={(event) => {
                   event.stopPropagation();
@@ -153,7 +151,7 @@ export const ContentGalleryCard = memo(function ContentGalleryCard({
         </View>
         {onAddPin ? (
           <Pressable
-            accessibilityLabel={`${item.title_primary} 핀 추가`}
+            accessibilityLabel={`${accessibilityTitle} 핀 추가`}
             accessibilityRole="button"
             onPress={onAddPin}
             style={styles.pinButton}
@@ -220,6 +218,11 @@ const styles = StyleSheet.create({
   meta: {
     color: colors.textMuted,
     ...typography.micro
+  },
+  registrationMeta: {
+    ...typography.micro,
+    color: colors.textMuted,
+    fontVariant: ["tabular-nums"]
   },
   availableBadge: {
     alignSelf: "flex-start",

@@ -1,3 +1,5 @@
+import { needsReadRecovery } from "@/utils/readRetry";
+import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { Redirect , useLocalSearchParams, useRouter } from "expo-router";
 import { PEOPLE_FEATURES_ENABLED } from "@/constants/features";
@@ -33,13 +35,13 @@ import {
   useLibrary,
   useUpdateLibraryStatus
 } from "@/hooks/useLibrary";
-import { useAddFavoritePerson, useFavoritePeople, usePersonDetail, useSetFavoriteKoreanName } from "@/hooks/usePeople";
+import { useAddFavoritePerson, useFavoriteKoreanNameSync, useFavoritePeople, usePersonDetail, useSetFavoriteKoreanName } from "@/hooks/usePeople";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useAppUIStore } from "@/stores/appUIStore";
 import { useAuthStore } from "@/stores/authStore";
 import type { LibraryListItem } from "@/types/library";
 import type { PersonCategory, PersonCredit, PersonSource } from "@/types/people";
-import { createAirDateLabel } from "@/utils/contentMetaDisplay";
+import { createAirDateLabel, formatCalendarDate } from "@/utils/contentMetaDisplay";
 import { formatPersonName } from "@/utils/japaneseName";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import { personKey, toPersonSearchResult } from "@/utils/peopleScreen";
@@ -55,6 +57,7 @@ import {
   getPersonWorkStatus,
   matchesPersonCreditQuery,
   parsePersonCreditFilter,
+  personCreditLinkLabel,
   personCreditToSearchResult,
   personLibraryAddOutcome,
   type PersonCreditFilter,
@@ -129,10 +132,12 @@ function PersonDetailScreen() {
   const setSelectedCredit = (credit: PersonCredit | null) => updateCreditUI(lifetime, current => ({ ...current, selectedCredit: credit }));
   const detail = usePersonDetail(parsed.source, parsed.externalId, parsed.category);
   const favorites = useFavoritePeople();
+  useFavoriteKoreanNameSync(detail.data, favorites.data);
   const addFavorite = useAddFavoritePerson();
   const favoriteAddLock = useRef(false);
   const setKoreanName = useSetFavoriteKoreanName();
   const library = useLibrary("all");
+  const libraryRecovery = useReadRecoveryVisibility(needsReadRecovery(library), owner ? `${owner}:감상 기록` : null);
   const client = useQueryClient();
   const libraryQueryKey = useMemo(() => queryKeys.library.byStatus(owner ?? "anonymous", "all"), [owner]);
   const libraryQuery = client.getQueryCache().find({ queryKey: libraryQueryKey, exact: true });
@@ -399,11 +404,11 @@ function PersonDetailScreen() {
 
   if (!hydrated || detail.isLoading) return <ScreenStateFrame><LoadingSkeleton count={4} /></ScreenStateFrame>;
   if (!parsed.source || !parsed.externalId || !parsed.category) {
-    return <ScreenStateFrame><EmptyState actionLabel="뒤로 가기" onAction={() => router.back()} title="인물 정보를 찾을 수 없습니다" /></ScreenStateFrame>;
+    return <ScreenStateFrame><EmptyState actionLabel="뒤로 가기" onAction={() => router.back()} title="인물 정보를 찾을 수 없어요" /></ScreenStateFrame>;
   }
   if (detail.isError && !detail.data)
     return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(detail.error, ERROR_COPY.personLoad)} onRetry={refreshPersonInformation} /></ScreenStateFrame>;
-  if (!detail.data) return <ScreenStateFrame><EmptyState actionLabel="뒤로 가기" onAction={() => router.back()} title="인물 정보를 찾을 수 없습니다" /></ScreenStateFrame>;
+  if (!detail.data) return <ScreenStateFrame><EmptyState actionLabel="뒤로 가기" onAction={() => router.back()} title="인물 정보를 찾을 수 없어요" /></ScreenStateFrame>;
 
   const person = detail.data;
   const favorite = favorites.data?.find((item) => personKey(item) === personKey(person));
@@ -500,7 +505,7 @@ function PersonDetailScreen() {
                 </View>
 
                 <View style={styles.infoGrid}>
-                  <InfoItem label="생년월일" value={formatDate(person.birthday)} />
+                  <InfoItem label="생년월일" value={formatCalendarDate(person.birthday)} />
                   <InfoItem label="나이" value={person.age !== null ? `${person.age}세` : null} />
                   <InfoItem label="출생지" value={person.birthplace} />
                   <InfoItem label="성별" value={person.gender} />
@@ -516,7 +521,7 @@ function PersonDetailScreen() {
             </View>
 
             <Pressable
-              accessibilityHint="봤어요로 표시한 작품만 필터링합니다"
+              accessibilityHint="봤어요로 표시한 작품만 필터링해요"
               accessibilityRole="button"
               aria-disabled={Boolean(user && !libraryKnown)}
               disabled={Boolean(user && !libraryKnown)}
@@ -563,11 +568,11 @@ function PersonDetailScreen() {
             </Pressable>
           </View>
 
-          {user ? <View style={styles.metadataRefresh}>
+          {user && libraryRecovery.visible ? <View style={styles.metadataRefresh}>
             {library.isError ? <Text accessibilityLiveRegion="polite" style={styles.metadataRefreshHint}>
               {libraryKnown ? "최신 감상 기록을 불러오지 못했어요. 이전에 불러온 기록을 표시해요." : "감상 기록을 확인하지 못했어요."}
             </Text> : null}
-            <ReadRetryButton subject="감상 기록" isFetching={library.isFetching} onPress={retryLibraryRead} />
+            <ReadRetryButton subject="감상 기록" isFetching={library.isFetching} onPress={() => { libraryRecovery.keep(); void retryLibraryRead(); }} />
           </View> : null}
 
           <View style={styles.creditsSurface}>
@@ -590,7 +595,7 @@ function PersonDetailScreen() {
                 accessibilityLabel="작품 활동 검색"
                 onChangeText={changeCreditSearchQuery}
                 placeholder="작품명, 원제, 배역명으로 찾기"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={colors.textSubtle}
                 style={styles.creditSearchInput}
                 value={creditSearchQuery}
               />
@@ -661,9 +666,9 @@ function PersonDetailScreen() {
                   {...(creditSearchQuery
                     ? { description: `'${creditSearchQuery}'와 일치하는 작품을 찾지 못했어요.` }
                     : activeFilter === "watched"
-                      ? { description: "봤어요로 표시한 작품이 아직 없습니다." }
+                      ? { description: "봤어요로 표시한 작품이 아직 없어요." }
                       : {})}
-                  title={credits.length ? "조건에 맞는 작품이 없어요" : "작품 활동 정보가 없습니다"}
+                  title={credits.length ? "조건에 맞는 작품이 없어요" : "작품 활동 정보가 없어요"}
                 />
               </View>
             )}
@@ -737,6 +742,7 @@ function CreditRow({
   status: PersonWorkStatus | null;
 }) {
   const airDateLabel = createAirDateLabel(credit.air_date, credit.air_year);
+  const meta = [airDateLabel, labelContentType(credit.content_type)].filter(Boolean).join(" · ");
   const statusMeta = getStatusMeta(status);
 
   return (
@@ -747,7 +753,15 @@ function CreditRow({
         !isWide ? styles.creditRowMobile : null
       ]}
     >
-      <Pressable accessibilityRole="button" onPress={onOpen} style={styles.creditLink}>
+      <Pressable
+        accessibilityLabel={personCreditLinkLabel({
+          title: credit.title, originalTitle: credit.original_title, meta, role: credit.role,
+          statusLabel: status && !isPending && !statusUnknown ? statusMeta.label : null
+        })}
+        accessibilityRole="button"
+        onPress={onOpen}
+        style={styles.creditLink}
+      >
         <View style={styles.posterFrame}>
           <Image
             accessibilityLabel={`${credit.title} 포스터`}
@@ -770,21 +784,11 @@ function CreditRow({
               {credit.original_title}
             </Text>
           ) : null}
-          <Text style={styles.creditMeta}>
-            {[airDateLabel, labelContentType(credit.content_type)].filter(Boolean).join(" · ")}
-          </Text>
+          <Text style={styles.creditMeta}>{meta}</Text>
           {credit.role ? (
             <Text numberOfLines={1} style={styles.role}>
               역할 · {credit.role}
             </Text>
-          ) : null}
-          {status ? (
-            <View style={[styles.statusBadge, statusMeta.badgeStyle]}>
-              <Ionicons color={statusMeta.color} name={statusMeta.icon} size={14} />
-              <Text style={[styles.statusBadgeText, { color: statusMeta.color }]}>
-                {statusMeta.label}
-              </Text>
-            </View>
           ) : null}
         </View>
       </Pressable>
@@ -991,13 +995,6 @@ function parsePersonParams(params: {
     externalId: params.externalId ?? externalIdFromId,
     category: params.category
   };
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return null;
-  const [year, month, day] = value.split("-");
-  if (!year || !month || !day) return value;
-  return `${year}.${month}.${day}`;
 }
 
 function labelContentType(value: PersonCredit["content_type"]) {
@@ -1231,17 +1228,6 @@ const styles = StyleSheet.create({
   creditOriginal: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
   creditMeta: { color: colors.textMuted, fontSize: 12 },
   role: { color: colors.primary, fontSize: 12, fontWeight: "800" },
-  statusBadge: {
-    alignItems: "center",
-    alignSelf: "flex-start",
-    borderRadius: 999,
-    flexDirection: "row",
-    gap: spacing.xs,
-    marginTop: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs
-  },
-  statusBadgeText: { fontSize: 11, fontWeight: "900" },
   statusCompleted: { backgroundColor: colors.successSoft },
   statusWatching: { backgroundColor: colors.primarySoft },
   statusWishlist: { backgroundColor: colors.warningSoft },

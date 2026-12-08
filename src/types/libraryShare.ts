@@ -19,6 +19,10 @@ export interface LibraryShareSummary {
   createdAt: string;
 }
 
+export interface CreatedLibraryShare extends LibraryShareSummary {
+  reused: boolean;
+}
+
 export type MyLibraryShare = LibraryShareSummary;
 
 export interface CreateLibraryShareInput {

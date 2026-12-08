@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "../../_shared/htmlText.ts";
 import { compactSearchResults, getSearchResultKey } from "../../_shared/searchResultMerge.ts";
 import type { AdapterSearchResponse, SearchResult } from "./types.ts";
 
@@ -53,7 +54,7 @@ export function compactResults(results: SearchResult[]): SearchResult[] {
 
 export function cleanText(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const stripped = value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  const stripped = stripHtmlTags(value).replace(/\s+/g, " ").trim();
   return stripped.length > 0 ? stripped : null;
 }
 

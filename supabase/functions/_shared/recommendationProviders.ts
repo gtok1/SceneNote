@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "./htmlText.ts";
 import { TASTE_FILL_TREND_SOURCE, type TasteFillQuery } from "./recommendationTasteFill.ts";
 import type {
   RecommendationProviderPage,
@@ -1224,7 +1225,7 @@ function genreNamesFromIds(ids?: number[] | null): string[] {
 
 function cleanText(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const stripped = value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  const stripped = stripHtmlTags(value).replace(/\s+/g, " ").trim();
   return stripped || null;
 }
 

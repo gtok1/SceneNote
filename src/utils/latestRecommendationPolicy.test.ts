@@ -50,7 +50,7 @@ describe("latest recommendation protocol", () => {
 
   it("LP-8 retains a separate fixed transport error and ignores untrusted server text", () => {
     const error = policy.createRecommendationRequestError(null, "private raw server error");
-    assert.equal(error.message, "추천 연결이 끊겼거나 응답 시간이 초과되었습니다. 다시 시도해 주세요.");
+    assert.equal(error.message, "추천 연결이 끊겼거나 응답 시간이 초과됐어요. 다시 시도해 주세요.");
     assert.equal(error.message.includes("private"), false);
   });
 

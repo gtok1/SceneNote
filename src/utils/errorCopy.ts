@@ -19,7 +19,7 @@ export const ERROR_COPY = {
   episodesLoad: "회차 목록을 불러오지 못했어요. 다시 시도해 주세요.",
   personLoad: "인물 정보를 불러오지 못했어요. 다시 시도해 주세요.",
   reviewLoad: "감상 기록을 불러오지 못했어요. 다시 시도해 주세요.",
-  shareOpen: "공유 링크가 만료되었거나 존재하지 않습니다."
+  shareOpen: "공유 링크가 만료되었거나 존재하지 않아요."
 } as const;
 
 export type ErrorCopyKey = keyof typeof ERROR_COPY;

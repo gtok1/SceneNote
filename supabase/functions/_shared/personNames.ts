@@ -1,4 +1,5 @@
 import { hasHangul, hasJapaneseScript, hasLatin, type KoreanNameInput } from "./japaneseReading.ts";
+import type { TmdbPersonProviderProfile } from "./personProviderStore.ts";
 
 export interface TmdbPersonNameDetail {
   name?: string | null;
@@ -14,6 +15,36 @@ export interface TmdbPersonNameDetail {
 
 function cleanList(values: readonly (string | null | undefined)[] | null | undefined): string[] {
   return (values ?? []).map((value) => value?.trim() ?? "").filter(Boolean);
+}
+
+type TmdbJapaneseSignal = Pick<TmdbPersonProviderProfile, "place_of_birth" | "combined_credits">;
+
+/** Japanese-script aliases are native names only for Japanese people (docs/158 D-2). */
+export function isJapaneseTmdbPerson(profile: TmdbJapaneseSignal): boolean {
+  const birthplace = profile.place_of_birth?.trim();
+  if (birthplace) return /japan|日本/i.test(birthplace);
+
+  let balance = 0;
+  for (const credit of profile.combined_credits.cast) {
+    const title = credit.original_title ?? credit.original_name ?? "";
+    const japanese = credit.origin_country?.includes("JP") || /[぀-ヿ]/.test(title);
+    const korean = credit.origin_country?.includes("KR") || hasHangul(title);
+    balance += Number(japanese) - Number(korean);
+  }
+  return balance > 0;
+}
+
+/** Select the native alias or a Latin fallback distinct from the display name (docs/158 D-2). */
+export function pickTmdbOriginalName(
+  displayName: string,
+  profile: Pick<TmdbPersonProviderProfile, "also_known_as"> & TmdbJapaneseSignal
+): string | null {
+  const candidates = cleanList(profile.also_known_as).filter(value => value !== displayName);
+  if (isJapaneseTmdbPerson(profile)) {
+    const native = candidates.find(hasJapaneseScript);
+    if (native) return native;
+  }
+  return candidates.find(value => hasLatin(value) && !hasJapaneseScript(value)) ?? null;
 }
 
 function translationName(detail: TmdbPersonNameDetail, language: string): string | null {

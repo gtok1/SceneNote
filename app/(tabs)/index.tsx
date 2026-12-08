@@ -1,3 +1,5 @@
+import { needsReadRecovery } from "@/utils/readRetry";
+import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useCallback, useMemo, useRef } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -31,6 +33,8 @@ export default function HomeScreen() {
   const library = useLibrary("all");
   const pins = useAllPins();
   const owner = useAuthStore(state => state.user?.id ?? null);
+  const continueRecovery = useReadRecoveryVisibility(needsReadRecovery(library), owner ? `${owner}:이어보기` : null);
+  const recentRecovery = useReadRecoveryVisibility(needsReadRecovery(pins), owner ? `${owner}:최근 핀` : null);
   const homeReadScope = useMemo(() => ({ owner, active: false }), [owner]);
   const currentHomeReadScope = useRef(homeReadScope);
   currentHomeReadScope.current = homeReadScope;
@@ -100,11 +104,58 @@ export default function HomeScreen() {
             <Text style={styles.searchPlaceholder}>작품·배우 검색</Text>
           </Pressable>
         </View>
+        <SectionHeader
+          title="이어보기"
+          action="전체 보기"
+          onAction={() =>
+            router.push({
+              pathname: "/library",
+              params: { status: "watching" }
+            })
+          }
+        />
+        {continueRecovery.visible ? <View style={styles.pinRead}>
+          <ReadRetryButton subject="이어보기" isFetching={library.isFetching} onPress={() => { continueRecovery.keep(); void retryContinueWatching(); }} />
+        </View> : null}
+        {initialLibraryReadPaused ? (
+          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
+        ) : !hasLibraryCache && library.isPending ? (
+          <LoadingSkeleton accessibilityLabel="이어보기를 불러오는 중이에요" count={2} />
+        ) : !hasLibraryCache && library.isError ? (
+          <ErrorState />
+        ) : null}
+        {hasLibraryCache && library.isError ? (
+          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>최신 이어보기를 불러오지 못했어요. 이전에 불러온 작품을 표시해요.</Text>
+        ) : null}
+        {watchingItems.length ? (
+          <View style={[styles.grid, { gap: layout.posterGap }]}>
+            {watchingItems.map((item) => (
+              <ContinueWatchingTile
+                key={item.library_item_id}
+                item={item}
+                width={layout.posterWidth}
+                onOpenEpisodes={() => router.push({ pathname: "/content/[id]/episodes", params: { id: item.content_id, libraryItemId: item.library_item_id, ...(item.season_number != null ? { season: String(item.season_number) } : {}) } })}
+                onOpenProgressSetting={() => router.push({ pathname: "/content/[id]", params: { id: item.content_id, libraryItemId: item.library_item_id, focus: "progress" } })}
+                onPress={() => router.push({ pathname: "/content/[id]", params: { id: item.content_id, libraryItemId: item.library_item_id, ...(item.season_number != null ? { season: String(item.season_number) } : {}) } })}
+              />
+            ))}
+          </View>
+        ) : hasLibraryCache && !library.isError ? (
+          <EmptyState
+            actionLabel="작품 검색하기"
+            description="라이브러리에 작품을 추가하면 여기에 표시돼요."
+            onAction={() => router.push("/search")}
+            title="보는 중인 작품이 없어요"
+          />
+        ) : hasLibraryCache && library.isError ? (
+          <Text style={styles.pinReadNotice}>이전에 불러온 목록에는 보는 중인 작품이 없어요.</Text>
+        ) : null}
+
         <SectionHeader title="최근 핀"
           {...(recentPins.length ? { action: "전체 보기", onAction: () => router.push("/pins") } : {})} />
-        <View style={styles.pinRead}>
-          <ReadRetryButton subject="최근 핀" isFetching={pins.isFetching} onPress={retryRecentPins} />
-        </View>
+        {recentRecovery.visible ? <View style={styles.pinRead}>
+          <ReadRetryButton subject="최근 핀" isFetching={pins.isFetching} onPress={() => { recentRecovery.keep(); void retryRecentPins(); }} />
+        </View> : null}
         {initialPinReadPaused ? (
           <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
         ) : !hasPinCache && pins.isPending ? (
@@ -149,53 +200,6 @@ export default function HomeScreen() {
           </View>
         ) : hasPinCache && pins.isError ? (
           <Text style={styles.pinReadNotice}>이전에 불러온 핀이 없어요.</Text>
-        ) : null}
-
-        <SectionHeader
-          title="이어보기"
-          action="전체 보기"
-          onAction={() =>
-            router.push({
-              pathname: "/library",
-              params: { status: "watching" }
-            })
-          }
-        />
-        <View style={styles.pinRead}>
-          <ReadRetryButton subject="이어보기" isFetching={library.isFetching} onPress={retryContinueWatching} />
-        </View>
-        {initialLibraryReadPaused ? (
-          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
-        ) : !hasLibraryCache && library.isPending ? (
-          <LoadingSkeleton accessibilityLabel="이어보기를 불러오는 중이에요" count={2} />
-        ) : !hasLibraryCache && library.isError ? (
-          <ErrorState />
-        ) : null}
-        {hasLibraryCache && library.isError ? (
-          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>최신 이어보기를 불러오지 못했어요. 이전에 불러온 작품을 표시해요.</Text>
-        ) : null}
-        {watchingItems.length ? (
-          <View style={[styles.grid, { gap: layout.posterGap }]}>
-            {watchingItems.map((item) => (
-              <ContinueWatchingTile
-                key={item.library_item_id}
-                item={item}
-                width={layout.posterWidth}
-                onOpenEpisodes={() => router.push({ pathname: "/content/[id]/episodes", params: { id: item.content_id, libraryItemId: item.library_item_id, ...(item.season_number != null ? { season: String(item.season_number) } : {}) } })}
-                onOpenProgressSetting={() => router.push({ pathname: "/content/[id]", params: { id: item.content_id, libraryItemId: item.library_item_id, focus: "progress" } })}
-                onPress={() => router.push({ pathname: "/content/[id]", params: { id: item.content_id, libraryItemId: item.library_item_id, ...(item.season_number != null ? { season: String(item.season_number) } : {}) } })}
-              />
-            ))}
-          </View>
-        ) : hasLibraryCache && !library.isError ? (
-          <EmptyState
-            actionLabel="작품 검색하기"
-            description="라이브러리에 작품을 추가하면 여기에 표시됩니다."
-            onAction={() => router.push("/search")}
-            title="보는 중인 작품이 없어요"
-          />
-        ) : hasLibraryCache && library.isError ? (
-          <Text style={styles.pinReadNotice}>이전에 불러온 목록에는 보는 중인 작품이 없어요.</Text>
         ) : null}
 
         <UpcomingAiringSection

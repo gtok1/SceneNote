@@ -11,12 +11,17 @@ import { colors } from "@/constants/theme";
 type AppImageProps = Pick<
   ExpoImageProps,
   "accessibilityLabel" | "contentFit" | "source" | "style" | "testID"
->;
+> & { onLoad?: () => void; onError?: () => void };
 
-export function AppImage({ contentFit = "cover", source, style, ...props }: AppImageProps) {
+export function AppImage({ contentFit = "cover", source, style, onLoad, onError, ...props }: AppImageProps) {
   const sourceKey = getImageSourceKey(source);
   const [failedSourceKey, setFailedSourceKey] = useState<string | null>(null);
   const sourceFailed = failedSourceKey === sourceKey;
+
+  function handleError() {
+    setFailedSourceKey(sourceKey);
+    onError?.();
+  }
 
   if (Platform.OS === "web") {
     const uri = getImageUri(source);
@@ -38,7 +43,8 @@ export function AppImage({ contentFit = "cover", source, style, ...props }: AppI
       alt: props.accessibilityLabel ?? "",
       "data-testid": props.testID,
       draggable: false,
-      onError: () => setFailedSourceKey(sourceKey),
+      onLoad,
+      onError: handleError,
       src: uri,
       style: {
         ...flattenedStyle,
@@ -64,7 +70,8 @@ export function AppImage({ contentFit = "cover", source, style, ...props }: AppI
     <ExpoImage
       {...props}
       contentFit={contentFit}
-      onError={() => setFailedSourceKey(sourceKey)}
+      {...(onLoad && { onLoad })}
+      onError={handleError}
       source={source}
       style={style}
     />

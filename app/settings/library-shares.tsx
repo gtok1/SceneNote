@@ -1,3 +1,5 @@
+import { needsReadRecovery } from "@/utils/readRetry";
+import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
@@ -37,6 +39,7 @@ export default function LibraryShareSettingsScreen() {
   const { mutateAsync: deleteShare, pendingIds } = useDeleteLibraryShare();
   const addToast = useAppUIStore(state => state.addToast);
   const userId = useAuthStore(state => state.user?.id);
+  const shareRecovery = useReadRecoveryVisibility(needsReadRecovery(shares), userId ? `${userId}:공유 링크` : null);
   const client = useQueryClient();
   const cacheQuery = userId
     ? client.getQueryCache().find({ queryKey: queryKeys.libraryShares.mine(userId), exact: true })
@@ -106,9 +109,9 @@ export default function LibraryShareSettingsScreen() {
           {!LIBRARY_SHARE_LINKS_AVAILABLE ? (
             <Text style={styles.meta}>{LIBRARY_SHARE_APP_ONLY_COPY.resendUnavailable}</Text>
           ) : null}
-          <View style={styles.actions}>
-            <ReadRetryButton subject="공유 링크" isFetching={shares.isFetching} onPress={refreshShares} />
-          </View>
+          {shareRecovery.visible ? <View style={styles.actions}>
+            <ReadRetryButton subject="공유 링크" isFetching={shares.isFetching} onPress={() => { shareRecovery.keep(); void refreshShares(); }} />
+          </View> : null}
           {hasData && shares.isError ? (
             <Text accessibilityLiveRegion="polite" style={styles.meta}>최신 공유 링크를 불러오지 못했어요. 이전에 불러온 목록을 표시해요.</Text>
           ) : null}

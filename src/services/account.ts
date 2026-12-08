@@ -12,12 +12,12 @@ export async function deleteAccount(): Promise<void> {
   if (error) {
     throw new Error(
       (await getFunctionErrorMessage(error)) ??
-        "회원 탈퇴에 실패했습니다. 잠시 후 다시 시도해 주세요."
+        "회원 탈퇴에 실패했어요. 잠시 후 다시 시도해 주세요."
     );
   }
 
   if (!data?.success) {
-    throw new Error(data?.message ?? "회원 탈퇴 응답이 올바르지 않습니다.");
+    throw new Error(data?.message ?? "회원 탈퇴 응답이 올바르지 않아요.");
   }
 }
 

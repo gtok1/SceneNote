@@ -16,7 +16,7 @@ export async function saveSubscribedOtts(groups: readonly string[]): Promise<str
   const callerUserId = useAuthStore.getState().user?.id ?? null;
   const { userId, error: sessionError } = await getSessionUserId();
   if (sessionError) throw new Error(sessionError.message);
-  if (!userId) throw new Error("로그인이 필요합니다");
+  if (!userId) throw new Error("로그인이 필요해요");
   if (callerUserId !== userId || useAuthStore.getState().user?.id !== callerUserId) {
     throw new Error("계정이 변경되었어요. 다시 시도해 주세요.");
   }

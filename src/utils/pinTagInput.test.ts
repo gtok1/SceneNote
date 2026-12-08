@@ -19,7 +19,7 @@ it("94 T-2: adding tags follows the existing limits and copy", async () => {
   const { addTagsFromInput, PIN_TAG_COPY, PIN_TAG_LIMITS } = await import("./pinTagInput");
   assert.deepEqual(PIN_TAG_COPY, {
     empty: "태그를 입력해 주세요.", tooLong: "태그는 20자까지 입력할 수 있어요.",
-    duplicate: "이미 추가한 태그입니다.", tooMany: "태그는 10개까지 추가할 수 있어요.",
+    duplicate: "이미 추가한 태그예요.", tooMany: "태그는 10개까지 추가할 수 있어요.",
     placeholder: "태그 입력 (쉼표로 여러 개)", suggestionsLabel: "내 태그"
   });
   assert.deepEqual(PIN_TAG_LIMITS, { maxLength: 20, maxCount: 10, maxSuggestions: 8 });

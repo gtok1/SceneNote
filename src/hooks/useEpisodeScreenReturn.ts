@@ -13,8 +13,14 @@ export interface EpisodeScreenPosition extends Required<Pick<FlashListProps<Epis
   itemNativeID: (id: string, kind: EpisodeScreenAction) => string;
   itemRef: (id: string, kind: EpisodeScreenAction, node: View | null) => void;
 }
-interface Options { scope: EpisodeScreenScope | null; episodes: Episode[]; ready: boolean }
-interface Job { departure: EpisodeScreenDeparture; attempts: number; confirmations: number; lastOffset: number | null }
+interface Options { scope: EpisodeScreenScope | null; episodes: Episode[]; ready: boolean; initialAnchorId?: string | null }
+interface Job {
+  departure: EpisodeScreenDeparture | null;
+  snapshot: PinListSnapshot;
+  attempts: number;
+  confirmations: number;
+  lastOffset: number | null;
+}
 
 function nativeLocation(state: unknown): EpisodeScreenLocation {
   let current = state as { index?: number; routes?: { key?: string; name?: string; params?: Record<string, unknown>; state?: unknown }[] } | undefined;
@@ -46,6 +52,7 @@ export function useEpisodeScreenReturn(options: Options) {
   const listRef = useRef<FlashListRef<Episode>>(null), rows = useRef(new Map<string, View>());
   const dimensions = useRef({ scopeKey: "", loaded: false, viewport: 0, content: 0 });
   const departure = useRef<EpisodeScreenDeparture | null>(null), job = useRef<Job | null>(null);
+  const initialHandled = useRef(false);
   const handled = useRef<string | null>(null), frame = useRef<number | null>(null), attempt = useRef(() => {});
   const scopeKey = episodeScreenScopeKey(options.scope);
   const nativeID = useCallback((id: string, kind: EpisodeScreenAction) => `episode-return-${route.key}-${id}-${kind}`, [route.key]);
@@ -78,9 +85,10 @@ export function useEpisodeScreenReturn(options: Options) {
     if (!now.scope || useAuthStore.getState().isLoading || useAuthStore.getState().user?.id !== now.scope.owner ||
         episode.content_id !== now.scope.contentId || episode.season_id !== now.scope.seasonId ||
         where.pathname !== `/content/${now.scope.contentId}/episodes` || !where.entry) return;
+    initialHandled.current = true;
+    cancel();
     const captured = snapshot(episode.id);
     if (!captured) return;
-    cancel();
     departure.current = { scope: { ...now.scope }, routeKey: now.routeKey, sourceEntry: where.entry,
       targetEpisodeId: episode.id, kind, detailEntry: null, phase: "departing", visit: 0, snapshot: captured };
     handled.current = null;
@@ -90,21 +98,21 @@ export function useEpisodeScreenReturn(options: Options) {
     const pending = job.current, now = current.current, list = listRef.current, auth = useAuthStore.getState();
     if (auth.isLoading) return;
     const active = departure.current;
-    if (!pending || !active || !now.focused || !now.scope || auth.user?.id !== now.scope.owner ||
-        active !== pending.departure || active.phase !== "returned" || location().entry !== active.sourceEntry) { cancel(); return; }
+    if (!pending || !now.focused || !now.scope || auth.user?.id !== now.scope.owner ||
+        active !== pending.departure || (active && (active.phase !== "returned" || location().entry !== active.sourceEntry))) { cancel(); return; }
     if (!now.ready || !list || !dimensions.current.loaded || dimensions.current.scopeKey !== episodeScreenScopeKey(now.scope) || dimensions.current.viewport <= 0 || dimensions.current.content <= 0 || list.getWindowSize().height <= 0) return;
-    const anchor = resolvePinListAnchor(active.snapshot, now.episodes.map(item => item.id));
+    const anchor = resolvePinListAnchor(pending.snapshot, now.episodes.map(item => item.id));
     const layout = anchor ? list.getLayout(anchor.index) : null;
     if (anchor && !layout) return;
-    const target = anchor && layout ? pinListRestoreOffset(active.snapshot, layout.y, list.getFirstItemOffset(), dimensions.current.content, dimensions.current.viewport) : 0;
+    const target = anchor && layout ? pinListRestoreOffset(pending.snapshot, layout.y, list.getFirstItemOffset(), dimensions.current.content, dimensions.current.viewport) : 0;
     if (target === null) return;
     const actual = Math.max(0, list.getAbsoluteLastScrollOffset());
-    const element = Platform.OS === "web" && anchor ? document.getElementById(nativeID(anchor.id, active.kind)) : null;
+    const element = Platform.OS === "web" && anchor && active ? document.getElementById(nativeID(anchor.id, active.kind)) : null;
     pending.confirmations = pending.lastOffset !== null && Math.abs(pending.lastOffset - target) <= 2 && Math.abs(actual - target) <= 3 ? pending.confirmations + 1 : 0;
     pending.lastOffset = target;
-    if (pending.confirmations >= 3 && (!anchor || Platform.OS !== "web" || element)) {
+    if (pending.confirmations >= 3 && (!active || !anchor || Platform.OS !== "web" || element)) {
       cancel();
-      if (anchor) {
+      if (anchor && active) {
         if (Platform.OS === "web") element?.focus({ preventScroll: true });
         else {
           const handle = findNodeHandle(rows.current.get(`${anchor.id}/${active.kind}`) ?? null);
@@ -118,7 +126,7 @@ export function useEpisodeScreenReturn(options: Options) {
     schedule();
   };
 
-  useLayoutEffect(() => { cancel(); departure.current = null; handled.current = null; }, [scopeKey, route.key, owner, cancel]);
+  useLayoutEffect(() => { cancel(); departure.current = null; handled.current = null; initialHandled.current = false; }, [scopeKey, route.key, owner, cancel]);
   useEffect(() => {
     let stopped = false, observations = 0, observationFrame: number | null = null;
     const observe = () => {
@@ -140,22 +148,33 @@ export function useEpisodeScreenReturn(options: Options) {
       const visit = `${next.sourceEntry}/${next.detailEntry}/${next.visit}`;
       if (handled.current === visit) return;
       handled.current = visit;
-      job.current = { departure: next, attempts: 0, confirmations: 0, lastOffset: null };
+      job.current = { departure: next, snapshot: next.snapshot, attempts: 0, confirmations: 0, lastOffset: null };
       schedule();
     };
     observe();
     return () => { stopped = true; if (observationFrame !== null) cancelAnimationFrame(observationFrame); };
   }, [focused, navigationState, pathname, episodeId, contentId, scopeKey, owner, authLoading, cancel, location, schedule]);
-  useEffect(() => { schedule(); }, [options.ready, options.episodes, authLoading, schedule]);
+  useEffect(() => {
+    const now = current.current;
+    if (!initialHandled.current && !departure.current && focused && !authLoading && now.ready && now.scope) {
+      initialHandled.current = true;
+      if (now.initialAnchorId) {
+        job.current = { departure: null, snapshot: { ids: now.episodes.map(ep => ep.id), anchorId: now.initialAnchorId, relativeY: 0, offset: 0 },
+          attempts: 0, confirmations: 0, lastOffset: null };
+      }
+    }
+    schedule();
+  }, [scopeKey, route.key, focused, options.ready, options.episodes, options.initialAnchorId, authLoading, schedule]);
+  const interruptPosition = useCallback(() => { initialHandled.current = true; cancel(); }, [cancel]);
   useEffect(() => cancel, [cancel]);
   useEffect(() => {
     if (Platform.OS !== "web") return;
     const interrupt = (event: Event) => {
-      if (!job.current || !current.current.focused) return;
+      if ((!job.current && initialHandled.current) || !current.current.focused) return;
       const node = listRef.current?.getScrollableNode();
       if (!(event instanceof KeyboardEvent) && (!node || !node.contains(event.target))) return;
       if (event instanceof KeyboardEvent && !["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "PageDown", "PageUp", "Home", "End", " ", "Spacebar", "Tab", "Enter", "Escape"].includes(event.key)) return;
-      cancel();
+      interruptPosition();
     };
     document.addEventListener("wheel", interrupt, { capture: true, passive: true });
     document.addEventListener("touchstart", interrupt, { capture: true, passive: true });
@@ -164,7 +183,7 @@ export function useEpisodeScreenReturn(options: Options) {
       document.removeEventListener("wheel", interrupt, true); document.removeEventListener("touchstart", interrupt, true);
       document.removeEventListener("pointerdown", interrupt, true); document.removeEventListener("keydown", interrupt, true);
     };
-  }, [cancel]);
+  }, [interruptPosition]);
 
   // Scope-stamped child events avoid resetting a new onLoad in a later parent layout effect.
   const acceptLayout = (eventScope: string) => {
@@ -178,7 +197,7 @@ export function useEpisodeScreenReturn(options: Options) {
     onLayout: event => { const dimensions = acceptLayout(scopeKey); if (dimensions) { dimensions.viewport = event.nativeEvent.layout.height; schedule(); } },
     onContentSizeChange: (_width, height) => { const dimensions = acceptLayout(scopeKey); if (dimensions) { dimensions.content = height; schedule(); } },
     onCommitLayoutEffect: () => { if (acceptLayout(scopeKey)) schedule(); },
-    onScrollBeginDrag: cancel,
+    onScrollBeginDrag: interruptPosition,
     onScroll: () => {
       const active = departure.current;
       if (job.current || !current.current.focused || active?.phase !== "returned") return;

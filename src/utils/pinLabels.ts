@@ -1,4 +1,5 @@
 import type { TimelinePin } from "../types/pins";
+import { meaningfulEpisodeTitle } from "./episodeTitle";
 
 export function formatPinEpisodeLabel(
   pin: Pick<TimelinePin, "season_number" | "episode_number" | "episode_title">,
@@ -11,7 +12,7 @@ export function formatPinEpisodeLabel(
   if (pin.episode_number != null && Number.isInteger(pin.episode_number) && pin.episode_number >= 1) {
     episodeParts.push(`${pin.episode_number}화`);
   }
-  const title = pin.episode_title?.trim();
+  const title = meaningfulEpisodeTitle(pin.episode_title, pin.episode_number);
   if (options?.includeTitle !== false && title) episodeParts.push(title);
   if (!episodeParts.length) return null;
   return [...parts, ...episodeParts].join(" · ");

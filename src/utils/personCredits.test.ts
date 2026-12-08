@@ -140,3 +140,10 @@ test("원제나 배역명이 없어도 오류 없이 처리한다", () => {
   assert.equal(matchesPersonCreditQuery(noExtras, "작품"), true);
   assert.equal(matchesPersonCreditQuery(noExtras, "work"), false);
 });
+
+test("158 T-11 names a credit with its distinct original title, metadata, role and status", async () => {
+  const { personCreditLinkLabel } = await import("./personCredits");
+  const creditLink = { title: "닥터X", originalTitle: "Doctor X", meta: "2026.10 · 한국 드라마", role: "Jeong Hee-sook", statusLabel: "봤어요" };
+  assert.equal(personCreditLinkLabel(creditLink), "닥터X, Doctor X, 2026.10 · 한국 드라마, 역할 Jeong Hee-sook, 봤어요");
+  assert.equal(personCreditLinkLabel({ ...creditLink, originalTitle: creditLink.title, role: null, statusLabel: null }), "닥터X, 2026.10 · 한국 드라마");
+});

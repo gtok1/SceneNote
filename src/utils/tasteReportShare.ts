@@ -19,7 +19,7 @@ export type TasteReportShareResult = "downloaded" | "shared";
 
 export async function shareTasteReportImage(cardRef: RefObject<View | null>): Promise<TasteReportShareResult> {
   if (!cardRef.current) {
-    throw new Error("공유할 취향 카드를 준비하지 못했습니다.");
+    throw new Error("공유할 취향 카드를 준비하지 못했어요.");
   }
 
   if (Platform.OS === "web") {
@@ -29,7 +29,7 @@ export async function shareTasteReportImage(cardRef: RefObject<View | null>): Pr
 
   const canShare = await Sharing.isAvailableAsync();
   if (!canShare) {
-    throw new Error("이 기기에서는 공유 시트를 열 수 없습니다.");
+    throw new Error("이 기기에서는 공유 시트를 열 수 없어요.");
   }
 
   const uri = await captureTasteReport(cardRef.current, "tmpfile");
@@ -73,7 +73,7 @@ async function captureTasteReport(
     return withTimeout(
       captureTasteReportOnWeb(view),
       12_000,
-      "취향 카드 이미지를 만드는 데 시간이 너무 오래 걸립니다."
+      "취향 카드 이미지를 만드는 데 시간이 너무 오래 걸려요."
     );
   }
 
@@ -86,7 +86,7 @@ async function captureTasteReport(
       width: 1080
     }),
     12_000,
-    "취향 카드 이미지를 만드는 데 시간이 너무 오래 걸립니다."
+    "취향 카드 이미지를 만드는 데 시간이 너무 오래 걸려요."
   );
 }
 
@@ -120,7 +120,7 @@ function resolveWebElement(view: View): HTMLElement {
     return node;
   }
 
-  throw new Error("공유할 취향 카드의 웹 요소를 찾지 못했습니다.");
+  throw new Error("공유할 취향 카드의 웹 요소를 찾지 못했어요.");
 }
 
 async function dataUriToBlob(dataUri: string): Promise<Blob> {

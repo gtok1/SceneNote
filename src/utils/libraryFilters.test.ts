@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import type { CrewMember } from "@/types/content";
 import type { LibraryListItem } from "@/types/library";
 import * as libraryFilters from "./libraryFilters";
+import { withLibrarySearchTitles } from "./librarySearchTitles";
 
 import {
   filterLibraryItems,
@@ -21,6 +22,52 @@ const baseFilters: LibraryFilterState = {
   year: "",
   sortOrder: "latest"
 };
+
+it("154 T3 finds all four saved scopes while preserving the whole-series and season registrations", () => {
+  const original = [
+    { ...item("whole", "anime", []), source_api: "tmdb" as const,
+      title_primary: "원펀맨", title_original: "ワンパンマン", episode_count: 36, air_year: 2015 },
+    { ...item("second", "anime", []), source_api: "tmdb" as const, content_id: "whole",
+      title_primary: "원펀맨", title_original: "ワンパンマン", season_number: 2, episode_count: 12, air_year: 2019 },
+    { ...item("first", "anime", []), source_api: "anilist" as const,
+      title_primary: "원펀맨", title_original: "ワンパンマン", episode_count: 12, air_year: 2015 },
+    { ...item("third", "anime", []), source_api: "anilist" as const,
+      title_primary: "One-Punch Man Season 3", title_original: "ワンパンマン３", season_number: 3, episode_count: 12, air_year: 2025 }
+  ];
+  const entries = withLibrarySearchTitles(original);
+  for (const searchQuery of ["원펀맨", "원 펀맨"]) {
+    const result = filterLibraryItems(entries, { ...baseFilters, searchQuery });
+    assert.deepEqual(new Set(result.map(entry => entry.library_item_id)), new Set(original.map(entry => entry.library_item_id)));
+    assert.equal(result.length, 4);
+  }
+  assert.deepEqual(entries.map(entry => [entry.content_id, entry.season_number, entry.episode_count]),
+    original.map(entry => [entry.content_id, entry.season_number, entry.episode_count]));
+});
+
+it("154 T4 searches sequel aliases after status selection and keeps each row's own year and genre", () => {
+  const entries = withLibrarySearchTitles([
+    { ...item("whole", "anime", ["액션"]), source_api: "tmdb" as const,
+      title_primary: "원펀맨", title_original: "ワンパンマン", statuses: ["completed" as const], air_year: 2015 },
+    { ...item("third", "anime", ["코미디"]), source_api: "anilist" as const,
+      title_primary: "One-Punch Man Season 3", title_original: "ワンパンマン３",
+      season_number: 3, statuses: ["wishlist" as const], air_year: 2025 }
+  ]);
+  const selected = libraryFilters.filterLibraryItemsByStatus(entries, "wishlist");
+  for (const searchQuery of ["원펀맨", "원 펀 맨", "원펀맨3기"]) {
+    assert.deepEqual(filterLibraryItems(selected, { ...baseFilters, searchQuery, year: "2025", genreFilter: "코미디" })
+      .map(entry => entry.content_id), ["third"]);
+  }
+  assert.deepEqual(filterLibraryItems(selected, { ...baseFilters, searchQuery: "원펀맨", year: "2015" }), []);
+  assert.deepEqual(filterLibraryItems(selected, { ...baseFilters, searchQuery: "원펀맨", genreFilter: "액션" }), []);
+  assert.deepEqual(filterLibraryItems(selected, { ...baseFilters, searchQuery: "원펀맨", contentTypeFilter: "movie" }), []);
+  assert.deepEqual(filterLibraryItems(selected, { ...baseFilters, searchQuery: "원펀맨", ratingFilter: 8 }), []);
+});
+
+it("154 T6 searches stored aliases with whitespace normalization without joining separate aliases", () => {
+  const entries = [{ ...item("alias", "anime", []), search_titles: ["원펀맨 3기", "다른", "별칭"] }];
+  assert.deepEqual(filterLibraryItems(entries, { ...baseFilters, searchQuery: "원 펀맨3기" }).map(entry => entry.content_id), ["alias"]);
+  assert.deepEqual(filterLibraryItems(entries, { ...baseFilters, searchQuery: "다른별칭" }), []);
+});
 
 describe("library filters", () => {
   for (const searchQuery of ["감정스킬로", "감정 스킬로", "감 정스킬로", "감정스", "  감정\t스킬로　 "]) {

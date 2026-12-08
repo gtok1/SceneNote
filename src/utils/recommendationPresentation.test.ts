@@ -39,6 +39,11 @@ function recommendation(overrides: Partial<PersonalizedRecommendation> = {}): Pe
 }
 
 describe("recommendation overview presentation", () => {
+  it("157 T-11: preserves bracketed words in official overviews", () => {
+    assert.equal(cleanOfficialOverview("<중기사>―― 그것은 방어"), "<중기사>―― 그것은 방어");
+    assert.equal(cleanOfficialOverview("1 < 2 > 0"), "1 < 2 > 0");
+  });
+
   it("removes HTML, markdown, extra line breaks, and a generic Korean lead-in", () => {
     assert.equal(
       cleanOfficialOverview("<p>이 작품은 **서로 다른 두 사람**이<br>비밀을 좇는다.</p>"),

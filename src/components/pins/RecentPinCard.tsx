@@ -5,6 +5,7 @@ import { AppImage as Image } from "@/components/common/AppImage";
 import { EMOTION_LABELS } from "@/constants/emotions";
 import { colors, elevation, radius, spacing, typography } from "@/constants/theme";
 import type { TimelinePin } from "@/types/pins";
+import { formatPinRelativeDate } from "@/utils/pinListUi";
 import { formatSecondsToTimecode } from "@/utils/timecode";
 
 interface RecentPinCardProps {
@@ -64,21 +65,11 @@ export const RecentPinCard = memo(function RecentPinCard({
             {memoText}
           </Text>
         ) : null}
-        <Text style={styles.date}>{formatPinDate(pin.created_at)}</Text>
+        <Text style={styles.date}>{formatPinRelativeDate(pin.created_at)}</Text>
       </View>
     </Pressable>
   );
 });
-
-function formatPinDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  return `${year}. ${month}. ${day}`;
-}
 
 const styles = StyleSheet.create({
   card: {

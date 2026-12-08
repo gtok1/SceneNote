@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "./htmlText.ts";
 import type { CastMemberMeta, ContentMeta, EpisodeMeta, ExternalSource, SeasonMeta } from "./types.ts";
 import { mapAniListStaff, mapTmdbCrew, type AniListStaffEdgeInput, type CrewMemberMeta, type TmdbCreatorInput, type TmdbCrewInput } from "./contentCrew.ts";
 import { normalizeGenreNames } from "./genres.ts";
@@ -18,7 +19,7 @@ const TMDB_LANGUAGE = "ko-KR";
 
 function cleanText(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const stripped = value.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  const stripped = stripHtmlTags(value).replace(/\s+/g, " ").trim();
   return stripped.length > 0 ? stripped : null;
 }
 

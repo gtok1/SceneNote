@@ -18,7 +18,7 @@ export const emotionSchema = z.enum([
 
 export const authSchema = z.object({
   email: z.string().email("올바른 이메일을 입력해 주세요"),
-  password: z.string().min(8, "비밀번호는 8자 이상이어야 합니다")
+  password: z.string().min(8, "비밀번호는 8자 이상이어야 해요")
 });
 
 export const passwordResetRequestSchema = z.object({
@@ -27,11 +27,11 @@ export const passwordResetRequestSchema = z.object({
 
 export const passwordUpdateSchema = z
   .object({
-    password: z.string().min(8, "비밀번호는 8자 이상이어야 합니다"),
-    confirmPassword: z.string().min(8, "비밀번호는 8자 이상이어야 합니다")
+    password: z.string().min(8, "비밀번호는 8자 이상이어야 해요"),
+    confirmPassword: z.string().min(8, "비밀번호는 8자 이상이어야 해요")
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "비밀번호가 일치하지 않습니다",
+    message: "비밀번호가 일치하지 않아요",
     path: ["confirmPassword"]
   });
 
@@ -48,7 +48,7 @@ export const createPinSchema = z
     (data) =>
       data.timestamp_seconds !== null || (data.memo !== null && data.memo.trim().length > 0),
     {
-      message: "타임스탬프 또는 메모 중 하나는 필수입니다",
+      message: "타임스탬프 또는 메모 중 하나는 필수예요",
       path: ["memo"]
     }
   )
@@ -57,7 +57,7 @@ export const createPinSchema = z
       data.timestamp_seconds === null ||
       isTimeWithinEpisode(data.timestamp_seconds, data.episodeDurationSeconds),
     {
-      message: "입력한 시간이 에피소드 길이를 초과했습니다",
+      message: "입력한 시간이 에피소드 길이를 초과했어요",
       path: ["timestamp_seconds"]
     }
   );
@@ -66,7 +66,7 @@ export type CreatePinFormValues = z.infer<typeof createPinSchema>;
 
 export const contentReviewSchema = z
   .object({
-    content_id: z.string().uuid("작품 정보가 올바르지 않습니다"),
+    content_id: z.string().uuid("작품 정보가 올바르지 않아요"),
     rating: z.number().min(0.5).max(10).nullable(),
     one_line_review: z.string().max(120, "한줄 후기는 120자 이하로 입력해 주세요").nullable(),
     body: z.string().max(2000, "소감은 2000자 이하로 입력해 주세요").nullable(),

@@ -43,8 +43,6 @@ export function resolveWatchCountSaveState(
 
 export function describeWatchCountSaveState(state: WatchCountSaveState): string | null {
   switch (state.kind) {
-    case "unchanged":
-      return "저장할 변경사항이 없어요.";
     case "below-completed-minimum":
       return `완료한 작품은 최소 ${state.minimum}회예요. 0회로 두려면 완료 상태를 먼저 해제하세요.`;
     default:

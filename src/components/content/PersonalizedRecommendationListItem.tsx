@@ -43,7 +43,7 @@ export const PersonalizedRecommendationListItem = memo(function PersonalizedReco
   return (
     <View style={styles.card}>
       <Pressable
-        accessibilityHint="빠른 보기 창을 엽니다"
+        accessibilityHint="빠른 보기 창을 열어요"
         accessibilityLabel={`${result.title_primary} 빠른 보기`}
         accessibilityRole="button"
         onPress={onOpenQuickView}
@@ -88,7 +88,7 @@ export const PersonalizedRecommendationListItem = memo(function PersonalizedReco
           <Pressable accessibilityLabel={`${result.title_primary} 관심 없음`} accessibilityRole="button" onPress={onNotInterested} style={styles.iconButton}><Ionicons color={colors.textMuted} name="close-circle-outline" size={18} /></Pressable>
           <Pressable accessibilityLabel={`${result.title_primary} 비슷한 작품 더 보기`} accessibilityRole="button" onPress={onMoreLikeThis} style={styles.iconButton}><Ionicons color={colors.textMuted} name="git-compare-outline" size={18} /></Pressable>
           <Pressable
-            accessibilityHint={onReduceTheme ? "이 작품과 비슷한 테마의 추천을 줄입니다" : "이 작품에는 조절할 수 있는 테마 정보가 없습니다"}
+            accessibilityHint={onReduceTheme ? "이 작품과 비슷한 테마의 추천을 줄여요" : "이 작품에는 조절할 수 있는 테마 정보가 없어요"}
             accessibilityLabel={`${result.title_primary} 이런 요소 줄이기`}
             accessibilityRole="button"
             aria-disabled={!onReduceTheme}

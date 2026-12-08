@@ -101,7 +101,7 @@ export function WatchProviderList({ response, isLoading = false, isRefreshing = 
         })}
       </View> : null}
 
-      {isLoading ? <Text style={styles.emptyText}>시청 가능한 플랫폼 정보를 불러오는 중입니다.</Text> : null}
+      {isLoading ? <Text style={styles.emptyText}>시청 가능한 플랫폼 정보를 불러오는 중이에요.</Text> : null}
       {isRefreshing ? <Text accessibilityLiveRegion="polite" style={styles.scopeHint}>새로운 시청 정보를 확인하고 있어요. 저장된 정보는 계속 볼 수 있어요.</Text> : null}
       {!isLoading && error ? <Text style={styles.emptyText}>{error}</Text> : null}
       {!isLoading && (!error || hasLookupResult) && !hasAnyProvider ? (

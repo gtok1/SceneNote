@@ -103,7 +103,7 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
 
   const activePins = selectedTagId ? taggedPins.data : allPins.data;
   const facetPins = useMemo(
-    () => filterPins(activePins ?? [], { query: searchQuery, emotion: "all", genre: genreFilter }),
+    () => activePins === undefined ? null : filterPins(activePins, { query: searchQuery, emotion: "all", genre: genreFilter }),
     [activePins, searchQuery, genreFilter]
   );
   const filteredPins = useMemo(
@@ -190,7 +190,7 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
       return;
     }
 
-    Alert.alert("스포일러 핀입니다", "메모를 가린 카드로 공유할까요?", [
+    Alert.alert("스포일러 핀이에요", "메모를 가린 카드로 공유할까요?", [
       { text: "취소", style: "cancel" },
       { text: "가리고 공유", onPress: () => void capture(true) },
       { text: "그대로 공유", onPress: () => void capture(false) }
@@ -283,7 +283,7 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
       </View>
       <View style={styles.results}>
         <Text accessibilityLiveRegion="polite" style={styles.resultCount}>
-          {pinResultSummary({ shown: sortedPins.length, total: allPins.data?.length ?? 0, filtered: filterSummary.hasActive })}
+          {pinResultSummary({ shown: sortedPins.length, total: activePins === undefined ? null : allPins.data?.length ?? null, filtered: filterSummary.hasActive }) ?? ""}
         </Text>
         {filterSummary.hasActive ? (
           <Pressable accessibilityRole="button" onPress={showAll} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>

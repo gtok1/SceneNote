@@ -16,7 +16,7 @@ interface ContinueWatchingTileProps {
   onOpenProgressSetting: () => void;
 }
 
-const ctaIcons = { play: "play", flag: "flag-outline", check: "checkmark" } as const;
+const ctaIcons = { list: "list-outline", flag: "flag-outline", check: "checkmark" } as const;
 
 export const ContinueWatchingTile = memo(function ContinueWatchingTile({
   item,
@@ -30,7 +30,7 @@ export const ContinueWatchingTile = memo(function ContinueWatchingTile({
 
   return (
     <PosterTile
-      accessibilityLabel={`${model.title} 상세 보기`}
+      accessibilityLabel={model.accessibilityLabel}
       badge={model.badge}
       caption={model.caption}
       footer={

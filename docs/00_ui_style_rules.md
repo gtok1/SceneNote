@@ -81,6 +81,7 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 - **UI-4.2 눌림 피드백**은 `Pressable`의 `({ pressed }) =>` 스타일(투명도 0.72 또는 배경 `surfaceMuted`). **hover에만 의존하는 표시 금지**(앱에는 hover가 없다). hover는 웹 부가 효과로만.
 - **UI-4.3 Pressable 중첩 금지**(웹에서 button 안 button). 카드 열기와 카드 안 행동 버튼은 **형제**로 둔다.
 - **UI-4.4** 모든 상호작용 요소에 `accessibilityRole`, 글자가 없거나 모호하면 `accessibilityLabel`. **상태는 `aria-selected`·`aria-checked`·`aria-disabled`·`aria-expanded`·`aria-busy` 개별 속성으로 준다. `accessibilityState={{…}}`는 쓰지 않는다**(react-native-web 0.21이 읽지 않아 웹 낭독기에 상태가 전달되지 않는다. 앱은 `aria-*`를 같은 상태로 읽는다, docs/75). 선택 상태는 `role="tab"`만 `aria-selected`를 직접 쓰고, 그 밖의 요소는 `{...selectionAriaProps(role, selected, Platform.OS)}`(`src/utils/selectionAria.ts`)로 준다 — 웹은 button `aria-pressed`·radio `aria-checked`, 앱은 `aria-selected`를 받는다(docs/76). 현재 페이지 표시는 `aria-current`와 `{ current: true }`. 누르면 다른 화면으로 이동만 하는 버튼(예: 출연진 카드)에는 선택 상태를 주지 않는다. 등록·즐겨찾기 같은 표시는 라벨에 넣는다(docs/77). 아이콘만 있는 버튼은 라벨 필수.
+  - 같은 곳으로 가는 버튼이 한 카드에 둘이면 하나만 화면 읽기·Tab에 남기고 나머지는 누르기만 된다(서재 카드, docs/158).
 - **UI-4.5 비활성**은 `disabled` + `opacity: 0.5~0.6`. 처리 중인 항목만 비활성(한 항목 저장 중에 목록 전체를 막지 않는다 — 항목별 Set으로 관리, `docs/36` D-7).
 - **UI-4.6 글자 확대.** `allowFontScaling={false}` 금지. 앱 글자 크기 1.3배에서도 잘리거나 겹치지 않게: `flexWrap`, `numberOfLines`, `minHeight`. 열 수를 글자 크기에 맞춰야 하면 `useWindowDimensions().fontScale`을 넘긴다(예: `getResponsiveRecommendationColumns(width, fontScale)`).
 - **UI-4.7** 로딩 영역 `aria-busy` + 라벨, 동적 안내문 `accessibilityLiveRegion="polite"`.
@@ -90,7 +91,7 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 ## UI-5. 입력·키보드
 
 - **UI-5.1** 입력이 있는 화면: `KeyboardScreen`(`src/components/common/KeyboardScreen.tsx`) 또는 같은 구성 — `KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerHeight}` + `ScrollView keyboardShouldPersistTaps="handled"`(키보드가 열린 채 버튼을 한 번에 누를 수 있게).
-- **UI-5.2** 입력칸 높이 44~48, `typography.body`(숫자 강조는 `headline`), 배경 `surface` 또는 `surfaceMuted`, `radius.md`(검색창은 `radius.pill`), `placeholderTextColor={colors.textSubtle}`.
+- **UI-5.2** 입력칸 높이 44~48, `typography.body`(숫자 강조는 `headline`), 배경 `surface` 또는 `surfaceMuted`, `radius.md`(검색창은 `radius.pill`), `placeholderTextColor={colors.textSubtle}`. `scripts/convergenceGuard.test.ts`의 159 T-1이 검사한다.
 - **UI-5.3** 키보드 종류: 숫자 `inputMode="numeric"` + `keyboardType="number-pad"`, 이름·검색 `autoCapitalize="none"` + `autoCorrect={false}`, `returnKeyType`과 `onSubmitEditing` 지정. 값이 있으면 지우기(⊗) 버튼(라벨 "검색어 지우기" 등).
 - **UI-5.4** 웹 포커스 테두리를 전역으로 지우지 않는다. 컨테이너가 포커스 표시를 대신할 때만 `outlineStyle: "none" as never`.
 - **UI-5.5** 입력 검증·정규화는 `src/utils/` 순수 함수(문구 포함)로 두고 테스트한다. 실패 문구는 입력칸 아래 `typography.caption` `colors.danger`.
@@ -108,7 +109,9 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 - **UI-6.3 오류 문구는 한국어.** 서버·Supabase·Edge Function 영문 원문("Edge Function returned a non-2xx status code" 등)을 화면에 내보내지 않는다. 한국어 검증 문구만 통과시키는 `userFacingErrorMessage(error, fallback)`(`src/utils/profileDashboard.ts`), 오류 코드별 문구 함수(`src/utils/libraryShareErrors.ts`) 패턴을 쓴다. 고정 문구 형식: "~하지 못했어요. 잠시 후 다시 시도해 주세요."
   - 인증 오류는 `useAuth`에서 `authErrorMessage(error, action)`으로 변환하고, 화면별 대체 문구는 `src/utils/errorCopy.ts`의 `ERROR_COPY`를 쓴다(docs/68).
 - **UI-6.4 데이터 영역 상태 순서**(한 영역에 하나만): 로딩 → 스켈레톤(빙글이 상자 대신, 실제 카드 모양) / 오류(데이터 없음) → `ErrorState`(재시도) / 빈 결과 → `EmptyState`(다음 행동 버튼) / 데이터. **오류와 빈 상태를 같이 그리지 않는다**(`docs/31` U-10). 데이터가 있는데 일부 실패면 목록 위 `typography.caption` 안내 한 줄.
-- **UI-6.5 문구 톤.** 해요체, 짧게. 버튼은 동사("추가", "저장", "모두 보기"). 빈 상태는 사과 대신 안내("작품을 라이브러리에 추가하면 …"). 숫자는 `toLocaleString("ko-KR")`. 문구는 순수 함수에 두면 테스트로 고정한다.
+  - 버튼처럼 누를 수 있는 것이 늦게 오는 데이터에 달려 있으면, 같은 자리·같은 높이의 비활성 대기 모양을 먼저 그린다. 뒤늦게 끼어들면 아래 버튼이 밀려 다른 버튼이 눌린다(`contentDetailStatusSlot`, docs/160). 검색에서 연 작품 상세의 장르·제작진 줄처럼 버튼 위에 늦게 오는 줄은 자리를 먼저 잡고, 서재 조회가 끝나기 전에는 아래 섹션을 스켈레톤 한 묶음으로 둔다(`contentDetailHeroLines`·`contentDetailSectionsHeld`, docs/161).
+  - 읽기 다시 불러오기는 복구가 필요할 때(오류, 캐시 없는 오프라인) 나타나고, 이번 방문에 나타났거나 눌렸으면 떠날 때까지 남긴다(`useReadRecoveryVisibility`, docs/160). 정상 상태에서는 작품·인물·시청 정보의 수동 갱신 버튼을 상시 표시한다.
+- **UI-6.5 문구 톤.** 해요체, 짧게. 버튼은 동사("추가", "저장", "모두 보기"). 빈 상태는 사과 대신 안내("작품을 라이브러리에 추가하면 …"). 숫자는 `toLocaleString("ko-KR")`. 문구는 순수 함수에 두면 테스트로 고정한다. 합니다체(ㅂ니다·십시오)는 `npm test`의 `copyToneGuard`가 `app/`·`src/` 문자열에서 막는다(docs/155).
 
 ---
 
@@ -135,6 +138,12 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 | `SegmentedControl` | `src/components/common/SegmentedControl.tsx` | 2~4개 중 하나 선택(높이 44, `stretch`로 균등 폭) |
 | `PersonAvatar` | `src/components/people/PersonAvatar.tsx` | 원형 인물 사진·이니셜 |
 | `PosterTile`, `ContinueWatchingTile` | `src/components/home/` | 포스터 타일 |
+| `airingBadge` | `src/utils/airingAvailability.ts` | 공개 회차 배지 문구와 접근성 이름(docs/157) |
+| `stripHtmlTags` | `supabase/functions/_shared/htmlText.ts` | 외부 줄거리의 HTML 태그 제거와 꺾쇠 표기 보존(docs/157) |
+| `formatCalendarDate` | `src/utils/contentMetaDisplay.ts` | 하루 단위 날짜 `YYYY.MM.DD`(docs/158) |
+| `personCreditLinkLabel` | `src/utils/personCredits.ts` | 인물 작품 행 이름(docs/158) |
+| `resolveProfileDisplayName` | `src/utils/profileStats.ts` | 프로필 닉네임, 대기 중 `null`(docs/159) |
+| `episodeRowLinkLabel` | `src/utils/episodeListView.ts` | 회차 행 이름(docs/159) |
 | `EmptyState`, `ErrorState`, `LoadingSkeleton` | `src/components/common/` | 상태 표시(UI-6.4). 스켈레톤 variant: `content-card`·`search-result`·`pin-item`·`episode-row`·`recommendation-card` |
 | `AppImage` | `src/components/common/AppImage.tsx` | 이미지(UI-7.1) |
 | `KeyboardScreen` | `src/components/common/KeyboardScreen.tsx` | 입력 화면 골격(UI-5.1) |
@@ -146,8 +155,15 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 | `confirmDestructive`, `confirmDiscard` | `src/utils/` | 확인 창(UI-6.1) |
 | `useModalFocus` | `src/hooks/useModalFocus.ts` | 모달 포커스(웹 Tab 가두기·닫을 때 포커스 복귀, 앱 접근성 포커스) |
 | `useDebouncedValue` | `src/hooks/useDebouncedValue.ts` | 입력 디바운스(검색 300ms) |
-| `ReadRetryButton` | `src/components/common/ReadRetryButton.tsx` | 이전 데이터를 보여 주는 중의 다시 불러오기(높이 44·알약, 문구는 `getReadRetryCopy`) |
+| `ReadRetryButton` | `src/components/common/ReadRetryButton.tsx` | 이전 데이터를 보여 주는 중의 다시 불러오기(높이 44·알약, 문구는 `getReadRetryCopy`), 처음부터 다시 찾기(`restart`)·비활성(`disabled`). `disabled`에는 처리기가 요청하지 않는 조건(오프라인·화면 밖·다른 작업 중)을 넣는다(docs/156) |
+| `formatProviderName` | `src/utils/providerName.ts` | 제공처 표시 이름 |
 | `moveFocusIfInside` | `src/utils/webFocus.ts` | 웹에서 누른 버튼이 사라질 때 키보드 초점 옮기기 |
+| `contentDetailStatusSlot` | `src/utils/contentDetailView.ts` | 작품 상세 상태 자리(docs/160) |
+| `contentDetailHeroLines`, `contentDetailSectionsHeld`, `GenreBadgeListPlaceholder` | `src/utils/contentDetailView.ts`, `src/components/GenreBadge.tsx` | 작품 상세 첫 화면 자리 잡기(docs/161) |
+| `PosterViewer`, `PosterThumbnail`, `usePosterViewer` | `src/components/content/`, `src/hooks/usePosterViewer.ts` | 포스터 확대 보기·다운로드·공유·웹 뒤로 가기. 원본 주소는 `getPosterSource`, 파일 준비 시점은 `posterFilePlan`(docs/160) |
+| `missingKoreanNamePeople` | `src/utils/personKoreanName.ts` | 한글 이름 없는 인물 바로가기(docs/160) |
+| `useReadRecoveryVisibility`, `needsReadRecovery` | `src/hooks/useReadRecoveryVisibility.ts`, `src/utils/readRetry.ts` | 읽기 다시 불러오기 노출(docs/160) |
+| `formatPinEpisodeLabel` | `src/utils/pinLabels.ts` | 핀 회차 표기, 목록·상세·작성 공통(docs/160) |
 
 ---
 
@@ -156,6 +172,7 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 - **UI-10.1** `Modal transparent` + 배경 `colors.overlay`. `onRequestClose` 필수(안드로이드 뒤로·웹 Esc). 패널은 `useModalFocus`의 `panelRef`/`firstRef` 연결.
 - **UI-10.2** 패널 `maxWidth` 지정(예: 460~560), 좁은 화면은 좌우 `spacing.lg` 여백. 닫기 버튼 44.
 - **UI-10.3** 모달 안 긴 내용은 `ScrollView`. 키보드가 있는 모달은 UI-5.1 구성.
+- **UI-10.4** 전체 화면 보기(포스터 확대)만 웹에서 브라우저 기록 한 칸을 갖는다(`usePosterViewer`). 시트·빠른 보기·메뉴에서 적용·이동으로 주소가 바뀌면 브라우저 뒤로 가기로 되돌린다(docs/160 D-11).
 
 ---
 
@@ -164,6 +181,8 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 - **UI-11.1** 길이가 정해지지 않은 목록(검색 결과·라이브러리·핀 등)은 `FlashList`. 항목이 적고 고정된 목록은 `map` + `ScrollView` 허용.
 - **UI-11.2** 행·카드 컴포넌트는 `memo`, `key`는 안정적인 식별자(`${source}:${id}` 등, 인덱스 금지).
 - **UI-11.3** 화면에서 판정·정렬·집계를 인라인으로 하지 않는다. `src/utils/` 순수 함수 + `useMemo`.
+- **UI-11.4** 목록 끝의 자동 다음 페이지 요청은 직전 요청이 실패하면 멈추고, 화면의 재시도 버튼으로만 다시 요청한다(검색 `shouldAutoFetchNextSearchPage`, 추천 `shouldAutoLoadNextRecommendationBatch`, docs/156).
+- **UI-11.5** 목록을 여는 첫 위치는 기존 복귀 위치 장치가 맡고, 키보드·화면 읽기 초점은 옮기지 않는다(회차 목록, docs/157).
 
 ---
 

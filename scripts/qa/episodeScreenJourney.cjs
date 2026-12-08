@@ -9,7 +9,7 @@ const { chromium } = require(process.env.SCENENOTE_PLAYWRIGHT_MODULE || "playwri
 const mode = process.env.SCENENOTE_EPISODE_MODE || "baseline";
 assert.ok(["baseline", "candidate"].includes(mode));
 const group = process.env.SCENENOTE_EPISODE_CASES || "all";
-assert.ok(["all", "save", "return", "read", "readback"].includes(group));
+assert.ok(["all", "save", "return", "read", "readback", "position"].includes(group));
 assert.ok(process.env.SCENENOTE_UI_WEB_ROOT && process.env.SCENENOTE_UI_ARTIFACTS, "Explicit synthetic export and evidence directories required");
 const webRoot = path.resolve(process.env.SCENENOTE_UI_WEB_ROOT);
 const artifacts = path.resolve(process.env.SCENENOTE_UI_ARTIFACTS);
@@ -60,11 +60,41 @@ const button = (page, name) => visible(page.getByRole("button", { name, exact: t
 const checkbox = (page, n) => visible(page.getByRole("checkbox", { name: `${n}화 시청 완료`, exact: true }));
 const info = (page, n) => visible(page.getByText(`${n}화 ${episodeRows[n - 1].title}`, { exact: true })).locator('xpath=ancestor::*[@role="button"][1]');
 async function settle(page) { await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))); }
+function positionFixture(whole) {
+  const count = whole ? 12 : 52;
+  const contentRow = { ...content, episode_count: whole ? 24 : 52, end_date: null };
+  const seasons = Array.from({ length: whole ? 2 : 1 }, (_, index) => ({
+    ...season, id: index === 0 ? sid : id("4", 1572), season_number: index + 1, title: "시즌 " + (index + 1),
+    episode_count: count, published_episode_numbers: Array.from({ length: count }, (_, n) => n + 1)
+  }));
+  const episodes = seasons.flatMap(s => Array.from({ length: count }, (_, i) => ({
+    ...episodeRows[0], id: id("5", s.season_number * 1000 + i + 1), season_id: s.id,
+    episode_number: i + 1, title: "에피소드 " + (i + 1), seasons: { season_number: s.season_number }
+  })));
+  return { content: contentRow, seasons, episodes, library: { ...libraryRow, contents: contentRow,
+    season_number: whole ? null : 1, manual_watched_season_number: whole ? 2 : 1,
+    manual_watched_episode_number: whole ? 3 : 23, manual_progress_updated_at: "2026-12-06T00:00:00Z" } };
+}
 async function fixture(profile, report, options = {}) {
   const context = await browser.newContext({ viewport: profile, isMobile: profile.width < 500, hasTouch: profile.width < 500, reducedMotion: "reduce", serviceWorkers: "block" });
   await context.addInitScript(value => localStorage.setItem("sb-fixture-auth-token", JSON.stringify(value)), auth);
+  // This save/readback case verifies a provider-specific season title after reload.
+  // TMDB names season registrations; AniList keeps the stored work title (docs/155).
+  const registeredContent = options.namedTmdbSeason
+    ? { ...content, content_type: "jdrama", source_api: "tmdb", source_media_type: "tv" } : content;
+  const dataSet = options.position ? positionFixture(options.position === "whole")
+    : { content: registeredContent, seasons: [season], episodes: episodeRows, library: { ...libraryRow, contents: registeredContent } };
+  if (options.position) await context.addInitScript(() => {
+    window.__positionScrolls = [];
+    const scroll = Element.prototype.scroll;
+    Element.prototype.scroll = function(...args) {
+      if (args[0]?.top > 0 && this.querySelector('[id^="episode-return-"]')) window.__positionScrolls.push(args[0].top);
+      return scroll.apply(this, args);
+    };
+  });
   const progress = [], writes = [], reads = [], blocked = [], fixtureErrors = [], pageErrors = [], hydration = [], gates = [], readGates = [];
   const pins = episodeRows.map(e => ({ id: id("6", e.episode_number + 13100), user_id: uid, content_id: cid, episode_id: e.id, timestamp_seconds: 23, display_time_label: null, memo: `EP131-PIN-${e.episode_number} 같은 회차의 합성 메모`, emotion: "none", is_spoiler: false, tags: [], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }));
+  let libraryReadError = false;
   let phase = "setup", hold = false, holdRead = false, listError = Boolean(options.listFailures), progressFailureRemaining = options.failFirstProgress ? 1 : 0, ownProgressError = false;
   await context.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname, method = req.method();
@@ -84,14 +114,18 @@ async function fixture(profile, report, options = {}) {
       assert.equal(req.headers().authorization, "Bearer synthetic-only", "Only the synthetic owner is allowed");
       if (p.endsWith("/auth/v1/user")) { readonly(); data = user; }
       else if (p.endsWith("/profiles")) { readonly(); data = shape([{ id: uid, search_filters: {}, subscribed_ott_ids: [] }]); }
-      else if (p.endsWith("/contents")) { readonly(); data = shape([content]); }
-      else if (p.endsWith("/user_library_items")) { readonly(); data = shape([libraryRow]); }
-      else if (p.endsWith("/seasons")) { readonly(); data = shape([season]); }
+      else if (p.endsWith("/contents")) { readonly(); data = shape([dataSet.content]); }
+      else if (p.endsWith("/user_library_items")) {
+        readonly();
+        if (libraryReadError) { status = 503; data = { message: "합성 라이브러리 조회 실패" }; }
+        else data = shape([dataSet.library]);
+      }
+      else if (p.endsWith("/seasons")) { readonly(); data = shape(dataSet.seasons); }
       else if (p.endsWith("/episodes")) {
         readonly();
         if (eq("season_id") === sid && select === "*" && holdRead) await new Promise(resolve => { const timer = setTimeout(() => { fixtureErrors.push({ phase, message: "Read gate exceeded 10 seconds" }); resolve(); }, 10000); readGates.push(() => { clearTimeout(timer); resolve(); }); });
         if (eq("season_id") === sid && select === "*" && listError) { status = 503; data = { message: "합성 회차 조회 실패. 다시 시도해 주세요." }; }
-        else data = shape(episodeRows);
+        else data = shape(dataSet.episodes);
       } else if (p.endsWith("/user_episode_progress")) {
         if (["GET", "HEAD"].includes(method)) {
           if (ownProgressError && select === "*" && eq("content_id") === cid) { status = 503; data = { message: "합성 시청 기록 재조회 실패" }; }
@@ -129,12 +163,20 @@ async function fixture(profile, report, options = {}) {
       } else if (["reviews", "tags", "favorite_people", "recommendation_feedback", "user_subscribed_otts"].some(name => p.endsWith("/" + name))) { readonly(); data = shape([]); }
       else if (p.endsWith("/functions/v1/get-content-detail")) {
         assert.equal(method, "POST"); const body = req.postDataJSON(); assert.equal(String(body.external_id), content.source_id);
-        data = { content: { ...content, external_source: "anilist", external_id: content.source_id, content_id: cid, genres: [], cast: [], crew: [] }, seasons: [season], from_db: true };
+        data = { content: { ...dataSet.content, external_source: dataSet.content.source_api, external_id: dataSet.content.source_id, content_id: cid, genres: [], cast: [], crew: [] }, seasons: dataSet.seasons, from_db: true };
+      } else if (options.position && p.endsWith("/functions/v1/fetch-episodes")) {
+        assert.equal(method, "POST");
+        const body = req.postDataJSON();
+        assert.equal(body.content_id, cid);
+        assert.ok(dataSet.seasons.some(s => s.id === body.season_id));
+        data = body.availability_only
+          ? { season_id: body.season_id, released_episode_number: 23, upcoming_episode_number: 24, next_air_date: "2026-12-11", released_episodes: [] }
+          : { episodes: dataSet.episodes.filter(e => e.season_id === body.season_id), from_db: true, season_id: body.season_id };
       } else if (p.endsWith("/functions/v1/fetch-episodes")) {
         assert.equal(method, "POST"); const body = req.postDataJSON(); assert.equal(body.content_id, cid); assert.equal(body.season_id, sid);
         data = body.availability_only ? { season_id: sid, released_episodes: [], released_episode_number: 50, upcoming_episode_number: null, next_air_date: null, released_episodes_source: "synthetic" } : { episodes: structuredClone(episodeRows), from_db: true, season_id: sid };
       } else if (p.endsWith("/functions/v1/get-watch-providers")) {
-        assert.equal(method, "POST"); data = { lookup_version: 2, requested_season_number: 1, provider_scope: "season", external_source: "anilist", external_id: content.source_id, region: "KR", providers: { flatrate: [], free: [], rent: [], buy: [] }, link: null, updated_at: "2026-01-01" };
+        assert.equal(method, "POST"); data = { lookup_version: 2, requested_season_number: 1, provider_scope: "season", external_source: dataSet.content.source_api, external_id: dataSet.content.source_id, region: "KR", providers: { flatrate: [], free: [], rent: [], buy: [] }, link: null, updated_at: "2026-01-01" };
       } else { readonly(); throw new Error(`Unmodeled read: ${p}`); }
       readRecord.status = status;
       if (status === 204 || method === "HEAD") return route.fulfill({ status, headers });
@@ -146,6 +188,7 @@ async function fixture(profile, report, options = {}) {
   page.on("console", message => { if (["error", "warning"].includes(message.type()) && /hydrat|server rendered|#418/i.test(message.text())) hydration.push({ phase, message: message.text() }); });
   page.on("dialog", async dialog => { fixtureErrors.push({ phase, message: "Unexpected browser dialog: " + dialog.type() }); await dialog.dismiss(); });
   return { page, report, progress, writes, reads, blocked, fixtureErrors, pageErrors, hydration,
+    setLibraryReadError(value) { libraryReadError = value; },
     setPhase(s) { phase = s; }, setListError(value) { listError = value; }, setOwnProgressError(value) { ownProgressError = value; }, holdRead() { holdRead = true; }, releaseRead() { holdRead = false; for (const release of readGates.splice(0)) release(); }, hold() { hold = true; }, release() { hold = false; for (const release of gates.splice(0)) release(); },
     async close() { this.releaseRead(); this.release(); report.final = { url: page.url(), progress: structuredClone(progress), writes, reads, externalAttempts: blocked, fixtureErrors, pageErrors, hydration }; await context.close(); } };
 }
@@ -263,7 +306,7 @@ if (["all", "return"].includes(group)) for (const profile of profiles) for (cons
   if (journey === "composer-cancel") {
     await f.page.waitForURL(url => url.pathname === "/pins/new" && url.searchParams.get("episodeId") === ep.id);
     await button(f.page, "취소").waitFor();
-    await visible(f.page.getByText(new RegExp(`시즌 1 · ${n}화`))).waitFor();
+    await visible(f.page.getByText(new RegExp(` · ${n}화$`))).waitFor();
     await button(f.page, "취소").click();
   } else {
     await f.page.waitForURL(url => url.pathname === `/content/${cid}/pins` && url.searchParams.get("episodeId") === ep.id);
@@ -321,7 +364,7 @@ if (["all", "read"].includes(group)) for (const profile of profiles) define("ini
 
 // One POST fails before commit; a second deliberate click retries the same actual episode.
 // Merely checking the other row's availability adds no third write.
-if (["all", "save"].includes(group) && profiles.some(p => p.width === 390)) define("save-failure-retry", profiles.find(p => p.width === 390), { failFirstProgress: true }, async (f, r) => {
+if (["all", "save"].includes(group) && profiles.some(p => p.width === 390)) define("save-failure-retry", profiles.find(p => p.width === 390), { failFirstProgress: true, namedTmdbSeason: true }, async (f, r) => {
   await goEpisodes(f); await ready(f);
   f.setPhase("explicit-progress-failure"); await checkbox(f.page, 1).click();
   await visible(f.page.getByText("시청 기록을 저장하지 못했어요. 다시 시도해 주세요.", { exact: true })).waitFor();
@@ -385,3 +428,194 @@ if (group === "readback") for (const profile of profiles.filter(p => p.width ===
   }
   r.layout = await layout(f.page);
 });
+
+async function positionState(page, n = 23) {
+  return page.evaluate(n => {
+    const rows = [...document.querySelectorAll('[role="checkbox"][aria-label]')].filter(el => !el.closest('[aria-hidden="true"]'));
+    let host = rows[0]?.parentElement;
+    while (host && !(/auto|scroll/.test(getComputedStyle(host).overflowY) && host.clientHeight > 0)) host = host.parentElement;
+    if (!host) return null;
+    const bounds = host.getBoundingClientRect();
+    const row = number => rows.find(el => el.getAttribute("aria-label") === number + "화 시청 완료")?.parentElement;
+    const anchor = row(n)?.getBoundingClientRect(), next = row(n + 1)?.getBoundingClientRect();
+    const max = Math.max(0, host.scrollHeight - host.clientHeight);
+    return { scrollTop: host.scrollTop, max, anchorError: anchor ? host.scrollTop - Math.min(max, host.scrollTop + anchor.top - bounds.top) : null,
+      nextVisible: Boolean(next && next.top >= bounds.top - 1 && next.bottom <= bounds.bottom + 1),
+      anchorText: row(n)?.innerText, nextText: row(n+1)?.innerText, laterText: row(n+2)?.innerText,
+      checked: rows.filter(el => el.getAttribute("aria-checked") === "true").length, overflow: document.documentElement.scrollWidth - innerWidth,
+      scrollAttempts: window.__positionScrolls.length };
+  }, n);
+}
+const episodesPath = "/content/" + cid + "/episodes";
+const hasAnchor = state => state?.anchorError != null && Math.abs(state.anchorError) <= 3 && state.nextVisible;
+async function openPosition(f) {
+  f.holdRead();
+  await f.page.goto(base + episodesPath + "?libraryItemId=" + lid);
+  const skeleton = visible(f.page.getByLabel("회차 목록을 불러오는 중이에요", { exact: true }));
+  await skeleton.waitFor();
+  return skeleton;
+}
+async function waitPosition(f, n = 23) {
+  await until(async () => hasAnchor(await positionState(f.page, n)), "Expected episode " + n + " at the list top (or maximum offset)");
+  await pause(150);
+  return positionState(f.page, n);
+}
+// A missing automatic anchor has its own test. Reach episode 24 independently so
+// the refetch and return tests still exercise their own contracts on older builds.
+async function reachPositionAction(f) {
+  await visible(f.page.getByRole("checkbox")).first().waitFor();
+  await pause(200);
+  if (!(await positionState(f.page))?.nextVisible) {
+    await f.page.evaluate(() => {
+      let el = document.querySelector('[role="checkbox"]')?.parentElement;
+      while (el && !(/auto|scroll/.test(getComputedStyle(el).overflowY) && el.clientHeight > 0)) el = el.parentElement;
+      if (!el) throw Error("No scrollable episode list");
+      el.scrollTop = Math.round(el.scrollHeight * 22 / 52);
+    });
+  }
+  const action = button(f.page, "24화 핀 추가");
+  await action.scrollIntoViewIfNeeded();
+  await settle(f.page);
+  assert.ok((await positionState(f.page)).nextVisible);
+}
+async function scrollEpisodeTop(page) {
+  await page.evaluate(() => {
+    let el = document.querySelector('[role="checkbox"][aria-label]')?.parentElement;
+    while (el && !(/auto|scroll/.test(getComputedStyle(el).overflowY) && el.clientHeight > 0)) el = el.parentElement;
+    if (!el) throw Error("No episode list scroll host");
+    el.scrollTop = 0;
+  });
+  await checkbox(page, 1).waitFor();
+}
+// Refetch through the mounted QueryClient without reloading or navigating away from this list.
+async function refetchCachedQuery(page, queryKey) {
+  return page.evaluate(async key => {
+    const node = document.querySelector('[data-testid="episode-screen-heading"]');
+    const fiberKey = Object.keys(node).find(property => property.startsWith("__reactFiber$"));
+    for (let fiber = node[fiberKey]; fiber; fiber = fiber.return) {
+      const client = fiber.memoizedProps?.client ?? fiber.memoizedProps?.value;
+      if (typeof client?.refetchQueries !== "function") continue;
+      const query = client.getQueryCache().find({ queryKey: key, exact: true });
+      if (!query) throw Error("Missing fixture query: " + JSON.stringify(key));
+      await client.refetchQueries({ queryKey: key, exact: true });
+      return { status: query.state.status, rows: query.state.data?.length };
+    }
+    throw Error("No QueryClient for the episode list");
+  }, queryKey);
+}
+if (group === "all") for (const profile of profiles.filter(p => p.width === 390)) {
+  define("159 row-name", profile, { position: "season" }, async (f, r) => {
+    await openPosition(f);
+    f.releaseRead();
+    await waitPosition(f);
+    const markedRow = (number, marker) => visible(f.page.getByRole("button", { name: new RegExp("^" + number + "화") }))
+      .filter({ hasText: marker });
+    r.watchedThroughName = await markedRow(23, "여기까지 봤어요").getAttribute("aria-label");
+    r.nextName = await markedRow(24, "다음 화").getAttribute("aria-label");
+    assert.equal(r.watchedThroughName, "23화, 여기까지 봤어요, 2026.01.01 · 24분");
+    assert.equal(r.nextName, "24화, 다음 화, 2026.12.11 공개 예정 · 24분");
+  });
+}
+
+if (group === "position") for (const profile of profiles) {
+  define("157 T-13 initial row markers airing and focus", profile, { position: "season" }, async (f,r) => {
+    await openPosition(f);
+    const prior = await f.page.evaluateHandle(() => document.activeElement);
+    f.releaseRead();
+    r.anchor = await waitPosition(f);
+    assert.equal(await prior.evaluate(el => document.activeElement === el), true);
+    assert.match(r.anchor.anchorText, /여기까지 봤어요/);
+    assert.match(r.anchor.nextText, /다음 화/);
+    assert.match(r.anchor.nextText, /2026\.12\.11 공개 예정/);
+    assert.match(r.anchor.laterText, /공개 전/);
+    assert.doesNotMatch(r.anchor.nextText, /에피소드 24|2026-01-01/);
+    assert.equal(r.anchor.checked, 0);
+    assert.equal(r.anchor.overflow, 0);
+    await visible(f.page.getByText("23/52화 시청 · 직접 설정 · 다음 24화", { exact: true })).waitFor();
+    assert.ok(await checkbox(f.page, 24).isEnabled());
+    assert.ok(await button(f.page, "24화 핀 추가").isEnabled());
+  });
+  if (profile.width === 320) continue;
+  define("157 T-13 early wheel cancels initial placement", profile, { position: "season" }, async (f,r) => {
+    const skeleton = await openPosition(f);
+    await skeleton.hover();
+    await f.page.mouse.wheel(0, 250);
+    await settle(f.page);
+    f.releaseRead();
+    await ready(f);
+    await pause(250);
+    r.cancelled = await positionState(f.page);
+    assert.equal(r.cancelled?.scrollTop, 0);
+    assert.equal(r.cancelled?.scrollAttempts, 0);
+  });
+  define("157 T-13 refetch preserves the user's top position", profile, { position: "season" }, async (f,r) => {
+    await openPosition(f);
+    f.releaseRead();
+    await reachPositionAction(f);
+    await scrollEpisodeTop(f.page);
+    const before = f.reads.filter(x => x.path.endsWith("/episodes") && x.query.select === "*").length;
+    await refetchCachedQuery(f.page, ["content", cid, "episodes", sid]);
+    assert.ok(f.reads.filter(x => x.path.endsWith("/episodes") && x.query.select === "*").length > before);
+    await pause(200);
+    r.afterRefetch = await positionState(f.page);
+    assert.equal(r.afterRefetch?.scrollTop, 0);
+  });
+  define("157 T-13 composer return preserves offset and focus", profile, { position: "season" }, async (f,r) => {
+    await openPosition(f);
+    f.releaseRead();
+    await reachPositionAction(f);
+    r.before = await positionState(f.page);
+    const action = button(f.page, "24화 핀 추가");
+    await action.focus();
+    await action.press("Enter");
+    await f.page.waitForURL(u => u.pathname === "/pins/new" && u.searchParams.get("episodeId") === id("5", 1024));
+    await button(f.page, "취소").click();
+    await f.page.waitForURL(u => u.pathname === episodesPath);
+    await until(() => action.evaluate(el => el === document.activeElement), "Pin action did not regain keyboard focus");
+    r.returned = await positionState(f.page);
+    assert.ok(Math.abs(r.returned.scrollTop - r.before.scrollTop) <= 3);
+  });
+  define("157 T-13 pin list opens the sole season registration", profile, { position: "season" }, async (f,r) => {
+    await f.page.goto(base + "/content/" + cid + "/pins");
+    await button(f.page, "핀 추가").click();
+    await f.page.waitForURL(u => u.pathname === episodesPath);
+    await until(async () => (await f.page.getByTestId("episode-screen-heading").innerText()).includes(content.title_primary), "Episode heading lost the registration title");
+    r.heading = await f.page.getByTestId("episode-screen-heading").innerText();
+    await visible(f.page.getByText("23/52화 시청 · 직접 설정 · 다음 24화",{exact:true})).waitFor();
+    await button(f.page, "진행 위치 설정").waitFor();
+  });
+  define("157 T-13 whole registration selects season two", profile, { position: "whole" }, async (f,r) => {
+    await f.page.goto(base + episodesPath + "?libraryItemId=" + lid);
+    await until(async () => (await f.page.getByTestId("episode-screen-heading").innerText()).endsWith("시즌 2"), "Whole registration did not select season two");
+    r.seasonTwo = await waitPosition(f, 3);
+    assert.match(r.seasonTwo.anchorText, /여기까지 봤어요/);
+    assert.match(r.seasonTwo.nextText, /다음 화/);
+    assert.equal(r.seasonTwo.overflow, 0);
+    await button(f.page, "시즌 1").click();
+    await checkbox(f.page, 1).waitFor();
+    assert.equal(await visible(f.page.getByText("다음 화", {exact:true})).count(), 0);
+  });
+}
+
+
+if (group === "position" && profiles.some(p => p.width === 390)) {
+  define("157 E-9 stale registration cannot set the first position", profiles.find(p => p.width === 390), { position: "season" }, async (f, r) => {
+    await openPosition(f);
+    await until(async () => (await f.page.getByTestId("episode-screen-heading").innerText()).includes(content.title_primary), "Registered title did not load");
+    f.setLibraryReadError(true);
+    r.cache = await refetchCachedQuery(f.page, ["library", uid, "status", "all"]);
+    assert.deepEqual(r.cache, { status: "error", rows: 1 });
+    f.releaseRead();
+    await visible(f.page.getByRole("checkbox")).first().waitFor();
+    await pause(200);
+    r.entry = await positionState(f.page);
+    assert.equal(r.entry.scrollTop, 0);
+    assert.equal(r.entry.scrollAttempts, 0);
+    await reachPositionAction(f);
+    r.afterScroll = await positionState(f.page);
+    assert.doesNotMatch(r.afterScroll.anchorText, /여기까지 봤어요/);
+    assert.doesNotMatch(r.afterScroll.nextText, /다음 화|공개 예정|공개 전/);
+    assert.ok(await checkbox(f.page, 24).isEnabled());
+    assert.ok(await button(f.page, "24화 핀 추가").isEnabled());
+  });
+}

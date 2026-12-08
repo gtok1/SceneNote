@@ -76,7 +76,27 @@ async function fixture(report, options = {}) {
       else if (name.endsWith("/contents")) { readOnly(); const id = url.searchParams.get("id")?.replace(/^eq\./, ""); data = shape([...rawLibrary, ...rawLibraryB].map(row => ({ ...row.contents, cast: [], crew: [] })).filter(row => !id || row.id === id)); }
       else if (name.endsWith("/functions/v1/get-content-detail")) { assert.equal(method, "POST"); const row = [...rawLibrary, ...rawLibraryB].find(row => row.contents.source_api === body.api_source && row.contents.source_id === body.external_id); assert.ok(row); entry.kind = "content-detail-read"; data = { content: { ...row.contents, content_id: row.content_id, external_source: row.contents.source_api, external_id: row.contents.source_id, cast: [], crew: [] }, seasons: [...seasons, ...seasonsB].filter(season => season.content_id === row.content_id), from_db: true }; }
       else if (name.endsWith("/functions/v1/get-watch-providers")) { assert.equal(method, "POST"); assert.ok([...rawLibrary, ...rawLibraryB].some(row => row.contents.source_api === body.api_source && row.contents.source_id === body.external_id)); entry.kind = "providers-read"; data = { lookup_version: 2, requested_season_number: body.season_number ?? null, provider_scope: null, external_source: body.api_source, external_id: body.external_id, region: "KR", providers: { flatrate: [], free: [], rent: [], buy: [] }, link: null, updated_at: "2026-11-28" }; }
-      else if (name.endsWith("/library_shares")) {
+      else if (name.endsWith("/functions/v1/create-library-share") && options.reuse160) {
+        assert.equal(method, "POST");
+        entry.kind = "share-create";
+        data = { id: uuid(880), title: body.title, item_count: body.library_item_ids.length,
+          created_at: "2026-12-08T00:00:00Z", scope: "library-item-v1" };
+      } else if (name.endsWith("/library_shares") && options.reuse160 && url.searchParams.get("select")?.includes("library_item_ids")) {
+        readOnly();
+        entry.kind = "share-reuse";
+        assert.equal(url.searchParams.get("owner_user_id"), "eq." + actor.id);
+        assert.equal(url.searchParams.get("limit"), "20");
+        assert.equal(url.searchParams.get("order"), "created_at.desc");
+        status = options.reuse160 === "error" ? 503 : 200;
+        const ids = [...libraryRows].sort((a, b) => b.contents.air_date.localeCompare(a.contents.air_date)).map(row => row.id);
+        data = status === 503 ? { message: "합성 공유 조회 실패" } : [{
+          id: uuid(881), title: url.searchParams.get("title")?.slice(3), item_count: ids.length,
+          created_at: "2026-12-01T00:00:00Z", expires_at: null,
+          library_item_ids: options.reuse160 === "different-order" ? ids.reverse() : ids,
+          filters: { statusFilter: "all", contentTypeFilter: "all", genreFilter: "all", ratingFilter: "all",
+            searchQuery: "", year: "", sortOrder: "latest" }
+        }];
+      } else if (name.endsWith("/library_shares")) {
         assert.equal(url.searchParams.get("owner_user_id"),"eq."+actor.id);const id=url.searchParams.get("id")?.replace(/^eq\./,"");
         if(method==="DELETE") { assert.ok(id&&/^13900000-0000-4000-8000-\d{12}$/.test(id));assert.equal(url.searchParams.get("select"),"id");entry.kind="share-delete";activeDeletes.set(actor.id,(activeDeletes.get(actor.id)||0)+1);maxDeletes.set(actor.id,Math.max(maxDeletes.get(actor.id)||0,activeDeletes.get(actor.id)));entry.before=shareRows.filter(x=>x.owner_user_id===actor.id).map(x=>x.id);if(deleteMode==="hold")await hold(deleteGates,entry,"Delete share");status=deleteMode==="error"?503:200;const exists=shareRows.some(x=>x.id===id&&x.owner_user_id===actor.id);if(status===503)data={message:"Synthetic share delete unavailable"};else if(deleteMode==="zero-existing")data=[];else {shareRows=shareRows.filter(x=>x.id!==id||x.owner_user_id!==actor.id);data=deleteMode==="zero-absent"?[]:exists?[{id}]:[];}entry.after=shareRows.filter(x=>x.owner_user_id===actor.id).map(x=>x.id);activeDeletes.set(actor.id,activeDeletes.get(actor.id)-1);}
         else if(id) {readOnly();assert.equal(url.searchParams.get("select"),"id");entry.kind="share-confirm-read";status=checkMode==="error"?503:200;data=status===503?{message:"Synthetic share confirmation unavailable"}:shape(shareRows.filter(x=>x.owner_user_id===actor.id&&x.id===id).map(x=>({id:x.id})));}
@@ -124,7 +144,7 @@ define('cold-read-retry-keyboard-focus-and-true-empty',{shareMode:'error',emptyS
 });
 if(mode==='candidate'){
  define('cached-empty-error-is-not-confirmed-current-empty',{emptyShares:true},async(f,r)=>{
-  await openSettings(f);await visible(f.page.getByText(emptyTitle,{exact:true})).waitFor();r.trueEmpty=await snapshot(f.page);f.setShareMode('error');f.phase('cached-empty-error');const retry=button(f.page,retryName),node=await retry.elementHandle();await retry.focus();await retry.press('Enter');await visible(f.page.getByText(cachedWarning,{exact:true})).waitFor();await visible(f.page.getByText(previousEmpty,{exact:true})).waitFor();r.failed=await snapshot(f.page);assert.equal(await visible(f.page.getByText(emptyTitle,{exact:true})).count(),0);expectRetryFocus(r.failed);await sameFocusedNode(node);f.setShareMode('normal');f.phase('cached-empty-recovery');await retry.press('Enter');await visible(f.page.getByText(emptyTitle,{exact:true})).waitFor();r.recovered=await snapshot(f.page);expectRetryFocus(r.recovered);await sameFocusedNode(node);assert.equal(deletes(f).length,0);
+  await f.page.clock.install();await openSettings(f);await visible(f.page.getByText(emptyTitle,{exact:true})).waitFor();r.trueEmpty=await snapshot(f.page);f.setShareMode('error');f.phase('prepare-recovery-control');await f.page.clock.fastForward(61000);await f.page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));await button(f.page,retryName).waitFor({timeout:12000});f.phase('cached-empty-error');const retry=button(f.page,retryName),node=await retry.elementHandle();await retry.focus();await retry.press('Enter');await visible(f.page.getByText(cachedWarning,{exact:true})).waitFor();await visible(f.page.getByText(previousEmpty,{exact:true})).waitFor();r.failed=await snapshot(f.page);assert.equal(await visible(f.page.getByText(emptyTitle,{exact:true})).count(),0);expectRetryFocus(r.failed);await sameFocusedNode(node);f.setShareMode('normal');f.phase('cached-empty-recovery');await retry.press('Enter');await visible(f.page.getByText(emptyTitle,{exact:true})).waitFor();r.recovered=await snapshot(f.page);expectRetryFocus(r.recovered);await sameFocusedNode(node);assert.equal(deletes(f).length,0);
  },true);
  define('stop-cancel-hold-failure-retry-confirmed-and-return',{},async(f,r)=>{
   await openSettings(f);await visible(f.page.getByText(shareTitle,{exact:true})).waitFor();r.initialRows=f.rows();await stop(f,shareTitle,false);assert.equal(deletes(f).length,0);assert.equal(await visible(f.page.getByText(shareTitle,{exact:true})).count(),1);
@@ -145,4 +165,24 @@ if(mode==='candidate'){
   await openSettings(f);await visible(f.page.getByText(shareTitle,{exact:true})).waitFor();f.setDeleteMode('hold');f.phase('A-delete-held');await stop(f);await until(()=>deletes(f).some(x=>x.actor===uid&&x.held),'A DELETE must enter before account change');f.phase('sdk-B');await f.switchAccount(userB);await until(()=>f.requests.some(x=>x.kind==='share-list-read'&&x.actor===userB.id&&x.delivered),'B list absent');await visible(f.page.getByText('S139 B 전용 공유 목록',{exact:true})).waitFor();r.B=await snapshot(f.page);assert.equal(await visible(f.page.getByText(shareTitle,{exact:true})).count(),0);
   f.phase('late-A-delete-ACK');f.setDeleteMode('normal');f.releaseDeletes();await until(()=>deletes(f).some(x=>x.actor===uid&&x.delivered),'A DELETE response absent');await settle(f.page);r.BAfterA=await snapshot(f.page);assert.equal(await visible(f.page.getByText('S139 B 전용 공유 목록',{exact:true})).count(),1);assert.equal(await visible(f.page.getByText('공유를 멈췄어요.',{exact:true})).count(),0);assert.equal(deletes(f).length,1);assert.equal(f.rows().some(x=>x.id===uuid(602)),true);assert.equal(f.rows().some(x=>x.id===uuid(600)),false);
  },true);
+}
+
+for (const variant of ["same", "different-order", "error"]) {
+  define("160 share-reuse " + variant, { reuse160: variant }, async f => {
+    await f.page.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+    });
+    await f.page.goto(base + "/library");
+    await button(f.page, "라이브러리 공유").click();
+    const reused = variant === "same";
+    const message = reused ? "같은 목록으로 만든 기존 링크를 클립보드에 복사했어요."
+      : "공유 링크를 생성하고 클립보드에 복사했어요.";
+    await visible(f.page.getByText(message, { exact: true })).waitFor();
+    assert.equal(f.requests.filter(entry => entry.kind === "share-reuse").length, 1);
+    assert.equal(f.requests.filter(entry => entry.kind === "share-create" ||
+      (entry.name.endsWith("/library_shares") && entry.method === "POST")).length, reused ? 0 : 1);
+    await visible(f.page.getByText(base + "/share?id=" + uuid(reused ? 881 : 880), { exact: true })).waitFor();
+    if (reused) assert.equal(f.requests.filter(entry => entry.kind === "share-list-read").length, 0);
+  }, true);
 }

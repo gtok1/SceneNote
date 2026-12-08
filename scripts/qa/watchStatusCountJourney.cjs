@@ -1,6 +1,8 @@
 /* global __dirname, __filename */
 // Isolated status/count UI journeys: synthetic API, headless, loopback port 0 only.
 const { test, before, after } = require("node:test");
+require("tsx/cjs");
+const { createLibraryCardDisplay, createLibraryDisplayTitle, withLibraryRegistrationLabels } = require("../../src/utils/seasonDisplay.ts");
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), http = require("node:http"), crypto = require("node:crypto");
 const { chromium } = require(process.env.SCENENOTE_PLAYWRIGHT_MODULE || "playwright");
 const mode = process.env.SCENENOTE_WATCH_MODE || "baseline";
@@ -99,14 +101,25 @@ if(mode==="candidate"){
   f.release(userB.id);await until(()=>f.requests.some(x=>x.kind==="count-write"&&x.actor===userB.id&&x.delivered),"B ACK missing");await until(async()=>(await input(f.page).isEditable()),"B did not unlock");r.BSaved=await snapshot(f.page);assert.equal(r.BSaved.input.value,"8");assert.equal(f.rows().find(x=>x.id===lid).watch_count,3);assert.equal(f.rows().find(x=>x.user_id===userB.id).watch_count,8);f.phase("SDK-A-return");await f.switchAccount(user);await until(async()=>await input(f.page).inputValue()==="3","A stored count3 not restored");r.AReturned=await snapshot(f.page);assert.equal(r.AReturned.input.readOnly,false);assert.equal(f.requests.filter(x=>x.kind==="count-write").length,2);
  });
  journey("real-library-season-departure-does-not-leak-unsaved-count",390,async(f,r)=>{
-  assert.equal((await f.page.goto(base+"/library")).status(),200);const card=n=>visible(f.page.getByRole("button",{name:content.title_primary+" 시즌 "+n+" 상세 보기",exact:true})).first();await card(1).waitFor();await card(1).click();await input(f.page).waitFor();assert.equal(new URL(f.page.url()).searchParams.get("libraryItemId"),lid);await input(f.page).fill("3");r.seasonOneDraft=await snapshot(f.page);await button(f.page,"뒤로").click();await f.page.waitForURL(u=>u.pathname==="/library");await card(2).waitFor();await card(2).click();await input(f.page).waitFor();r.seasonTwo=await snapshot(f.page);assert.equal(new URL(f.page.url()).searchParams.get("libraryItemId"),uuid(21));assert.equal(r.seasonTwo.input.value,"1");assert.equal(r.seasonTwo.input.readOnly,false);assert.equal(f.requests.filter(x=>x.kind?.endsWith("write")).length,0);assert.equal(f.rows().find(x=>x.id===lid).watch_count,1);assert.equal(f.rows().find(x=>x.id===uuid(21)).watch_count,1);
+  assert.equal((await f.page.goto(base+"/library")).status(),200);const card=n=>libraryCard(f,uuid(19+n));await card(1).waitFor();await card(1).click();await input(f.page).waitFor();assert.equal(new URL(f.page.url()).searchParams.get("libraryItemId"),lid);await input(f.page).fill("3");r.seasonOneDraft=await snapshot(f.page);await button(f.page,"뒤로").click();await f.page.waitForURL(u=>u.pathname==="/library");await card(2).waitFor();await card(2).click();await input(f.page).waitFor();r.seasonTwo=await snapshot(f.page);assert.equal(new URL(f.page.url()).searchParams.get("libraryItemId"),uuid(21));assert.equal(r.seasonTwo.input.value,"1");assert.equal(r.seasonTwo.input.readOnly,false);assert.equal(f.requests.filter(x=>x.kind?.endsWith("write")).length,0);assert.equal(f.rows().find(x=>x.id===lid).watch_count,1);assert.equal(f.rows().find(x=>x.id===uuid(21)).watch_count,1);
  });
 }
 
 // Supplemental pending-response route boundaries. Existing12 UI bodies are unchanged.
 // Baseline mode runs these strict bodies only when explicitly selected for immutable-export fixture preflight.
-const libraryCard=(page,season,year=2026)=>visible(page.getByRole("button",{name:content.title_primary+" 시즌 "+season+" 상세 보기",exact:true})).filter({hasText:String(year)}).first();
-async function openLibraryCard(f,season,libraryId,contentId=cid,year=2026){await libraryCard(f.page,season,year).waitFor();await libraryCard(f.page,season,year).click();await input(f.page).waitFor();assert.equal(new URL(f.page.url()).pathname,"/content/"+contentId);assert.equal(new URL(f.page.url()).searchParams.get("libraryItemId"),libraryId);}
+const libraryCard=(f, libraryId, year=2026)=>{
+  const fixtureItems=f.rows().filter(row=>row.user_id===uid).map(row=>({
+    ...row.contents, library_item_id:row.id, season_number:row.season_number
+  }));
+  const cardItem=withLibraryRegistrationLabels(fixtureItems).find(item=>item.library_item_id===libraryId);
+  assert.ok(cardItem);
+  const name=createLibraryCardDisplay({
+    ...cardItem,
+    title_primary: createLibraryDisplayTitle(cardItem, null)
+  }).accessibilityTitle+" 상세 보기";
+  return visible(f.page.getByRole("button",{name,exact:true})).filter({hasText:String(year)}).first();
+};
+async function openLibraryCard(f,season,libraryId,contentId=cid,year=2026){await libraryCard(f,libraryId,year).waitFor();await libraryCard(f,libraryId,year).click();await input(f.page).waitFor();assert.equal(new URL(f.page.url()).pathname,"/content/"+contentId);assert.equal(new URL(f.page.url()).searchParams.get("libraryItemId"),libraryId);}
 async function headerBackToLibrary(f){await button(f.page,"뒤로").click();await f.page.waitForURL(u=>u.pathname==="/library");}
 async function openSeasonOneFromLibrary(f){assert.equal((await f.page.goto(base+"/library")).status(),200);await openLibraryCard(f,1,lid);assert.equal(await input(f.page).inputValue(),"1");}
 async function submitHeldCount(f,value,libraryId){f.setWriteMode("hold");await input(f.page).fill(String(value));await countSave(f.page).click();await until(()=>f.requests.some(x=>x.kind==="count-write"&&x.rowId===libraryId&&x.body.watch_count===value&&x.held),"Exact row count PATCH was not held");}

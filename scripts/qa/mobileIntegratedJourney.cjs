@@ -378,7 +378,7 @@ for (const profile of [
     await closeToast();
     phase = "episode-and-pin";
     await tap(p, p.getByRole("button", { name: /에피소드 보기$/ }));
-    await visibleText(title + " 시즌 2 · 시즌 2").waitFor();
+    await visibleText(title + " · 시즌 2").waitFor();
     await tap(p, button("2화 핀 추가"));
     assert.equal(new URL(p.url()).searchParams.get("contentId"), cid);
     assert.equal(new URL(p.url()).searchParams.get("episodeId"), target.id);
@@ -518,6 +518,7 @@ for (const profile of [
         const c = {
           ...content, id: id("2", 11200 + n), source_api: "manual", source_id: String(11200 + n),
           external_id: String(11200 + n), title_primary: "긴 목록 합성 작품 " + String(n).padStart(2, "0"),
+          title_original: "Long library fixture " + String(n).padStart(2, "0"),
           has_seasons: false, episode_count: 3
         };
         fixtureContents.push(c);

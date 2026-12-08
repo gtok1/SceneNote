@@ -2,6 +2,8 @@
 /* global __dirname */
 // Headless Chromium, loopback, no screenshots/video/trace/OS input or real services.
 const { test, before, after } = require("node:test");
+require("tsx/cjs");
+const { createLibraryCardDisplay, createLibraryDisplayTitle, withLibraryRegistrationLabels } = require("../../src/utils/seasonDisplay.ts");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -314,7 +316,15 @@ async function reloadExpect(f, summary, selectedOne) {
 }
 async function openLibraryScope(f, row, expectedSummary) {
   const p = f.page, target = catalogue[1]; await tap(p.getByRole("button", { name: /목록으로$/ })); await p.waitForURL(url => url.pathname === "/library");
-  const name = target.title_primary + " 시즌 " + row.season_number + " 상세 보기";
+  const fixtureItems = f.rows.filter(item => item.user_id === row.user_id).map(item => ({
+    ...item.contents, library_item_id: item.id, season_number: item.season_number
+  }));
+  const cardItem = withLibraryRegistrationLabels(fixtureItems).find(item => item.library_item_id === row.id);
+  assert.ok(cardItem);
+  const name = createLibraryCardDisplay({
+    ...cardItem,
+    title_primary: createLibraryDisplayTitle(cardItem, null)
+  }).accessibilityTitle + " 상세 보기";
   const card = p.getByRole("button", { name, exact: true }).filter({ hasText: target.title_primary }).first(); await card.waitFor(); await tap(card);
   await p.waitForURL(url => url.pathname === "/content/" + row.content_id && url.searchParams.get("libraryItemId") === row.id && url.searchParams.get("season") === String(row.season_number));
   await progressCard(p).getByText(expectedSummary, { exact: true }).waitFor(); assertOriginals(f);

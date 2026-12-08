@@ -61,10 +61,13 @@ async function fixture(report, options = {}) {
       } else if (name.endsWith("/functions/v1/search-content") || name.endsWith("/functions/v1/search-person-content")) {
         assert.equal(method, "POST"); assert.equal(typeof body.query, "string");
         const kind = name.endsWith("/search-content") ? "title" : "person"; entry.kind = kind; entry.query = body.query; entry.type = typeOf(body);
-        const rule = rules.find(r => r.query === body.query && (r.type === entry.type || r.type === "*")); status = (kind === "person" ? rule?.personStatus : rule?.titleStatus) ?? rule?.status ?? 200; entry.status = status;
+        const rule = rules.find(r => r.query === body.query && (r.type === entry.type || r.type === "*"));
+        const titlePage = kind === "title" ? rule?.pages?.[body.page || 1] : undefined;
+        status = titlePage?.status ?? (kind === "person" ? rule?.personStatus : rule?.titleStatus) ?? rule?.status ?? 200; entry.status = status;
         if (kind === "title" && rule?.hold) { entry.held = true; await new Promise(resolve => { const timer = setTimeout(() => { fixtureErrors.push({ phase, message: "Search response gate exceeded 10 seconds" }); resolve(); }, 10000); gates.push({ query: body.query, type: entry.type, release: () => { clearTimeout(timer); resolve(); } }); }); }
         if (status !== 200) data = { message: "합성 검색 실패. 다시 시도해 주세요." };
         else if (kind === "person") data = { people: [], results: [], failedSources: [], query: body.query, total: 0 };
+        else if (titlePage) data = { ...titlePage.response, page: body.page || 1, query: body.query, sources: ["anilist"], failedSources: [], partial: false, cached: false };
         else { const selected = body.query === "가나" ? [] : entry.type === "drama" ? [drama] : works; data = { results: selected, sources: ["anilist", "tvmaze"], failedSources: [], partial: false, cached: false, page: body.page || 1, total: selected.length, hasNextPage: false, query: body.query, normalizedQuery: body.query }; }
       } else if (name.endsWith("/functions/v1/get-content-detail")) {
         assert.equal(method, "POST"); const work = [...works, drama].find(w => w.external_source === body.api_source && w.external_id === body.external_id); assert.ok(work); data = { content: { ...work, cast: [], crew: [] }, seasons: [], from_db: false };
@@ -79,14 +82,14 @@ async function fixture(report, options = {}) {
   const page = await context.newPage(); page.setDefaultTimeout(7500);
   page.on("pageerror", e => pageErrors.push(e.message)); page.on("console", m => { if (["error", "warning"].includes(m.type()) && /hydrat|server rendered|#418/i.test(m.text())) hydration.push(m.text()); });
   page.on("dialog", async d => { fixtureErrors.push({ message: "Unexpected " + d.type() }); await d.dismiss(); });
-  return { page, requests, profileWrites, fixtureErrors, blocked, pageErrors, hydration, rules, report, setRule,
+  return { page, context, requests, profileWrites, fixtureErrors, blocked, pageErrors, hydration, rules, report, setRule,
     phase(value) { phase = value; }, storedFilters() { return structuredClone(filters); }, release(query, type) { const rule = rules.find(r => r.query === query && r.type === type); if (rule) rule.hold = false; for (const gate of gates.filter(g => g.query === query && (!type || g.type === type))) gate.release(); },
     async close() { closing = true; for (const gate of gates) gate.release(); report.final = { url: page.url(), requests, profileWrites, fixtureErrors, blocked, pageErrors, hydration, cancellations }; await context.close(); } };
 }
 async function dom(page) { return page.evaluate(() => ({ text: document.body.innerText.slice(-6500), controls: [...document.querySelectorAll('[role="button"],input,[role="checkbox"]')].filter(el => { const r = el.getBoundingClientRect(); return r.width && r.height && !el.closest('[aria-hidden="true"]'); }).map(el => ({ role: el.getAttribute("role"), label: el.getAttribute("aria-label"), text: el.textContent.trim().slice(0, 100) })) })); }
 async function openSearch(f) { assert.equal((await f.page.goto(base + "/library")).status(), 200); await button(f.page, "검색으로 이동").waitFor(); await button(f.page, "검색으로 이동").click(); await field(f.page).waitFor(); await until(() => field(f.page).isEditable(), "Search preferences did not become ready"); f.report.entryDOM = await dom(f.page); }
 const searches = f => f.requests.filter(r => r.kind === "title" || r.kind === "person");
-const noResults = page => visible(page.getByText("검색 결과가 없습니다", { exact: true }));
+const noResults = page => visible(page.getByText("검색 결과가 없어요", { exact: true }));
 async function typeQuery(f, query) { await field(f.page).fill(query); await field(f.page).press("Enter"); await until(() => searches(f).some(r => r.query === query), "Actual search request missing"); }
 async function snapshot(f) { return { value: await field(f.page).inputValue(), at: Date.now(), titleRequests: searches(f).filter(r => r.kind === "title").map(r => ({ query: r.query, type: r.type, status: r.status, delivered: r.delivered })), personRequests: searches(f).filter(r => r.kind === "person").map(r => ({ query: r.query, status: r.status })), noResultsShown: await noResults(f.page).isVisible().catch(() => false), focusInput: await field(f.page).evaluate(el => document.activeElement === el) }; }
 
@@ -165,4 +168,148 @@ async function keyboardReturnSnapshot(page, targetLabel) {
     const rect = target?.getBoundingClientRect(); const marker = name?.match(/SEARCH132-(\d{3})/)?.[1] || null;
     return { active: { tag: active?.tagName || null, role: active?.getAttribute("role") || null, name, isSearchInput: active?.getAttribute("aria-label") === "콘텐츠 검색어", cardMarker: marker, isBody: active === document.body }, target: { label, top: rect?.top ?? null, visible: Boolean(rect && rect.top >= 0 && rect.bottom <= innerHeight), scrollTop: host?.scrollTop ?? null }, documentScrollY: scrollY };
   }, targetLabel);
+}
+
+const pagingProfiles = [{ width: 1440, height: 900 }, { width: 375, height: 812 }];
+const secondPageError = "다음 검색 결과를 불러오지 못했어요.";
+const limitedDescription = "검색어와 필터는 유지돼요. 다시 불러오기를 눌러 작품 정보를 확인해 주세요.";
+
+function titlePage(results, hasNextPage, country_filter_limited = false) {
+  return { response: { results, hasNextPage, country_filter_limited, total: results.length } };
+}
+
+async function pagingScrollHost(f) {
+  const first = button(f.page, works[0].title_primary + " 상세 보기");
+  await first.waitFor();
+  const host = await first.evaluateHandle(node => {
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight + innerHeight / 2) return parent;
+    }
+    return null;
+  });
+  assert.ok(await host.evaluate(el => el !== null), "T-5 requires a scrollable list of real first-page cards");
+  return host;
+}
+
+async function scrollPagingList(page, host, end) {
+  const distance = await host.evaluate((el, end) => {
+    const before = el.scrollTop;
+    el.scrollTop = end ? el.scrollHeight : Math.max(0, before - innerHeight);
+    return Math.abs(el.scrollTop - before);
+  }, end);
+  await settle(page);
+  await pause(120);
+  return distance;
+}
+
+async function retryButtonState(locator) {
+  return {
+    rawAriaDisabled: await locator.getAttribute("aria-disabled"),
+    enabled: await locator.isEnabled(),
+    opacity: await locator.evaluate(el => getComputedStyle(el).opacity)
+  };
+}
+
+for (const profile of pagingProfiles.filter(({ width }) => !process.env.SCENENOTE_SEARCH_WIDTHS || process.env.SCENENOTE_SEARCH_WIDTHS.split(",").map(Number).includes(width))) {
+  define("156 T-5 paging failure manual retry offline and limited empty", profile, {}, async (f, r) => {
+    const query = "긴검색", emptyQuery = "미확인검색", nextQuery = "새페이지";
+    const page = f.page;
+    const retry = button(page, "다음 검색 결과 다시 불러오기");
+    const failure = visible(page.getByText(secondPageError, { exact: true }));
+    const reads = (query, pageNumber) => searches(f).filter(entry => entry.kind === "title" && entry.query === query && entry.body.page === pageNumber);
+    const pages = { 1: titlePage(works.slice(0, 20), true), 2: { status: 503 }, 3: { status: 503 } };
+    f.setRule(query, "*", { pages });
+    f.setRule(emptyQuery, "*", { pages: { 1: titlePage([], false, true) } });
+    f.setRule(nextQuery, "*", { pages: { 1: titlePage(works.slice(0, 20), true), 2: titlePage(works.slice(20, 40), false) } });
+    await openSearch(f);
+    await typeQuery(f, query);
+    const host = await pagingScrollHost(f);
+    await scrollPagingList(page, host, true);
+    await failure.waitFor();
+    await retry.waitFor();
+    const firstFailureCount = reads(query, 2).length;
+    assert.ok(firstFailureCount > 0 && reads(query, 2).every(read => read.status === 503));
+
+    if (profile.width === 1440) {
+      r.scrollDistances = [];
+      for (let visit = 0; visit < 3; visit++) {
+        r.scrollDistances.push(await scrollPagingList(page, host, false));
+        await scrollPagingList(page, host, true);
+      }
+      assert.ok(r.scrollDistances.every(pixels => pixels >= profile.height / 2));
+      await pause(1500);
+      r.afterScroll = { firstFailureCount, reads: reads(query, 2).length, retryVisible: await retry.isVisible() };
+    }
+    // Leave the end threshold so focus and Enter can also be exercised on the broken build.
+    // Focusing a virtualized footer with a scroll would itself produce another end event.
+    await scrollPagingList(page, host, false);
+    await retry.waitFor();
+    const beforeEnter = reads(query, 2).length;
+    await retry.evaluate(el => el.focus({ preventScroll: true }));
+    assert.equal(await retry.evaluate(el => el === document.activeElement), true);
+    pages[2] = titlePage(works.slice(20, 40), true);
+    await page.keyboard.press("Enter");
+    await until(() => reads(query, 2).slice(beforeEnter).some(read => read.status === 200 && read.delivered), "Enter must retry page two");
+    assert.equal(reads(query, 3).length, 0, "Page three must follow the next end-of-list visit");
+    await scrollPagingList(page, host, true);
+    await button(page, works[39].title_primary + " 상세 보기").waitFor();
+    await failure.waitFor();
+    await scrollPagingList(page, host, false);
+    await retry.waitFor();
+    assert.ok(reads(query, 3).some(read => read.status === 503 && read.delivered));
+    await f.context.setOffline(true);
+    const offline = visible(page.getByText("오프라인이에요. 저장된 결과를 표시하며, 연결 후 다시 시도할 수 있어요.", { exact: true }));
+    await offline.waitFor();
+    r.offline = await retryButtonState(retry);
+    r.footerOverflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
+    await scrollPagingList(page, host, true);
+    await f.context.setOffline(false);
+    await offline.waitFor({ state: "hidden" });
+    await retry.waitFor();
+    await scrollPagingList(page, host, false);
+    r.reconnected = await retryButtonState(retry);
+
+    // The enabled button must send a real request, including after reconnection.
+    const beforeThirdRetry = reads(query, 3).length;
+    await retry.evaluate(el => el.focus({ preventScroll: true }));
+    await page.keyboard.press("Enter");
+    await until(() => reads(query, 3).slice(beforeThirdRetry).some(read => read.status === 503 && read.delivered), "Reconnected retry must request page three");
+    await failure.waitFor();
+    await retry.waitFor();
+    const afterThirdFailure = reads(query, 3).length;
+    await scrollPagingList(page, host, false);
+    await scrollPagingList(page, host, true);
+    await pause(1500);
+    r.afterRepeatedFailure = { previous: afterThirdFailure, current: reads(query, 3).length };
+
+    await typeQuery(f, emptyQuery);
+    const info = button(page, "작품 정보 다시 불러오기");
+    await info.waitFor();
+    assert.equal(await info.innerText(), "다시 불러오기");
+    r.description = await visible(page.getByText(/^검색어와 필터는 유지돼요\./)).innerText();
+    r.emptyOverflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
+
+    if (profile.width === 1440) {
+      await typeQuery(f, nextQuery);
+      const nextHost = await pagingScrollHost(f);
+      await scrollPagingList(page, nextHost, true);
+      await until(() => reads(nextQuery, 2).some(read => read.status === 200 && read.delivered), "A new query must automatically request its next page");
+      await button(page, works[20].title_primary + " 상세 보기").waitFor();
+    }
+    // Compare at the end so the pre-fix run records every independent regression.
+    const expected = {
+      stableAfterScrolling: true, stableAfterFailedManualRetry: true,
+      offline: { rawAriaDisabled: "true", enabled: false, opacity: "0.5" },
+      onlineAriaDisabled: "false", onlineEnabled: true,
+      description: limitedDescription, footerOverflow: 0, emptyOverflow: 0
+    };
+    assert.deepEqual({
+      stableAfterScrolling: !r.afterScroll || (r.afterScroll.firstFailureCount === r.afterScroll.reads && r.afterScroll.retryVisible),
+      stableAfterFailedManualRetry: r.afterRepeatedFailure.previous === r.afterRepeatedFailure.current,
+      offline: r.offline,
+      // RN Web emits aria-disabled only when true. Its missing value means false.
+      onlineAriaDisabled: r.reconnected.rawAriaDisabled ?? "false", onlineEnabled: r.reconnected.enabled,
+      description: r.description, footerOverflow: r.footerOverflow, emptyOverflow: r.emptyOverflow
+    }, expected);
+  });
 }

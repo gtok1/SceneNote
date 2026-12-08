@@ -258,7 +258,7 @@ for (const width of [375, 768, 1440])
       await p.keyboard.press("Enter");
     };
     const search = () => p.getByRole("textbox", { name: "작품 활동 검색", exact: true });
-    const loading = () => p.getByLabel("콘텐츠를 불러오는 중입니다", { exact: true });
+    const loading = () => p.getByLabel("콘텐츠를 불러오는 중이에요", { exact: true });
     const text = (value) => p.getByText(value, { exact: true }).filter({ visible: true });
     const personReads = (id) =>
       reads.filter((r) => r.name === "person" && r.body.external_id === id);
@@ -320,7 +320,7 @@ for (const width of [375, 768, 1440])
       await p.goto(url(ids.slow));
       await slowRequest;
       await loading().waitFor();
-      assert.equal(await text("인물 정보를 찾을 수 없습니다").count(), 0);
+      assert.equal(await text("인물 정보를 찾을 수 없어요").count(), 0);
       assert.equal(await button("다시 시도").count(), 0);
       releaseSlow();
       await ready(ids.slow);
@@ -328,14 +328,14 @@ for (const width of [375, 768, 1440])
       phase = "invalid-params";
       const readCount = reads.filter((r) => r.name === "person").length;
       await p.goto(base + "/people/" + encodeURIComponent("tmdb:" + ids.normal));
-      await text("인물 정보를 찾을 수 없습니다").waitFor();
+      await text("인물 정보를 찾을 수 없어요").waitFor();
       assert.equal(reads.filter((r) => r.name === "person").length, readCount);
       assert.equal(await loading().count(), 0);
       result.invalidParamsEmpty = true;
       phase = "empty-credits";
       await p.goto(url(ids.empty));
       await ready(ids.empty);
-      await text("작품 활동 정보가 없습니다").waitFor();
+      await text("작품 활동 정보가 없어요").waitFor();
       assert.equal(await button("다시 시도").count(), 0);
       result.emptyCredits = true;
       phase = "initial-failure";
@@ -343,7 +343,7 @@ for (const width of [375, 768, 1440])
       await button("다시 시도").waitFor();
       await text("인물 정보를 불러오지 못했어요. 다시 시도해 주세요.").waitFor();
       assert.equal(await search().count(), 0);
-      assert.equal(await text("인물 정보를 찾을 수 없습니다").count(), 0);
+      assert.equal(await text("인물 정보를 찾을 수 없어요").count(), 0);
       assert.ok(personReads(ids.failure).length >= 1);
       await p.screenshot({
         path: path.join(artifacts, "failure-state-" + width + ".png"),
@@ -363,8 +363,8 @@ for (const width of [375, 768, 1440])
       phase = "null-api-is-error";
       await p.goto(url(ids.nullData));
       await button("다시 시도").waitFor();
-      await text("인물 상세 응답이 비어 있습니다").waitFor();
-      assert.equal(await text("인물 정보를 찾을 수 없습니다").count(), 0);
+      await text("인물 상세 응답이 비어 있어요").waitFor();
+      assert.equal(await text("인물 정보를 찾을 수 없어요").count(), 0);
       result.nullApiRemainsError = true;
       phase = "voice-direct";
       await p.goto(url(ids.voice, "voice_actor", "anilist"));

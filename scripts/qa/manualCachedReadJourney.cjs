@@ -8,6 +8,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const os = require("node:os");
+const featureSource = fs.readFileSync(path.join(__dirname, "../../src/constants/features.ts"), "utf8");
+const manualFeature = featureSource.match(/^export const MANUAL_CONTENT_ENABLED = (true|false);/m);
+assert.ok(manualFeature, "MANUAL_CONTENT_ENABLED must be an explicit boolean");
+const manualDisabled = manualFeature[1] === "false";
+const manualSkipReason = "117 결정으로 직접 등록이 꺼져 있어요";
 const { chromium } = require(process.env.SCENENOTE_PLAYWRIGHT_MODULE || "playwright");
 assert.ok(process.env.SCENENOTE_UI_WEB_ROOT, "Set an immutable synthetic static export");
 const webRoot = path.resolve(process.env.SCENENOTE_UI_WEB_ROOT);
@@ -25,6 +30,7 @@ const profiles = [{ width: 320, height: 640 }, { width: 390, height: 844 }, { wi
 let server, browser, base;
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2" };
 before(async () => {
+  if (manualDisabled) return;
   fs.mkdirSync(artifacts, { recursive: true }); assert.ok(fs.existsSync(path.join(webRoot, "index.html")));
   server = http.createServer((request, response) => {
     if (!["GET", "HEAD"].includes(request.method)) { response.writeHead(405).end(); return; }
@@ -133,7 +139,7 @@ async function fixture(profile, options = {}) {
 }
 function runCase(name, run, options = {}) {
   const profile = profiles.find(item => item.width === (options.width || 390));
-  test("125 " + mode + " " + name + " " + profile.width, { timeout: 45000 }, async () => {
+  test("125 " + mode + " " + name + " " + profile.width, { timeout: 45000, skip: manualDisabled ? manualSkipReason : false }, async () => {
     const report = { name, ...profile, mode, passed: false, guiOrCaptureUsed: false, operatingRequests: 0, realDatabaseRlsProof: false, clockAndFocus: "Public Playwright Clock and synthetic document visibilitychange, not OS focus or direct Query/hook injection" }; let f;
     try { f = await fixture(profile, options); await run(f, report); if (!options.allowSave) assert.deepEqual(f.writes, []); assert.deepEqual(f.fixtureErrors, []); assert.deepEqual(f.blocked, []); assert.deepEqual(f.pageErrors, []); assert.deepEqual(f.hydration, []); assert.deepEqual(f.dialogs, []); report.passed = true; }
     catch (error) { report.failure = { name: error.name, message: error.message, url: f?.page.url(), body: f ? (await f.page.locator("body").innerText().catch(() => "")).slice(0, 3000) : "" }; throw error; }

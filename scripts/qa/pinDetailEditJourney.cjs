@@ -40,10 +40,12 @@ const makePin=(id,owner,memo,episode=eid)=>({id,user_id:owner,content_id:cid,epi
 const basePins=[makePin(pinId,uid,oldMemo),makePin(uuid(42),userB.id,"B144 본인 메모",uuid(32)),makePin(uuid(43),uid,"CONTROL144 보존할 같은 시간 핀")];
 const library=[uid,userB.id].map((owner,i)=>({id:uuid(70+i),user_id:owner,content_id:cid,season_number:1,status:"watching",status_flags:["watching"],watch_count:0,manual_watched_season_number:1,manual_watched_episode_number:1,manual_progress_updated_at:"2026-01-01",first_watched_at:null,last_watched_at:null,added_at:"2026-01-01",updated_at:"2026-01-01",contents:content}));
 const PIN_SELECT="*,contents(*,content_genres(genres(name))),episodes(episode_number,title,seasons(season_number)),timeline_pin_tags(tag_id,tags(*))";
-async function fixture(report){
+async function fixture(report, { movieSpoiler = false } = {}){
+ const pinContent = movieSpoiler ? { ...content, content_type: "movie", has_seasons: false, episode_count: 1 } : content;
  const context=await browser.newContext({viewport:report.viewport,isMobile:report.viewport.width<500,hasTouch:report.viewport.width<500,reducedMotion:"reduce",serviceWorkers:"block"});
  await context.addInitScript(value=>{const key="qa144-selected-auth";if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(value));localStorage.setItem("sb-fixture-auth-token",localStorage.getItem(key));},session(user));
  let phase="setup",closing=false,detailAfterSave="normal",contextMode="normal",rpcMode="normal",saveCount=0;const pins=structuredClone(basePins),requests=[],blocked=[],fixtureErrors=[],pageErrors=[],hydration=[],cancellations=[],gates=[],dialogPlans=[],dialogResults=[];
+ if (movieSpoiler) Object.assign(pins.find(pin => pin.id === pinId), { episode_id: null, is_spoiler: true, emotion: null });
  const hold=(entry,kind)=>new Promise(resolve=>{entry.held=kind;const timer=setTimeout(()=>{fixtureErrors.push({phase,message:"Synthetic "+kind+" gate exceeded15s"});resolve();},15000);gates.push({owner:entry.actor,kind,release(){clearTimeout(timer);resolve();}});});
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url()),name=url.pathname,method=req.method();if(url.origin===base)return route.continue();if(url.origin!==api){blocked.push({origin:url.origin,name,method});return route.abort();}
@@ -56,13 +58,14 @@ async function fixture(report){
   try{
    assert.ok(actor,"Only synthetic A/B sessions permitted");
    if(name.endsWith("/auth/v1/user")){readOnly();data=actor;}
-   else if(name.endsWith("/contents")){readOnly();entry.kind="pin-context-content";assert.equal(eq("id"),cid);if(contextMode==="hold"&&phase==="save-context-held")await hold(entry,"context");data=shape(filtered([content]));}
+   else if(name.endsWith("/contents")){readOnly();entry.kind="pin-context-content";assert.equal(eq("id"),cid);if(contextMode==="hold"&&phase==="save-context-held")await hold(entry,"context");data=shape(filtered([pinContent]));}
    else if(name.endsWith("/episodes")){readOnly();entry.kind="pin-context-episode";data=shape(filtered(episodes));}
    else if(name.endsWith("/seasons")){readOnly();data=shape(filtered([season]));}
    else if(name.endsWith("/user_library_items")){readOnly();data=shape(filtered(library.filter(row=>row.user_id===actor.id)));}
+   else if(name.endsWith("/reviews")){readOnly();data=shape([]);}
    else if(name.endsWith("/timeline_pins")){
     readOnly();assert.equal(url.searchParams.get("select"),PIN_SELECT);entry.kind=eq("id")?"pin-detail-read":"pin-list-read";const selectedMode=saveCount>0&&entry.kind==="pin-detail-read"&&actor.id===uid?detailAfterSave:"normal";if(selectedMode.startsWith("hold"))await hold(entry,"detail");status=selectedMode.endsWith("error")?503:200;
-    data=status===503?{message:"합성 편집 후 핀 조회 실패"}:shape(filtered(pins.filter(pin=>pin.user_id===actor.id)).map(pin=>({...pin,contents:content,episodes:episodes.find(ep=>ep.id===pin.episode_id),timeline_pin_tags:pin.tags.map(tag=>({tag_id:tag.id,tags:tag}))})));entry.readPinIDs=status===200?filtered(pins.filter(pin=>pin.user_id===actor.id)).map(pin=>pin.id):null;
+    data=status===503?{message:"합성 편집 후 핀 조회 실패"}:shape(filtered(pins.filter(pin=>pin.user_id===actor.id)).map(pin=>({...pin,contents:pinContent,episodes:episodes.find(ep=>ep.id===pin.episode_id),timeline_pin_tags:pin.tags.map(tag=>({tag_id:tag.id,tags:tag}))})));entry.readPinIDs=status===200?filtered(pins.filter(pin=>pin.user_id===actor.id)).map(pin=>pin.id):null;
    }
    else if(name.endsWith("/tags")){readOnly();entry.kind="tag-read";data=shape([tag0,tag1].filter(tag=>tag.user_id===actor.id));}
    else if(name.endsWith("/profiles")){readOnly();data=shape([{id:actor.id,display_name:"합성 핀 편집 사용자",subscribed_otts:[],search_filters:{},created_at:"2026-01-01",updated_at:"2026-01-01"}]);}
@@ -77,7 +80,7 @@ async function fixture(report){
    entry.status=status;await route.fulfill({status,headers,...(method==="HEAD"?{}:{body:JSON.stringify(data)})});entry.delivered=true;
   }catch(error){if(closing||req.failure()?.errorText||/Target.*closed|already handled|invalid interception/i.test(error.message))cancellations.push({phase,name,method});else fixtureErrors.push({phase,name,method,message:error.message});if(!closing)await route.abort().catch(()=>{});}
  });
- const page=await context.newPage();page.setDefaultTimeout(8000);page.on("pageerror",e=>pageErrors.push(e.message));page.on("console",m=>{if(["error","warning"].includes(m.type())&&/hydrat|server rendered|#418/i.test(m.text()))hydration.push(m.text());});page.on("dialog",async d=>{const plan=dialogPlans.shift();if(plan===undefined){fixtureErrors.push({phase,message:"Unexpected "+d.type()});await d.dismiss();return;}assert.equal(d.type(),"confirm");assert.equal(d.message(),"작성한 내용을 버릴까요? 취소하면 계속 작성합니다.");if(plan)await d.accept();else await d.dismiss();dialogResults.push({phase,accepted:plan});});
+ const page=await context.newPage();page.setDefaultTimeout(8000);page.on("pageerror",e=>pageErrors.push(e.message));page.on("console",m=>{if(["error","warning"].includes(m.type())&&/hydrat|server rendered|#418/i.test(m.text()))hydration.push(m.text());});page.on("dialog",async d=>{const plan=dialogPlans.shift();if(plan===undefined){fixtureErrors.push({phase,message:"Unexpected "+d.type()});await d.dismiss();return;}assert.equal(d.type(),"confirm");assert.equal(d.message(),"작성한 내용을 버릴까요? 취소하면 계속 작성해요.");if(plan)await d.accept();else await d.dismiss();dialogResults.push({phase,accepted:plan});});
  return{page,requests,pins,blocked,fixtureErrors,pageErrors,hydration,phase(value){phase=value;},planDiscard(accept){dialogPlans.push(accept);},setAfterSaveDetailMode(value){detailAfterSave=value;},setContextMode(value){contextMode=value;},setRPCMode(value){rpcMode=value;},release(kind){for(let i=gates.length-1;i>=0;i--)if(!kind||gates[i].kind===kind)gates.splice(i,1)[0].release();},async switchAccount(actor){await page.evaluate(value=>{localStorage.setItem("qa144-selected-auth",JSON.stringify(value));localStorage.setItem("sb-fixture-auth-token",JSON.stringify(value));const channel=new BroadcastChannel("sb-fixture-auth-token");channel.postMessage({event:"SIGNED_IN",session:value});channel.close();},session(actor));},async close(){closing=true;this.release();report.final={requests,blocked,fixtureErrors,pageErrors,hydration,cancellations,dialogResults,pins:structuredClone(pins)};await context.close();}};
 }
 const memo=page=>visible(page.getByRole("textbox",{name:"메모",exact:true}));
@@ -85,7 +88,7 @@ const text=(page,value)=>visible(page.getByText(value,{exact:true}));
 async function snapshot(page){return page.evaluate(()=>{const shown=el=>{const b=el.getBoundingClientRect();return b.width>0&&b.height>0&&!el.closest('[aria-hidden="true"]');},field=[...document.querySelectorAll('[aria-label="메모"]')].find(shown),a=document.activeElement;return{url:location.pathname,text:document.body.innerText.slice(-6000),memo:field?.value??null,active:{tag:a?.tagName,name:a?.getAttribute("aria-label")||a?.textContent?.trim().slice(0,100),isBody:a===document.body},buttons:[...document.querySelectorAll('[role="button"]')].filter(shown).map(el=>({name:el.getAttribute("aria-label")||el.textContent.trim(),disabled:el.getAttribute("aria-disabled")})),overflow:{client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}};});}
 async function openPin(f,id=pinId){assert.equal((await f.page.goto(base+"/pins/"+id)).status(),200);await button(f.page,"핀 편집").waitFor();}
 async function editNew(f){await button(f.page,"핀 편집").click();await memo(f.page).waitFor();await memo(f.page).fill(newMemo);await button(f.page,tag0.name+" 삭제").click();await visible(f.page.getByRole("textbox",{name:"새 태그",exact:true})).fill(tag1.name);await button(f.page,"추가").click();}
-async function journey(name,width,fn){test(name+" "+width,{timeout:45000},async()=>{const report={name,width,mode,viewport:{width,height:width===320?640:width===390?844:900},completed:false,observedIssues:[]};reports.push(report);const f=await fixture(report);try{await fn(f,report);assert.deepEqual(f.blocked,[]);assert.deepEqual(f.fixtureErrors,[]);assert.deepEqual(f.pageErrors,[]);assert.deepEqual(f.hydration,[]);report.completed=true;}finally{await f.close();fs.writeFileSync(path.join(artifacts,name+"-"+width+".json"),JSON.stringify(report,null,2));}});}
+async function journey(name,width,fn,options){test(name+" "+width,{timeout:45000},async()=>{const report={name,width,mode,viewport:{width,height:width===320?640:width===390?844:900},completed:false,observedIssues:[]};reports.push(report);const f=await fixture(report,options);try{await fn(f,report);assert.deepEqual(f.blocked,[]);assert.deepEqual(f.fixtureErrors,[]);assert.deepEqual(f.pageErrors,[]);assert.deepEqual(f.hydration,[]);report.completed=true;}finally{await f.close();fs.writeFileSync(path.join(artifacts,name+"-"+width+".json"),JSON.stringify(report,null,2));}});}
 for(const width of widths)journey("saved-edit-remains-visible-when-detail-refetch-fails",width,async(f,r)=>{
  await openPin(f);r.initial=await snapshot(f.page);await editNew(f);f.phase("save-edit-and-hold-invalidated-detail-read");f.setAfterSaveDetailMode("hold-error");await button(f.page,"저장").click();await until(()=>f.requests.some(req=>req.kind==="pin-edit-rpc"&&req.status===200&&req.delivered),"Edit RPC200 missing");await until(()=>f.requests.some(req=>req.kind==="pin-detail-read"&&req.held==="detail"),"Invalidated single-pin read was not held");await button(f.page,"핀 편집").waitFor();r.detailWhileReadHeld=await snapshot(f.page);r.heldHasNewMemo=await text(f.page,newMemo).count();r.heldHasOldMemo=await text(f.page,oldMemo).count();assert.equal(f.pins.find(pin=>pin.id===pinId).memo,newMemo);assert.deepEqual(f.pins.find(pin=>pin.id===pinId).tags.map(tag=>tag.name),[tag1.name]);if(mode==="candidate")assert.equal(r.heldHasNewMemo,1,"Confirmed edit response must be shown before a slow read completes");else if(r.heldHasOldMemo)r.observedIssues.push("RPC committed new memo/tag but detail still shows old cached values while refetch waits");f.setAfterSaveDetailMode("error");f.release("detail");await until(()=>f.requests.filter(req=>req.kind==="pin-detail-read"&&req.status===503&&req.delivered).length===8,"Installed read retry budget not completed");await button(f.page,"핀 편집").click();await memo(f.page).waitFor();r.reopenedAfterReadFailure=await snapshot(f.page);r.reopenedTagNew=await button(f.page,tag1.name+" 삭제").count();r.reopenedTagOld=await button(f.page,tag0.name+" 삭제").count();if(mode==="candidate"){assert.equal(r.reopenedAfterReadFailure.memo,newMemo);assert.equal(r.reopenedTagNew,1);assert.equal(r.reopenedTagOld,0);}else if(r.reopenedAfterReadFailure.memo===oldMemo)r.observedIssues.push("Reopening edit after a failed read initializes the previous memo/tag instead of the committed edit");assert.equal(f.requests.filter(req=>req.kind==="pin-edit-rpc").length,1);assert.equal(f.pins.find(pin=>pin.id===uuid(43)).memo,"CONTROL144 보존할 같은 시간 핀");
 });
@@ -113,3 +116,30 @@ journey("edited-spoiler-stays-masked-after-save-and-refresh",390,async(f,r)=>{
 journey("explicit-empty-memo-and-tags-preserve-pin-time-and-id",390,async(f,r)=>{
  await openPin(f);await button(f.page,"핀 편집").click();await memo(f.page).waitFor();await memo(f.page).fill("");await button(f.page,tag0.name+" 삭제").click();f.phase("explicit-clear-memo-tags");await button(f.page,"저장").click();await button(f.page,"핀 편집").waitFor();await text(f.page,"메모 없음").waitFor();r.cleared=await snapshot(f.page);assert.equal(await text(f.page,"#"+tag0.name).count(),0);const writes=f.requests.filter(req=>req.kind==="pin-edit-rpc");assert.equal(writes.length,1);assert.equal(writes[0].body.p_memo,null);assert.deepEqual(writes[0].body.p_tag_names,[]);const pin=f.pins.find(pin=>pin.id===pinId);assert.equal(pin.timestamp_seconds,23);assert.equal(pin.episode_id,eid);assert.equal(pin.content_id,cid);assert.equal(pin.memo,null);await f.page.reload();await button(f.page,"핀 편집").waitFor();await text(f.page,"메모 없음").waitFor();assert.equal(f.requests.filter(req=>req.kind==="pin-edit-rpc").length,1);assert.equal(f.pins.find(pin=>pin.id===uuid(43)).memo,"CONTROL144 보존할 같은 시간 핀");
 });
+
+
+// 157 T-15 / E-16: the title is available even when a movie pin's memo is masked.
+for (const movieSpoiler of [false, true]) {
+  journey("157 T-15 pin-title-opens-content-" + (movieSpoiler ? "movie-spoiler" : "episode"), 390, async (f, r) => {
+    await openPin(f);
+    const title = button(f.page, content.title_primary + " 상세 보기");
+    r.before = { titleButtons: await title.count(), emptyEmotion: await text(f.page, "감정 · 없음").count() };
+    assert.deepEqual(r.before, { titleButtons: 1, emptyEmotion: 0 });
+    assert.ok((await title.boundingBox()).height >= 44);
+    if (movieSpoiler) {
+      assert.equal(await text(f.page, oldMemo).count(), 0);
+      await button(f.page, "스포일러 포함 · 보기").waitFor();
+    }
+    await title.focus();
+    await title.press("Enter");
+    await f.page.waitForURL(url => url.pathname === "/content/" + cid);
+    await text(f.page, content.title_original).waitFor();
+    await f.page.goBack();
+    await f.page.waitForURL(url => url.pathname === "/pins/" + pinId);
+    await title.waitFor();
+    if (movieSpoiler) {
+      await button(f.page, "스포일러 포함 · 보기").waitFor();
+      assert.equal(await text(f.page, oldMemo).count(), 0);
+    }
+  }, { movieSpoiler });
+}

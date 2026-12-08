@@ -95,7 +95,7 @@ const progressRows = [
   progress(contents[5], 1, 3, '2026-11-26T12:00:00Z'), progress(contents[5], 1, 7, '2026-11-26T12:00:00Z'),
   progress(contents[7], 1, 2, '2026-11-26T12:00:00Z'), progress(contents[0], 1, 5, '2026-11-27T12:00:00Z', uidB)
 ];
-function displayTitle(row) { return row.contents.title_primary + (row.season_number == null ? '' : ' 시즌 ' + row.season_number + ' · 시즌 ' + row.season_number); }
+function displayTitle(row) { return row.contents.title_primary; } // 현재 기준(155 카드 이름): Kitsu는 시즌 등록에도 저장된 제목을 쓴다.
 const expectedLabel = (s, n) => `시즌 ${s} · ${n}화까지 시청`;
 const byLabel = (p, text) => p.locator('[aria-label=' + JSON.stringify('마지막 시청: ' + text) + ']');
 const button = (p, name) => p.getByRole('button', { name, exact: true });
@@ -176,6 +176,11 @@ async function search(f, query) {
   for (let n = 0; n < 4; n++) await settle(f.page);
 }
 async function card(f, row) {
+  if (row.season_number != null) { // 현재 기준(155 카드 이름): 두 시즌 등록의 표시 제목이 같다.
+    const nextEpisode = row.season_number === 1 ? 3 : 10; // 현재 기준(155 카드 이름): 합성 기록의 이어보기 회차로 등록을 구분한다.
+    const resume = f.page.getByRole('button', { name: new RegExp('Kitsu 10화 중 .*다음은 ' + nextEpisode + '화예요') }); // 현재 기준(155 카드 이름): 해당 등록의 이어보기 버튼.
+    return button(resume.locator('..'), displayTitle(row) + ', Kitsu 상세 보기'); // 현재 기준(155 카드 이름): 같은 카드 안의 상세 버튼.
+  } // 현재 기준(155 카드 이름): 작품 전체 등록은 아래에서 제목으로 찾는다.
   const title = f.page.getByText(displayTitle(row), { exact: true }).filter({ visible: true }).first();
   await title.waitFor();
   return title.locator('xpath=ancestor::*[@role="button"][1]');
@@ -260,8 +265,10 @@ test('lastwatched111 actual episode checkbox invalidates current card 390', { ti
     await openLibrary(f, 'detail'); await expectCard(f, libraryRows[0], expectedLabel(1, 2));
     let documentRequests = 0; f.page.on('request', request => { if (request.isNavigationRequest() && request.resourceType() === 'document') documentRequests++; });
     f.phase = 'actual-continue-entry';
-    await button(f.page, '최근 비교 작품 20화 중 19화까지 시청했습니다. 다음은 20화입니다.').click();
+    await button(f.page, '최근 비교 작품, Kitsu 20화 중 19화까지 시청했어요. 다음은 20화예요.').click();
     await f.page.waitForURL(url => url.pathname === '/content/' + contents[0].id + '/episodes');
+    await button(f.page, '시즌 1').click(); // 현재 기준(157 시즌 선택): 다음 회차로 열린 목록에서 검사할 시즌 1을 선택한다.
+    await f.page.getByTestId('episode-screen-heading').filter({ hasText: '시즌 1' }).waitFor(); // 현재 기준(157 시즌 선택): 시즌 전환 뒤 6화를 찾는다.
     const check = f.page.getByRole('checkbox', { name: '6화 시청 완료', exact: true }); await check.waitFor(); assert.equal(await check.isChecked(), false);
     f.phase = 'actual-episode-six-check';
     const saved = f.page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/user_episode_progress') && response.request().method() === 'POST');

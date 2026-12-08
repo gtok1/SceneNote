@@ -308,7 +308,7 @@ if (caseGroup !== "boundaries") for (const profile of profiles) test(`105 ${reco
       assert.equal(f.pins.filter(pin => pin.id === saved.id).length, 1);
       const card = p.getByRole("button", { name: new RegExp(escapeRegex("105-raw-memo-" + profile.width)) }); await card.waitFor(); await tap(card);
       const savedReload = await p.reload(); assert.equal(savedReload.status(), 200);
-      await visibleText(p, "시즌 1 · 2화 · 14:32").waitFor(); await visibleText(p, savedMemo).waitFor();
+      await visibleText(p, "2화 · 14:32").waitFor(); await visibleText(p, savedMemo).waitFor();
       setPhase("successful-save-clears-create-recovery");
       await p.goto(base + "/pins/new?contentId=" + cid + "&episodeId=" + episode2Id); await timeField(p).waitFor(); await settle(p);
       result.afterSuccessNewForm = await inputSnapshot(p);

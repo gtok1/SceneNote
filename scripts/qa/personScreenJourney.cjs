@@ -40,13 +40,14 @@ function libraryRow(work, status, index) { const c = content(work, index); retur
 async function fixture(report, options = {}) {
   const context = await browser.newContext({ viewport: report.viewport, isMobile: report.viewport.width < 500, hasTouch: report.viewport.width < 500, reducedMotion: "reduce", serviceWorkers: "block" });
   await context.addInitScript(value => localStorage.setItem("sb-fixture-auth-token", JSON.stringify(value)), auth);
+  let favorite160 = options.nameSync?.favorite;
   let credits = options.credits || works, libraryError = Boolean(options.libraryError), libraryHold = false, rows = structuredClone(options.rows || []), phase = "setup", closing = false;
   const requests = [], blocked = [], fixtureErrors = [], pageErrors = [], hydration = [], cancellations = [], gates = [], heldIds = new Set(options.heldIds || []), addCalls = [], deleteCalls = [], createdRowIds = new Set(), addFailures = new Map(Object.entries(options.addFailures || {}));
   await context.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url()), name = url.pathname, method = req.method();
     if (url.origin === base) return route.continue();
     if (url.origin !== api) { blocked.push({ origin: url.origin, pathname: name }); return route.abort(); }
-    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,HEAD,POST,OPTIONS", "access-control-expose-headers": "content-range,retry-after", "retry-after": "0", "content-type": "application/json" };
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,HEAD,POST,PATCH,OPTIONS", "access-control-expose-headers": "content-range,retry-after", "retry-after": "0", "content-type": "application/json" };
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers });
     const body = req.postData() ? req.postDataJSON() : undefined, entry = { phase, name, method, body, at: Date.now(), status: null, held: false, delivered: false }; requests.push(entry);
     const single = (req.headers().accept || "").includes("pgrst.object"), shape = data => single ? data[0] ?? null : data;
@@ -58,6 +59,21 @@ async function fixture(report, options = {}) {
       else if (name.endsWith("/functions/v1/get-person-detail")) {
         assert.equal(method, "POST"); assert.equal(body.source, "tmdb"); assert.equal(body.external_id, personId); assert.equal(body.category, "actor"); entry.kind = "person";
         data = { source: "tmdb", external_id: personId, category: "actor", name: "합성 배우133 긴 한국어 이름", original_name: "Synthetic Actor133", native_name: null, profile_url: null, birthday: null, age: null, birthplace: null, biography: "격리된 로컬 합성 배우입니다.", credits: structuredClone(credits) }; entry.creditIdentities = credits.map(identity);
+        if (options.nameSync) {
+          Object.assign(data, { name: favorite160.name, original_name: favorite160.original_name,
+            name_ko: options.nameSync.detailName, name_ko_source: "kana" });
+          if (options.nameSync.detailError) { status = 503; data = { message: "합성 인물 조회 실패" }; }
+        }
+      } else if (name.endsWith("/favorite_people") && options.nameSync) {
+        if (method === "PATCH") {
+          entry.kind = "name-sync";
+          assert.equal(url.searchParams.get("id"), "eq." + favorite160.id);
+          assert.equal(url.searchParams.get("or"), "(name_ko_source.is.null,name_ko_source.in.(kana,romaji))");
+          assert.deepEqual(Object.keys(body).sort(), ["name_ko", "name_ko_checked_at", "name_ko_source"]);
+          assert.ok(Number.isFinite(Date.parse(body.name_ko_checked_at)));
+          if (options.nameSync.writeError) { status = 503; data = { message: "합성 이름 저장 실패" }; }
+          else { favorite160 = { ...favorite160, ...body }; data = []; }
+        } else { readOnly(); data = shape([favorite160]); }
       } else if (name.endsWith("/functions/v1/add-to-library")) {
         assert.equal(method, "POST"); assert.ok(options.allowAdd); assert.equal(body.api_source, "tmdb"); assert.ok(["movie", "tv"].includes(body.media_type)); assert.deepEqual(body.watch_statuses, [body.watch_status]); assert.ok(["completed", "watching", "wishlist"].includes(body.watch_status)); assert.ok(Object.keys(body).every(k => ["api_source", "external_id", "media_type", "watch_status", "watch_statuses"].includes(k)));
         const work = credits.find(c => c.external_id === body.external_id && (c.content_type === "movie" ? "movie" : "tv") === body.media_type); assert.ok(work); entry.kind = "add"; addCalls.push(entry);
@@ -141,4 +157,54 @@ define("cached-library-read-failure-recovery", { credits: [works[0], works[1]], 
   if (!r.warningVisible || !r.retryVisible || !r.failed.A.disabled) r.observedIssues.push("Cached library read failure keeps old content without a clear read-only recovery or write guard");
   if (mode === "candidate") { assert.equal(r.warningVisible, true); assert.equal(r.retryVisible, true); assert.equal(r.failed.A.disabled, true); assert.equal(r.failed.B.disabled, true); await trustedTap(f.page, statusButton(f, works[1])); assert.equal(f.addCalls.length, 1); f.setLibraryError(false); await retry.focus(); await retry.press("Enter"); await until(async () => f.requests.some(x => x.kind === "library" && x.delivered && x.rowIds?.length === 2) && !(await statusSnapshot(f, works[0])).disabled, "Cached read retry did not recover"); r.recovered = { A: await statusSnapshot(f, works[0]), B: await statusSnapshot(f, works[1]), query: await query.inputValue() }; assert.match(r.recovered.A.text, /봤어요/); assert.match(r.recovered.B.text, /보는 중/); assert.equal(r.recovered.query, "P133-"); assert.equal(f.addCalls.length, 1); assert.equal(f.deleteCalls.length, 1); assert.equal(f.serverRows().length, 2); }
 }, true);
+
+define("158 single-status", { credits: [works[0], works[1]], rows: [libraryRow(works[0], "completed", 1)] }, async (f, r) => {
+  await openPerson(f);
+  const saved = button(f.page, works[0].title + " 감상 상태 변경");
+  await saved.waitFor();
+  const row = saved.locator("..");
+  const detail = row.getByRole("button").filter({ hasText: works[0].title });
+  const unsaved = button(f.page, works[1].title + " 감상 상태 추가");
+  await unsaved.waitFor();
+  r.saved = {
+    occurrences: ((await row.innerText()).match(/봤어요/g) || []).length,
+    buttonOccurrences: ((await saved.innerText()).match(/봤어요/g) || []).length,
+    linkName: await detail.getAttribute("aria-label")
+  };
+  assert.equal(r.saved.occurrences, 1);
+  assert.equal(r.saved.buttonOccurrences, 1);
+  assert.match(r.saved.linkName ?? "", /, 봤어요$/);
+  assert.match(await unsaved.innerText(), /작품 추가/);
+}, true);
+
 fs.mkdirSync(artifacts, { recursive: true }); fs.writeFileSync(path.join(artifacts, "registered-cases.json"), JSON.stringify({ mode, registeredCases }, null, 2));
+
+for (const variant of ["success", "user", "empty", "detail503", "write503"]) {
+  define("160 detail-name-sync " + variant, { nameSync: {
+    favorite: { id: uuid(777), user_id: uid, source: "tmdb", external_id: personId, category: "actor",
+      name: "長瀬智也", original_name: "長瀬智也", name_ko: variant === "user" ? "직접 입력" : null,
+      name_ko_source: variant === "user" ? "user" : null, profile_url: null, known_for: [],
+      name_ko_checked_at: new Date().toISOString(), created_at: "2026-11-28", updated_at: "2026-11-28" },
+    detailName: variant === "empty" ? null : "합성 표기",
+    detailError: variant === "detail503", writeError: variant === "write503"
+  } }, async f => {
+    const writes = () => f.requests.filter(entry => entry.kind === "name-sync");
+    await f.page.goto(base + `/people/tmdb:${personId}?source=tmdb&externalId=${personId}&category=actor`);
+    await until(() => f.requests.some(entry => entry.kind === "person" && entry.delivered), "Person response missing");
+    if (["success", "write503"].includes(variant)) {
+      await until(() => writes().some(entry => entry.delivered), "Detail name did not sync");
+      assert.equal(writes()[0].body.name_ko, "합성 표기");
+      assert.equal(writes()[0].body.name_ko_source, "kana");
+    }
+    await pause(500);
+    const count = variant === "success" || variant === "write503" ? 1 : 0;
+    assert.equal(writes().length, count);
+    assert.equal(await f.page.getByRole("alert").count(), 0);
+    if (variant === "success") {
+      await f.page.reload();
+      await button(f.page, "인물 정보 다시 불러오기").waitFor();
+      await pause(500);
+      assert.equal(writes().length, 1);
+    }
+  }, true);
+}

@@ -2,6 +2,8 @@
 /* global __dirname */
 // Headless Chromium, loopback, no screenshots/video/trace/OS input or real services.
 const { test, before, after } = require("node:test");
+require("tsx/cjs");
+const { createLibraryCardDisplay, createLibraryDisplayTitle, withLibraryRegistrationLabels } = require("../../src/utils/seasonDisplay.ts");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -301,7 +303,15 @@ async function verifyLibraryAndReload(f, report, target = catalogue[1], season =
   const p = f.page, row = f.rows.find(item => item.content_id === target.contentId && item.season_number === season);
   assert.ok(row); const beforeWrites = f.adds.length;
   await tap(p.getByRole("button", { name: /목록으로$/ })); await p.waitForURL(url => url.pathname === "/library");
-  const libraryTitle = target.title_primary + (season === null ? "" : " 시즌 " + season);
+  const fixtureItems = f.rows.filter(item => item.user_id === row.user_id).map(item => ({
+    ...item.contents, library_item_id: item.id, season_number: item.season_number
+  }));
+  const cardItem = withLibraryRegistrationLabels(fixtureItems).find(item => item.library_item_id === row.id);
+  assert.ok(cardItem);
+  const libraryTitle = createLibraryCardDisplay({
+    ...cardItem,
+    title_primary: createLibraryDisplayTitle(cardItem, null)
+  }).accessibilityTitle;
   // Exact accessible identity; exclude the image-only sibling by its empty text.
   const exactCard = p.getByRole("button", { name: libraryTitle + " 상세 보기", exact: true }).filter({ hasText: target.title_primary }).first();
   await exactCard.waitFor();

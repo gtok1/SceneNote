@@ -127,7 +127,8 @@ define('pending-write-stale-read-reentry-latest-selection',{},async(f,r)=>{
   // This first candidate assertion gives the immutable old product a state-based red, before new Retry controls are required.
   if(mode==='candidate'){
     assert.equal(r.tvingAfterStaleRead,true,'Pending Tving choice must survive stale observer re-entry');assert.equal(r.readsAfterReentry,0,'Pending controller should defer real HTTP reads');
-    const readBefore=f.requests.filter(q=>q.kind==='ott-read').length;await button(f.page,retryName).focus();await button(f.page,retryName).press('Enter');await settle(f.page);r.pendingManualRead=await snapshot(f.page);assert.equal(await checked(f.page,'티빙'),true);assert.equal(f.requests.filter(q=>q.kind==='ott-read').length,readBefore);assert.equal(f.requests.filter(q=>q.kind==='ott-write').length,1);
+    assert.equal(await button(f.page,retryName).count(),0);assert.equal(await checked(f.page,'티빙'),true);
+    assert.equal(f.requests.filter(q=>q.kind==='ott-read').length,beforeRead);assert.equal(f.requests.filter(q=>q.kind==='ott-write').length,1);
   }
   f.phase('disney-latest-intent');await checkbox(f.page,'디즈니+').click();await until(()=>checked(f.page,'디즈니+'),'Disney checkbox did not paint current desired selection');r.afterDisney=await snapshot(f.page);
   if(mode==='candidate'){assert.equal(await checked(f.page,'티빙'),true);assert.equal(f.requests.filter(q=>q.kind==='ott-write').length,1);}
@@ -161,8 +162,8 @@ if(mode==='candidate'){
 }
 
 // docs/137 T-1 cached-read failure: preserve the original 12 cases verbatim above.
-if(mode==='candidate') define('cached-read-error-hides-chips-and-recovers-focus',{},async(f,r)=>{
-  await openSettings(f);await checkbox(f.page,'넷플릭스').waitFor();assert.equal(await checked(f.page,'넷플릭스'),true);r.cached=await snapshot(f.page);r.originalStored=f.stored();
+if(mode==='candidate') define('cached-read-error-hides-chips-and-recovers-focus',{readMode:'error'},async(f,r)=>{
+  await openSettings(f);await button(f.page,retryName).waitFor({timeout:12000});f.phase('prepare-recovery-control');f.setReadMode('normal');await button(f.page,retryName).press('Enter');await checkbox(f.page,'넷플릭스').waitFor();assert.equal(await checked(f.page,'넷플릭스'),true);r.cached=await snapshot(f.page);r.originalStored=f.stored();
   const retry=button(f.page,retryName),node=await retry.elementHandle();r.retryGeometry=await retry.boundingBox();f.setReadMode('hold');f.phase('cached-manual-read-held-then-error');await retry.focus();await retry.press('Enter');
   await until(()=>f.requests.some(q=>q.kind==='ott-read'&&q.phase==='cached-manual-read-held-then-error'&&q.held&&!q.delivered),'Cached manual read did not hold');r.cachedHeld=await snapshot(f.page);expectFocus(r.cachedHeld);await expectSameFocus(node);assert.equal(await checked(f.page,'넷플릭스'),true);assert.equal(await retry.getAttribute('aria-busy'),'true');
   await retry.press('Enter');await retry.press('Enter');assert.equal(f.requests.filter(q=>q.kind==='ott-read'&&q.phase==='cached-manual-read-held-then-error').length,1);

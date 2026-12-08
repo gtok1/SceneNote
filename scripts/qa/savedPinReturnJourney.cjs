@@ -283,7 +283,7 @@ if (caseGroup !== "edges") for (const profile of profiles) {
     else if (profile.width === 1440) await cta(p).evaluate(el => { el.click(); el.click(); });
     else await tap(cta(p));
     await p.waitForURL(url => url.pathname === "/pins/" + savedId);
-    await visibleText(p, memo).waitFor(); await visibleText(p, "시즌 1 · 2화 · 14:32").waitFor();
+    await visibleText(p, memo).waitFor(); await visibleText(p, "2화 · 14:32").waitFor();
     const heading = p.locator("#saved-pin-result-" + savedId); await heading.waitFor();
     await p.waitForFunction(id => document.activeElement?.id === "saved-pin-result-" + id, savedId);
     assert.equal(await heading.getAttribute("role"), "heading"); assert.equal(await heading.getAttribute("tabindex"), "-1");
@@ -331,7 +331,7 @@ if (savedPinMode === "candidate" && caseGroup !== "core") {
     const p = f.page; await enterCreate(f); await fillValid(f, "106-missing-detail"); await saveStatus(f, 200);
     await p.waitForURL(url => url.pathname === "/content/" + cid + "/pins"); await cta(p).waitFor();
     const id = f.attempts[0].args.p_pin_id; f.setDetailMode("missing"); await tap(cta(p));
-    await p.waitForURL(url => url.pathname === "/pins/" + id); await visibleText(p, "핀을 찾을 수 없습니다").waitFor();
+    await p.waitForURL(url => url.pathname === "/pins/" + id); await visibleText(p, "핀을 찾을 수 없어요").waitFor();
     assert.equal(await button(p, "핀 편집").count(), 0); assert.equal(await visibleText(p, "106-missing-detail").count(), 0); assert.equal(f.attempts.length, 1);
     await tap(button(p, "핀 목록으로")); await p.waitForURL(url => url.pathname === "/pins"); assert.equal(f.attempts.length, 1);
   });

@@ -559,7 +559,7 @@ for(const width of [320,390,1440]) {
 runCase("scoped date names preserve order validation year-only dates and the selected season write target",390,async(f,result)=>{
  const page=f.page;await openReview113(f);const [firstMonth,firstDay,lastMonth,lastDay]=dateInputs115(page);
  await tap(button(page,firstYearName113));const year=page.getByRole("dialog",{name:"연도 선택",exact:true});await year.waitFor();await activeYearModal113(year);await year.getByRole("button",{name:"2026년",exact:true}).click();await year.waitFor({state:"hidden"});
- await tap(button(page,"감상 저장"));await page.getByText("처음 본 시기가 마지막 본 시기보다 늦을 수 없습니다.",{exact:true}).waitFor();assert.equal(f.dateWrites.length,0);assert.equal(f.reviewWrites.length,0);
+ await tap(button(page,"감상 저장"));await page.getByText("처음 본 시기가 마지막 본 시기보다 늦을 수 없어요.",{exact:true}).waitFor();assert.equal(f.dateWrites.length,0);assert.equal(f.reviewWrites.length,0);
  await tap(button(page,"처음 본 시기 연도, 2026년"));await year.waitFor();await activeYearModal113(year);await year.getByRole("button",{name:"2024년",exact:true}).click();await year.waitFor({state:"hidden"});
  for(const field of [firstMonth,firstDay,lastMonth,lastDay]) await field.fill("");
  await tap(button(page,"감상 저장"));await page.getByText("내 감상을 저장했어요.",{exact:true}).waitFor();

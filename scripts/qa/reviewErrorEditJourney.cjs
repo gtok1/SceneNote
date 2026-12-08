@@ -204,7 +204,7 @@ if (mode === "candidate") {
     await p.reload(); await editableReview(p); await assertDraft(p, 7, memo, initialReview.body); report.relatedRawEditWasNotTreatedAsValidationSuccess = true; report.originalRawValueRestoredTheOldError = true;
   });
   runCase("first-date and range feedback retain their own date scope until related raw inputs change", async (f, report) => {
-    const p = f.page, firstError = "처음 본 시기의 월은 1부터 12까지 입력해 주세요.", rangeError = "처음 본 시기가 마지막 본 시기보다 늦을 수 없습니다.";
+    const p = f.page, firstError = "처음 본 시기의 월은 1부터 12까지 입력해 주세요.", rangeError = "처음 본 시기가 마지막 본 시기보다 늦을 수 없어요.";
     await openReview(f); await button(p, "처음 본 시기 연도, 2025년").waitFor(); await textbox(p, "처음 본 시기 월 입력").fill("13"); await tap(button(p, "감상 저장")); await awaitFailure(p, firstError);
     await textbox(p, "마지막 본 시기 월 입력").fill("07"); await p.getByText(firstError, { exact: true }).waitFor(); assert.deepEqual(f.writeOrder, []);
     await textbox(p, "처음 본 시기 월 입력").fill("08"); await assertHidden(p, firstError); assert.equal(await p.getByText(rangeError, { exact: true }).count(), 0); await tap(button(p, "감상 저장")); await awaitFailure(p, rangeError); assert.deepEqual(f.writeOrder, []);

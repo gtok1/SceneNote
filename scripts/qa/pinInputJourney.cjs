@@ -277,6 +277,24 @@ async function visibleBox(page, locator, interactive = false) {
   }
   return { box, viewport };
 }
+
+test("159 placeholder-color 390", async () => {
+  const f = await fixture(390);
+  try {
+    await f.page.goto(base + "/pins/new?contentId=" + aid);
+    const time = f.page.getByRole("textbox", { name: "시간", exact: true });
+    await time.waitFor();
+    assert.equal(await time.inputValue(), "");
+    assert.equal(await time.getAttribute("placeholder"), "00:00");
+    const hintColor = await time.evaluate(input => getComputedStyle(input, "::placeholder").color);
+    assert.equal(hintColor, "rgb(156, 163, 175)");
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(f.blocked, []);
+  } finally {
+    await f.close();
+  }
+});
+
 for (const width of [320, 375, 390, 768, 1440])
   test(`pin input clear/next/save ${width}`, { timeout: 90000 }, async () => {
     const f = await fixture(width),

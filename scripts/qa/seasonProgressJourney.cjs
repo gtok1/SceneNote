@@ -300,8 +300,10 @@ const press = async (p, el) => {
 };
 const visible = (p, text) => p.getByText(text, { exact: true }).filter({ visible: true });
 const progressCard = (p) => visible(p, "시청 진행").locator("../..");
-const itemTitle = (season) => (season === null ? title : title + " 시즌 " + season);
-const itemButton = (p, season) => button(p, itemTitle(season) + " 상세 보기").first();
+const itemAccessibleTitle = (season) => season === null
+  ? title + ", 작품 전체 · 직접 등록"
+  : title + " 시즌 " + season + ", 시즌 " + season + " · 직접 등록";
+const itemButton = (p, season) => button(p, itemAccessibleTitle(season) + " 상세 보기").first();
 async function library(p) {
   await p.goto(base + "/library?status=watching");
   await itemButton(p, null).waitFor();
@@ -409,6 +411,10 @@ for (const width of [360, 390, 1440]) {
       f.setPhase("whole-season-selection");
       await press(p, p.getByRole("button", { name: /에피소드 보기$/ }).first());
       await p.getByRole("checkbox", { name: "1화 시청 완료", exact: true }).waitFor();
+      await p.getByRole("button", { name: /^1화 S2 1/ }).waitFor(); // 현재 기준(157 시즌 선택): 다음 회차가 있는 시즌 2로 진입한다.
+      await seasonChecks(p, 3); // 현재 기준(157 시즌 선택): 처음 열린 시즌 2에서는 3화까지 시청했다.
+      await press(p, button(p, "시즌 1")); // 현재 기준(157 시즌 선택): 10화까지 시청한 시즌 1을 직접 연다.
+      await p.getByRole("button", { name: /^1화 S1 1/ }).waitFor(); // 현재 기준(157 시즌 선택): 시즌 1의 회차가 표시된 뒤 체크 상태를 읽는다.
       await seasonChecks(p, 10);
       await press(p, button(p, "시즌 2"));
       await p.getByRole("button", { name: /^1화 S2 1/ }).waitFor();
@@ -496,7 +502,7 @@ for (const width of [360, 390, 1440]) {
         await library(p);
         await press(
           p,
-          button(p, itemTitle(2) + " 시청 위치가 설정되지 않았습니다. 시청 위치를 설정해 주세요.")
+          button(p, itemAccessibleTitle(2) + " 시청 위치가 설정되지 않았어요. 시청 위치를 설정해 주세요.")
         );
         const dialog = p.getByRole("dialog", { name: "시청 위치 편집", exact: true });
         await dialog.waitFor();
@@ -532,7 +538,7 @@ for (const width of [360, 390, 1440]) {
         await press(p, button(p, "뒤로"));
         await press(
           p,
-          button(p, itemTitle(2) + " 시청 위치가 설정되지 않았습니다. 시청 위치를 설정해 주세요.")
+          button(p, itemAccessibleTitle(2) + " 시청 위치가 설정되지 않았어요. 시청 위치를 설정해 주세요.")
         );
         await dialog.waitFor();
         f.setPhase("full-season-suggestion");

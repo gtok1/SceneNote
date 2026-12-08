@@ -45,7 +45,7 @@ async function fixture(report, options = {}) {
     const req = route.request(), url = new URL(req.url()), name = url.pathname, method = req.method();
     if (url.origin === base) return route.continue();
     if (url.origin !== api) { blocked.push({ origin: url.origin, pathname: name }); return route.abort(); }
-    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,HEAD,POST,DELETE,OPTIONS", "access-control-expose-headers": "content-range,retry-after", "retry-after": "0", "content-type": "application/json" };
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,HEAD,POST,PATCH,DELETE,OPTIONS", "access-control-expose-headers": "content-range,retry-after", "retry-after": "0", "content-type": "application/json" };
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers });
     const auth = req.headers().authorization, actor = auth === "Bearer " + tokenFor(userA) ? userA : auth === "Bearer " + tokenFor(userB) ? userB : null;
     const body = req.postData() ? req.postDataJSON() : undefined, entry = { phase, name, method, actor: actor?.id ?? null, tokenAlias: actor?.id === userB.id ? "B" : actor?.id === userA.id ? "A" : "unknown", body, at: Date.now(), status: null, delivered: false }; requests.push(entry);
@@ -67,13 +67,27 @@ async function fixture(report, options = {}) {
             data = structuredClone(row); entry.savedRowId = row.id; entry.savedOwner = row.user_id; }
         } else if (method === "DELETE") {
           entry.kind = "favorite-delete"; deletes.push(entry); assert.ok(options.allowDelete); assert.equal(actor.id, userA.id); const id = url.searchParams.get("id")?.replace(/^eq\./, ""); const target = rows.find(row => row.id === id && row.user_id === actor.id); assert.ok(target); assert.ok((options.allowedDeleteKeys || [key(people[0])]).includes(key(target))); entry.targetId = id; entry.targetKey = key(target); if (deleteFailures > 0) { deleteFailures--; status = 503; data = { message: "합성 좋아하는 인물 빼기 실패" }; } else { rows = rows.filter(row => row !== target); data = []; }
+        } else if (method === "PATCH" && options.backfill) {
+          entry.kind = "backfill-write";
+          const row = rows.find(row => row.user_id === actor.id && "eq." + row.id === url.searchParams.get("id"));
+          assert.ok(row);
+          assert.equal(url.searchParams.get("or"), "(name_ko_source.is.null,name_ko_source.in.(kana,romaji))");
+          assert.ok(Number.isFinite(Date.parse(body.name_ko_checked_at)));
+          Object.assign(row, body);
+          data = [];
         } else throw new Error("Only explicit favorite GET/POST/DELETE are allowed; no background PATCH");
       } else if (name.endsWith("/functions/v1/search-person-content")) {
         assert.equal(method, "POST"); assert.equal(typeof body.query, "string"); assert.ok(["all", "actor", "voice_actor"].includes(body.category)); entry.kind = "search"; const hits = [newPerson, ...people.slice(0, 5)].filter(p => body.category === "all" || p.category === body.category); data = { people: hits, results: [], failedSources: [], query: body.query };
+      } else if (name.endsWith("/functions/v1/resolve-person-names") && options.backfill) {
+        entry.kind = "backfill-read";
+        data = { results: options.rows.map((person, index) => ({
+          source: person.source, external_id: person.external_id, name_ko: index === 0 ? "합성 이름" : null,
+          name_ko_source: index === 0 ? "kana" : null, ...(index === 0 ? {} : { failed: true })
+        })).filter(result => body.people.some(person => key(result) === key(person))) };
       } else if (name.endsWith("/functions/v1/classify-people")) {
         assert.equal(method, "POST"); assert.ok(Array.isArray(body.people)); entry.kind = "classify-read"; data = { results: body.people.map(p => { const hit = [newPerson, ...people].find(r => r.external_id === p.external_id); assert.ok(hit); return { external_id: p.external_id, category: hit.category }; }) };
       } else if (name.endsWith("/functions/v1/get-person-detail")) {
-        assert.equal(method, "POST"); const p = [newPerson, ...people].find(p => p.source === body.source && p.external_id === body.external_id); assert.ok(p); assert.equal(body.category, p.category); data = { ...p, birthday: null, age: null, birthplace: null, biography: "인물 탭 왕복용 합성 공개 정보", credits: [] };
+        assert.equal(method, "POST"); const p = [...rows, newPerson, ...people].find(p => p.source === body.source && p.external_id === body.external_id); assert.ok(p); assert.equal(body.category, p.category); data = { ...p, birthday: null, age: null, birthplace: null, biography: "인물 탭 왕복용 합성 공개 정보", credits: [] };
       } else { readOnly(); data = shape([]); headers["content-range"] = "0-0/0"; }
       entry.status = status; await route.fulfill({ status, headers, body: JSON.stringify(data) }); entry.delivered = true;
     } catch (error) { if (closing || req.failure()?.errorText || /Target.*closed|already handled|invalid interception/i.test(error.message)) cancellations.push({ name, message: error.message }); else fixtureErrors.push({ phase, name, method, message: error.message }); if (!closing) await route.abort().catch(() => {}); }
@@ -91,7 +105,7 @@ async function trustedTap(page, target) { await target.scrollIntoViewIfNeeded();
 async function retryFavorites(f, expectedRows) { const retry = button(f.page, "좋아하는 인물 다시 불러오기"); await retry.waitFor(); const start = f.reads.length; f.phase("explicit-read-retry"); f.setReadError(false); await retry.focus(); await retry.press("Enter"); await until(() => f.reads.slice(start).some(x => x.delivered && x.status === 200 && x.rowIds?.length === expectedRows), "Explicit read retry did not deliver the exact owner rows"); await settle(f.page); await pause(50); return { focused: await retry.evaluate(el => document.activeElement === el), reads: f.reads.slice(start).map(x => ({ actor: x.actor, status: x.status, rowIds: x.rowIds })) }; }
 const profiles = [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 1440, height: 900 }].filter(p => !process.env.SCENENOTE_PEOPLE_WIDTHS ? mode === "candidate" || p.width === 390 : process.env.SCENENOTE_PEOPLE_WIDTHS.split(",").map(Number).includes(p.width));
 const registeredCases = [];
-function define(name, options, run, only390 = false) { for (const profile of profiles.filter(p => !only390 || p.width === 390)) { registeredCases.push({ name, width: profile.width }); test(`${mode} ${name} ${profile.width}`, { timeout: 45000 }, async () => { const r = { name, mode, viewport: profile, observedIssues: [] }; reports.push(r); let f; try { f = await fixture(r, options); await run(f, r); r.layout = await f.page.evaluate(() => ({ width: innerWidth, documentWidth: document.documentElement.scrollWidth, horizontalOverflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) })); assert.deepEqual(f.fixtureErrors, []); assert.deepEqual(f.blocked, []); assert.deepEqual(f.pageErrors, []); assert.deepEqual(f.hydration, []); r.completed = true; } catch (error) { r.completed = false; r.error = { message: error.message, stack: error.stack }; if (f) r.failureDOM = await dom(f.page).catch(() => null); throw error; } finally { await f?.close(); fs.writeFileSync(path.join(artifacts, `${mode}-${name}-${profile.width}.json`), JSON.stringify(r, null, 2)); } }); } }
+function define(name, options, run, only390 = false, selectedProfiles = profiles) { for (const profile of selectedProfiles.filter(p => !only390 || p.width === 390)) { registeredCases.push({ name, width: profile.width }); test(`${mode} ${name} ${profile.width}`, { timeout: 45000 }, async () => { const r = { name, mode, viewport: profile, observedIssues: [] }; reports.push(r); let f; try { f = await fixture(r, options); await run(f, r); r.layout = await f.page.evaluate(() => ({ width: innerWidth, documentWidth: document.documentElement.scrollWidth, horizontalOverflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) })); assert.deepEqual(f.fixtureErrors, []); assert.deepEqual(f.blocked, []); assert.deepEqual(f.pageErrors, []); assert.deepEqual(f.hydration, []); r.completed = true; } catch (error) { r.completed = false; r.error = { message: error.message, stack: error.stack }; if (f) r.failureDOM = await dom(f.page).catch(() => null); throw error; } finally { await f?.close(); fs.writeFileSync(path.join(artifacts, `${mode}-${name}-${profile.width}.json`), JSON.stringify(r, null, 2)); } }); } }
 define("cached-favorites-stale-read-failure", { rows: people.map(p => favorite(p)) }, async (f, r) => {
   await f.page.clock.install(); await openPeople(f); await search(f); await button(f.page, "배우").click(); await until(() => f.requests.some(x => x.kind === "search" && x.body.category === "actor" && x.delivered), "Actor classification search missing"); r.before = { dom: await dom(f.page), remove: await actionSnapshot(removeButton(f, people[0])), query: await input(f.page).inputValue(), category: await button(f.page, "배우").getAttribute("aria-pressed") };
   f.phase("virtual61s-visibility-refetch-503"); f.setReadError(true); await f.page.clock.fastForward(61000); await f.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))); await until(() => f.reads.filter(x => x.status === 503 && x.delivered).length >= 4, "First SDK favorites read attempts did not finish"); await f.page.clock.runFor(1200); await until(() => f.reads.filter(x => x.status === 503 && x.delivered).length >= 8, "Stale favorites GET did not exhaust installed read retries"); await pause(150); r.after = { dom: await dom(f.page), remove: await actionSnapshot(removeButton(f, people[0])), query: await input(f.page).inputValue(), category: await button(f.page, "배우").getAttribute("aria-pressed") }; r.retryVisible = await button(f.page, "다시 시도").isVisible().catch(() => false); assert.equal(r.after.query, r.before.query); assert.equal(r.after.category, r.before.category); assert.equal(f.serverRows().length, people.length); assert.equal(f.creates.length, 0); assert.equal(f.deletes.length, 0); if (!r.after.remove.present) r.observedIssues.push("Cached favorite grid disappears after stale read failure while search and classification remain");
@@ -119,3 +133,40 @@ if (mode === "candidate") define("same-owner-delete-ack-read-failure-undo", { ro
   await openPeople(f); const original = f.serverRows().find(row => key(row) === key(people[0])), survivor = f.serverRows().find(row => key(row) === key(people[1])); f.setReadError(true); await removeButton(f, people[0]).click(); await until(() => f.deletes.length === 1 && f.deletes[0].delivered && f.reads.filter(x => x.status === 503 && x.delivered).length >= 8, "Confirmed delete/read failure missing"); const undo = button(f.page, "되돌리기"); await undo.waitFor(); r.afterDeleteAck = { removed: await actionSnapshot(removeButton(f, people[0])), survivor: await actionSnapshot(removeButton(f, people[1])), originalId: original.id, rows: f.serverRows().map(row => ({ id: row.id, owner: row.user_id, key: key(row) })) }; assert.equal(r.afterDeleteAck.removed.present, false); assert.equal(r.afterDeleteAck.survivor.present, true); assert.equal(f.serverRows().length, 1); await undo.click(); await until(() => f.creates.length === 1 && f.creates[0].delivered, "Same-owner known delete undo did not submit"); await removeButton(f, people[0]).waitFor(); r.afterUndo = { restored: await actionSnapshot(removeButton(f, people[0])), rowId: f.creates[0].savedRowId, actor: f.creates[0].actor, owner: f.creates[0].body.user_id, rows: f.serverRows().map(row => ({ id: row.id, owner: row.user_id, key: key(row) })) }; assert.equal(r.afterUndo.actor, userA.id); assert.equal(r.afterUndo.owner, userA.id); assert.equal(f.serverRows().length, 2); assert.equal(f.serverRows().find(row => key(row) === key(people[1]))?.id, survivor.id); assert.ok(!f.serverRows().some(row => row.id === original.id)); await until(() => f.reads.filter(x => x.status === 503 && x.delivered).length >= 16, "Undo read failure did not finish"); r.readRecovery = await retryFavorites(f, 2); r.recovered = { restored: await actionSnapshot(removeButton(f, people[0])), survivor: await actionSnapshot(removeButton(f, people[1])) }; assert.equal(r.recovered.restored.present, true); assert.equal(r.recovered.restored.disabled, false); assert.equal(r.recovered.survivor.present, true); assert.equal(f.creates.length, 1); assert.equal(f.deletes.length, 1); assert.equal(f.serverRows().filter(row => row.user_id === userB.id).length, 0); assert.equal(f.serverRows().find(row => key(row) === key(people[0]))?.id, r.afterUndo.rowId);
 }, true);
 fs.mkdirSync(artifacts, { recursive: true }); fs.writeFileSync(path.join(artifacts, "registered-cases.json"), JSON.stringify({ mode, registeredCases }, null, 2));
+
+const japanese160 = people.slice(0, 5).map((person, index) => ({
+  ...favorite(person), name: ["長瀬智也", "松本潤", "堺雅人", "花江夏樹", "山田孝之"][index],
+  original_name: null, name_ko: null, name_ko_source: null, name_ko_checked_at: new Date().toISOString()
+}));
+define("160 missing-name-link", { rows: [...japanese160, ...people.slice(5, 7).map(person => favorite(person))] }, async f => {
+  await openPeople(f);
+  await visible(f.page.getByText("한글 이름이 없는 인물 5명은 인물 상세에서 이름을 넣을 수 있어요.", { exact: true })).waitFor();
+  const links = visible(f.page.getByRole("button", { name: / 한글 이름 넣기$/ }));
+  assert.deepEqual(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label"))),
+    japanese160.slice(0, 3).map(row => row.name + " 한글 이름 넣기"));
+  assert.equal(await visible(f.page.getByText("외 2명", { exact: true })).count(), 1);
+  await links.first().click();
+  await f.page.waitForURL(url => url.pathname === "/people/tmdb:" + japanese160[0].external_id);
+  await f.page.goBack();
+  await links.first().waitFor();
+  assert.equal(await links.count(), 3);
+  assert.equal(f.requests.filter(entry => entry.name.endsWith("/resolve-person-names")).length, 0);
+}, false, profiles.filter(profile => profile.width !== 320));
+
+define("160 backfill-failed", { backfill: true, rows: japanese160.slice(0, 2).map(row => ({ ...row, name_ko_checked_at: null })) }, async f => {
+  const writes = () => f.requests.filter(entry => entry.kind === "backfill-write");
+  const reads = () => f.requests.filter(entry => entry.kind === "backfill-read");
+  await openPeople(f);
+  await visible(f.page.getByText(/長瀬智也.*합성 이름/)).first().waitFor();
+  assert.equal(writes().length, 1);
+  assert.equal(writes()[0].body.name_ko, "합성 이름");
+  assert.equal(f.serverRows()[1].name_ko_checked_at, null);
+  await pause(2000);
+  assert.equal(writes().length, 1);
+  assert.ok(reads().length <= 2);
+  const before = reads().length;
+  await f.page.reload();
+  await until(() => reads().length > before && reads().at(-1).delivered, "Failed name was not retried on reload");
+  assert.deepEqual(reads().at(-1).body.people.map(person => person.external_id), [japanese160[1].external_id]);
+  assert.equal(writes().length, 1);
+}, true);

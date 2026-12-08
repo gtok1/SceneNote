@@ -446,7 +446,7 @@ if (returnMode === "candidate" && (caseGroup === "all" || caseGroup === "edges")
       f.setPhase("account-B-detail");
       await f.switchAccount("B");
       // Source-confirmed EmptyState text; wait for the B lookup, not just a clock tick.
-      await visibleText(p, "핀을 찾을 수 없습니다").waitFor();
+      await visibleText(p, "핀을 찾을 수 없어요").waitFor();
       assert.ok(f.reads.some(read => read.phase === "account-B-detail" && read.actor === "B" &&
         read.pathname?.endsWith("/timeline_pins")), "B must actually perform its own synthetic pin lookup");
       assert.equal(await visibleText(p, pin.memo).count(), 0, "B must not see A's detail body");

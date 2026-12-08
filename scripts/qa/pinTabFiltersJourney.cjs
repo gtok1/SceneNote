@@ -84,6 +84,7 @@ async function fixture(report, options = {}) {
       else if (name.endsWith("/functions/v1/get-watch-providers")) { assert.equal(method, "POST"); assert.ok([...rawLibrary, ...rawLibraryB].some(row => row.contents.source_api === body.api_source && row.contents.source_id === body.external_id)); entry.kind = "providers-read"; data = { lookup_version: 2, requested_season_number: body.season_number ?? null, provider_scope: null, external_source: body.api_source, external_id: body.external_id, region: "KR", providers: { flatrate: [], free: [], rent: [], buy: [] }, link: null, updated_at: "2026-11-28" }; }
       else if (name.endsWith("/library_shares")) { readOnly(); assert.equal(url.searchParams.get("owner_user_id"), "eq." + actor.id); data = shape([]); }
       else { readOnly(); data = shape([]); if (method === "HEAD") count(0); }
+      if (options.pinDelay && ["all-pins-read", "tagged-pins-read"].includes(entry.kind)) await pause(options.pinDelay);
       entry.status = status; await route.fulfill({ status, headers, body: method === "HEAD" ? "" : JSON.stringify(data) }); entry.delivered = true;
     } catch (error) { if (closing || req.failure()?.errorText || /Target.*closed|already handled|invalid interception/i.test(error.message)) cancellations.push({ name, message: error.message }); else fixtureErrors.push({ phase, name, method, message: error.message }); if (!closing) await route.abort().catch(() => {}); }
   });
@@ -134,3 +135,48 @@ if(mode==='candidate'){
   await openPins(f);await searchInput(f.page).fill('A전용');await openPanel(f);await button(f.page,'액션').click();await isTagError(f.page).waitFor();f.phase('hidden-pending-tags');f.setTagsMode('hold');await button(f.page,'태그 다시 시도').focus();await button(f.page,'태그 다시 시도').press('Enter');await until(()=>f.requests.some(x=>x.kind==='tags-read'&&x.phase==='hidden-pending-tags'&&x.held),'Hidden tags retry not held');await button(f.page,'프로필로 이동').click();await f.page.waitForURL(u=>u.pathname==='/profile');r.away=await snapshot(f.page);f.setTagsMode('normal');f.releaseTags();await until(()=>f.requests.some(x=>x.kind==='tags-read'&&x.phase==='hidden-pending-tags'&&x.status===200&&x.delivered),'Hidden tags response not complete');await settle(f.page);r.awayAfterResponse=await snapshot(f.page);assert.notEqual(r.awayAfterResponse.active.name,'태그');await button(f.page,'핀으로 이동').click();await f.page.waitForURL(u=>u.pathname==='/pins');await searchInput(f.page).waitFor();r.returned=await snapshot(f.page);assert.equal(r.returned.query,'A전용');assert.equal(selected(r.returned,'액션'),true);await button(f.page,'#A전용태그').waitFor();
  },true);
 }
+
+
+// 157 T-16 / E-18: observe each rendered count, including the first paint before hydration.
+define("157 T-16 pending-and-cached-pin-counts", { pinDelay: 1000 }, async (f, r) => {
+  await f.page.clock.install();
+  await f.page.addInitScript(() => {
+    window.firstPinCounts = new Set();
+    const observer = new MutationObserver(() => {
+      const body = document.body;
+      if (!body) return;
+      const lines = body.innerText.split(/\r?\n/);
+      for (const label of ["핀 0개", "전체 0"]) {
+        if (lines.includes(label)) window.firstPinCounts.add(label);
+      }
+    });
+    observer.observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await f.page.goto(base + "/pins");
+  await until(() => f.requests.some(req => req.kind === "all-pins-read" && !req.delivered), "First pin response must be pending");
+  const liveResult = f.page.locator('[aria-live="polite"]').filter({ visible: true }).filter({ hasNot: f.page.locator("*") });
+  const pendingChip = button(f.page.locator('[aria-label="감정 필터"]'), "전체");
+  r.pending = { unnumbered: await pendingChip.count(), zeroLabels: await f.page.evaluate(() => [...window.firstPinCounts]) };
+  const summary = visible(f.page.getByText("핀 3개", { exact: true }));
+  await summary.waitFor();
+  assert.equal(await summary.getAttribute("aria-live"), "polite");
+  r.zeroLabels = await f.page.evaluate(() => [...window.firstPinCounts]);
+  assert.deepEqual(r.zeroLabels, []);
+  assert.equal(r.pending.unnumbered, 1);
+
+  await openPanel(f);
+  await button(f.page, "#A전용태그").click();
+  await until(() => f.requests.some(req => req.kind === "tagged-pins-read" && !req.delivered), "First tag response must be pending");
+  assert.equal(await pendingChip.count(), 1);
+  assert.equal(await liveResult.filter({ hasText: /개 중/ }).count(), 0);
+  const taggedResult = visible(f.page.getByText("3개 중 2개", { exact: true }));
+  await taggedResult.waitFor();
+  f.phase("background-pin-refetch");
+  await f.page.clock.fastForward(31000);
+  await f.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await until(() => f.requests.some(req => req.phase === "background-pin-refetch" && req.kind === "tagged-pins-read" && !req.delivered), "Cached tag refetch must be pending");
+  assert.equal(await taggedResult.count(), 1);
+  assert.equal(await button(f.page, "전체 2개").count(), 1);
+  await until(() => f.requests.some(req => req.phase === "background-pin-refetch" && req.kind === "tagged-pins-read" && req.delivered), "Cached tag refetch did not finish");
+  assert.equal(await taggedResult.count(), 1);
+}, true);

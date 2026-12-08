@@ -116,8 +116,8 @@ function assertRecentPinRows(loading, loaded) {
 }
 const requestedWidths = process.env.SCENENOTE_HOME_WIDTHS?.split(",").map(Number);
 const widths = requestedWidths || (mode === "baseline" ? [390] : [320, 390, 1440]);
-function define(name, options, run, only390 = false) {
-  for (const width of widths.filter(width => !only390 || width === 390)) {
+function define(name, options, run, only390 = false, selectedWidths = widths) {
+  for (const width of selectedWidths.filter(width => !only390 || width === 390)) {
     test(`${mode} ${name} ${width}`, { timeout: 45000 }, async () => {
       const r = { name, mode, viewport: { width, height: width === 320 ? 640 : width === 390 ? 844 : 900 }, observedIssues: [] }; reports.push(r); let f;
       try {
@@ -135,6 +135,13 @@ const coldError = mode === "candidate" ? "최근 핀을 불러오지 못했어�
 const cachedError = mode === "candidate" ? "최신 핀을 불러오지 못했어요. 이전에 불러온 핀을 표시해요." : coldError;
 function assertRetryFocused(snapshot) { assert.equal(snapshot.active.name, retryName); assert.equal(snapshot.active.isBody, false); }
 async function retryGeometry(retry) { const b = await retry.boundingBox(); assert.ok(b); return { ...b, min44: b.width >= 44 && b.height >= 44 }; }
+async function failRecentReadBeforeRetry(f) {
+  f.phase("prepare-recovery-control");
+  f.setPinReadMode("error");
+  await f.page.clock.fastForward(31000);
+  await f.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await button(f.page, retryName).waitFor({ timeout: 12000 });
+}
 async function expectSameRetry(handle) { assert.equal(await handle.evaluate(el => el.isConnected && document.activeElement === el), true); }
 
 define("first-paused-pin-read-is-not-empty", {}, async (f, r) => {
@@ -203,9 +210,12 @@ define("initial-held-pin-read-and-cached-refresh", { pinReadMode: "hold" }, asyn
 
 if (mode === "candidate") {
   define("true-empty-and-cached-empty-failure", { emptyPins: true }, async (f, r) => {
-    await openHome(f); await visible(f.page.getByText("첫 장면을 핀으로 남겨보세요", { exact: true })).waitFor(); await waitLibrary(f);
+    await f.page.clock.install(); await openHome(f); await visible(f.page.getByText("첫 장면을 핀으로 남겨보세요", { exact: true })).waitFor(); await waitLibrary(f);
     r.loadedEmpty = await homeSnapshot(f.page); assert.equal(r.loadedEmpty.hasEmptyIntroduction, true); assert.equal(r.loadedEmpty.recentHeadingCount, 1);
+    await failRecentReadBeforeRetry(f);
     f.phase("cached-empty-read-failure"); f.setPinReadMode("error"); const retry = button(f.page, retryName); await retry.focus(); await retry.press("Enter");
+    await until(() => f.requests.filter(entry => entry.phase === "cached-empty-read-failure" && entry.kind === "pin-list" && entry.status === 503 && entry.delivered).length >= 8, "Explicit failed read did not finish");
+    await until(async () => await retry.getAttribute("aria-busy") !== "true", "Failed read is still active");
     await visible(f.page.getByText(cachedError, { exact: true })).waitFor(); r.cachedEmptyError = await homeSnapshot(f.page);
     assert.equal(r.cachedEmptyError.hasEmptyIntroduction, false); assertRetryFocused(r.cachedEmptyError); await visible(f.page.getByText("이전에 불러온 핀이 없어요.", { exact: true })).waitFor();
     f.phase("empty-recovery"); f.setPinReadMode("normal"); await retry.press("Enter"); await visible(f.page.getByText("첫 장면을 핀으로 남겨보세요", { exact: true })).waitFor();
@@ -228,15 +238,67 @@ if (mode === "candidate") {
     assert.deepEqual(f.requests.filter(x => x.kind === "pin-detail" && x.status === 200).map(x => x.pinIds[0]), [pinRows[0].id, pinRows[1].id]);
   }, true);
   define("account-boundary-held-read-a-b-a", {}, async (f, r) => {
-    await openHome(f); await visible(f.page.getByText("H136-PIN-1 일반 메모", { exact: true })).waitFor();
+    await f.page.clock.install(); await openHome(f); await visible(f.page.getByText("H136-PIN-1 일반 메모", { exact: true })).waitFor();
+    await failRecentReadBeforeRetry(f);
     f.phase("A-held-before-account-change"); f.setPinReadMode("hold"); await button(f.page, retryName).focus(); await button(f.page, retryName).press("Enter");
     await until(() => f.requests.some(x => x.phase === "A-held-before-account-change" && x.kind === "pin-list" && x.held && !x.delivered), "A manual read not held");
     f.setPinReadMode("normal"); f.phase("sdk-switch-to-B"); await f.switchAccount(userB);
     await until(() => f.requests.some(x => x.phase === "sdk-switch-to-B" && x.kind === "pin-list" && x.actor === userB.id && x.status === 200 && x.delivered), "B pin list not delivered through SDK account event");
     await visible(f.page.getByText("첫 장면을 핀으로 남겨보세요", { exact: true })).waitFor(); r.B = await homeSnapshot(f.page); assert.equal(r.B.memo1InText, false); assert.equal(r.B.spoilerSecretInText, false);
+    await failRecentReadBeforeRetry(f);
+    f.setPinReadMode("normal");
     f.phase("B-retry-before-old-A-delivery"); await button(f.page, retryName).focus(); await button(f.page, retryName).press("Enter");
     await until(() => f.requests.some(x => x.phase === "B-retry-before-old-A-delivery" && x.kind === "pin-list" && x.actor === userB.id && x.status === 200 && x.delivered), "B retry incorrectly retained old owner lock");
     f.releasePins(); await settle(f.page); r.BAfterAResponse = await homeSnapshot(f.page); assert.equal(r.BAfterAResponse.memo1InText, false); assert.equal(r.BAfterAResponse.hasEmptyIntroduction, true);
     f.phase("sdk-return-to-A"); await f.switchAccount(user); await visible(f.page.getByText("H136-PIN-1 일반 메모", { exact: true })).waitFor(); r.AAgain = await homeSnapshot(f.page); assert.equal(r.AAgain.spoilerSecretInText, false);
   }, true);
 }
+
+define("160 home-order-retry", {}, async (f, r) => {
+  const recent = button(f.page, "최근 핀 다시 불러오기");
+  const continuation = button(f.page, "이어보기 다시 불러오기");
+  const title = text => visible(f.page.getByText(text, { exact: true })).first();
+  await openHome(f);
+  await title("H136 이어보기 합성 작품").waitFor();
+  await title("H136 곧 방영 합성 작품").waitFor();
+  await title("H136-PIN-1 일반 메모").waitFor();
+  const y = async locator => (await locator.boundingBox()).y;
+  assert.ok(await y(title("이어보기")) < await y(title("최근 핀")));
+  assert.ok(await y(title("최근 핀")) < await y(title("곧 방영 시작")));
+  assert.equal(await recent.count(), 0);
+  assert.equal(await continuation.count(), 0);
+  const pinsTab = button(f.page, "핀으로 이동");
+  const card = title("H136 이어보기 합성 작품").locator('xpath=ancestor::*[@role="button"][1]');
+  r.firstFold = { card: await y(card), tab: await y(pinsTab) };
+  assert.ok(r.firstFold.card < r.firstFold.tab);
+  f.setPinReadMode("error");
+  await f.page.reload();
+  await recent.waitFor({ timeout: 15000 });
+  assert.equal(await recent.count(), 1);
+  assert.equal(await continuation.count(), 0);
+  f.setPinReadMode("hold");
+  const handle = await recent.elementHandle();
+  await recent.focus();
+  await recent.press("Enter");
+  await until(() => f.requests.some(entry => entry.kind === "pin-list" && entry.held), "Pin recovery was not held");
+  f.setPinReadMode("normal");
+  f.releasePins();
+  await title("H136-PIN-1 일반 메모").waitFor();
+  await expectSameRetry(handle);
+  assert.notEqual(await recent.getAttribute("aria-busy"), "true");
+  await pinsTab.click();
+  await button(f.page, "홈으로 이동").click();
+  await title("H136-PIN-1 일반 메모").waitFor();
+  assert.equal(await recent.count(), 0);
+  assert.equal(await continuation.count(), 0);
+}, false, widths.filter(width => width !== 320));
+
+define("160 home-order-retry empty continue watching", { libraryRows: [] }, async f => {
+  await openHome(f);
+  const empty = visible(f.page.getByText("보는 중인 작품이 없어요", { exact: true }));
+  const pins = visible(f.page.getByText("최근 핀", { exact: true }));
+  await empty.waitFor();
+  assert.ok((await empty.boundingBox()).y < (await pins.boundingBox()).y);
+  assert.equal(await button(f.page, "이어보기 다시 불러오기").count(), 0);
+  assert.equal(await button(f.page, "최근 핀 다시 불러오기").count(), 0);
+}, true);

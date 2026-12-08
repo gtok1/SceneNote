@@ -4,6 +4,7 @@
 // See docs/103_library_search_return_fixes_spec.md, section 13.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
+const { Buffer } = require("node:buffer");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
@@ -369,6 +370,25 @@ async function openAnchor104(f, anchor) {
     control: await target.evaluate(n => ({ text: (n.textContent || "").trim().slice(0, 80), box: { top: n.getBoundingClientRect().top, height: n.getBoundingClientRect().height } })) });
   await act(f, target); await readyDetail104(f, anchor.contentId);
 }
+
+// A tall gallery poster can fill the viewport before its sole named detail button.
+async function revealDetailAction(f) {
+  const firstDetail = f.page.getByRole("button", { name: / 상세 보기$/ }).first();
+  let previous;
+  let stableSamples = 0;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const anchor = await visibleAnchor(f);
+    if (anchor && anchor.itemId === previous?.itemId && anchor.relativeY === previous.relativeY) {
+      if (++stableSamples === 3) return anchor;
+    } else {
+      stableSamples = 0;
+    }
+    if (!anchor) await firstDetail.evaluate(node => node.scrollIntoView({ block: "center" }));
+    previous = anchor;
+    await f.page.waitForTimeout(50);
+  }
+  assert.fail("No visible library detail button settled before departure");
+}
 async function readyLibrary104(f, query) {
   await f.page.waitForURL(url => url.pathname === "/library");
   await search(f.page).waitFor();
@@ -455,7 +475,7 @@ async function tokenSafety104(f) {
     let replay;
     try {
       await start(c); await chooseSort(c); await waitResults(c, ""); await fill(c, "합성 복원 A");
-      const anchor = await visibleAnchor(c); assert.ok(anchor); await openAnchor104(c, anchor);
+      const anchor = await revealDetailAction(c); assert.ok(anchor); await openAnchor104(c, anchor);
       const realURL = new URL(c.page.url()), token = realURL.searchParams.get("libraryReturn");
       check104(c, mutation + " actual UI departure token", typeof token === "string" && token.startsWith("r-"), token, "opaque r- token from actual library card");
       assert.ok(token, "Candidate must expose a departure token before exercising its safety boundary");
@@ -512,7 +532,7 @@ async function compoundHistory104(f) {
   await start(f); await chooseSort(f); await waitResults(f, "");
   const origin = await deep(f, f.profile.mobile ? 2200 : 500); f.result.origin = origin;
   await fill(f, "합성 복원 A");
-  const selected = await visibleAnchor(f); assert.ok(selected);
+  const selected = await revealDetailAction(f); assert.ok(selected);
   await openAnchor104(f, selected); await act(f, button(f.page, "뒤로")); await readyLibrary104(f);
   await openAnchor104(f, selected); await f.page.goBack({ waitUntil: "domcontentloaded" }); await readyLibrary104(f);
   await f.page.goForward({ waitUntil: "domcontentloaded" }); await readyDetail104(f, selected.contentId);
@@ -524,7 +544,7 @@ async function compoundHistory104(f) {
 async function accountOwner104(f) {
   await start(f); await chooseSort(f); await waitResults(f, "");
   await deep(f, f.profile.mobile ? 1800 : 400); await fill(f, "합성 복원 A");
-  const selected = await visibleAnchor(f); assert.ok(selected); await openAnchor104(f, selected);
+  const selected = await revealDetailAction(f); assert.ok(selected); await openAnchor104(f, selected);
   await shot104(f, "account A departure detail");
   f.phase = "synthetic SDK visibility recovery to B";
   const bRead = f.page.waitForResponse(response => response.url().includes("/user_library_items") &&
@@ -596,3 +616,289 @@ for (const profile of profiles104) for (const scenario of scenarios104) test("ex
       f.result.lastObservation = await shot104(f, "failure observation").catch(() => null); throw error;
     } finally { f.closing = true; reports.push(f.result); write104(); await f.context.close(); }
   });
+
+const posterProfiles = [...profiles104, { name: "fold portrait", mobile: true, width: 768, height: 960 }];
+const posterUrl = "https://image.tmdb.org/t/p/w500/scenenote-qa.png";
+const thumbnailPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4L2AAAANRAUAX5QvAAAAAAElFTkSuQmCC", "base64");
+const posterPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEklEQVR4nGP4L2AgkHCBAYUCAE7eB34woDMYAAAAAElFTkSuQmCC", "base64");
+
+async function openPoster(f, trigger) {
+  await act(f, trigger);
+  const dialog = f.page.getByRole("dialog", { name: "포스터 확대", exact: true });
+  await dialog.waitFor();
+  const image = dialog.locator("img");
+  await image.evaluate(img => img.decode());
+  assert.deepEqual(await image.evaluate(img => [img.naturalWidth, img.naturalHeight]), [2, 3]);
+  const box = await dialog.boundingBox();
+  assert.ok(box && box.width >= f.profile.width - 1 && box.height >= f.profile.height - 1,
+    "The viewer must use the full viewport");
+  assert.equal(await image.evaluate(img => getComputedStyle(img).objectFit), "contain");
+  return dialog;
+}
+
+async function verifyPosterFileActions(f, dialog) {
+  const downloadEvent = f.page.waitForEvent("download");
+  await act(f, dialog.getByRole("button", { name: "이미지 다운로드", exact: true }));
+  const download = await downloadEvent;
+  assert.match(download.suggestedFilename(), /\.png$/i);
+  assert.deepEqual(fs.readFileSync(await download.path()), posterPng);
+  await act(f, dialog.getByRole("button", { name: "이미지만 공유", exact: true }));
+  await f.page.waitForFunction(() => window.sharedPoster !== undefined);
+  const payload = await f.page.evaluate(() => window.sharedPoster);
+  assert.equal(payload.count, 1);
+  assert.equal(payload.type, "image/png");
+  assert.deepEqual(Buffer.from(payload.bytes), posterPng);
+  assert.equal(payload.text, undefined);
+  assert.equal(payload.url, undefined);
+}
+
+for (const profile of posterProfiles) for (const view of ["갤러리", "자세히"]) test("158 card-single-detail-name / poster viewer / " + profile.width + " / " + view, async () => {
+  const f = await fixture(profile, false);
+  const consoleErrors = [];
+  f.page.on("console", message => {
+    if (message.type() === "error" || /hydration (failed|mismatch)/i.test(message.text())) consoleErrors.push(message.text());
+  });
+  // Keep one series with a continue action ahead of two movies in latest-release order.
+  f.rows = [1, 2, 0].map((index, order) => {
+    const row = structuredClone(records[index]);
+    row.contents.air_year = 2026 - order;
+    row.contents.air_date = row.contents.air_year + "-01-01";
+    row.contents.poster_url = order === 0 ? posterUrl : null;
+    row.watch_count = order === 0 ? 1 : 0;
+    return row;
+  });
+  try {
+    await f.context.route("https://image.tmdb.org/t/p/*/scenenote-qa.png", route => route.fulfill({
+      contentType: "image/png", headers: { "access-control-allow-origin": "*" },
+      body: route.request().url() === posterUrl ? thumbnailPng : posterPng
+    }));
+    const canShareFile = view === "갤러리";
+    await f.context.addInitScript(canShareFile => {
+      Object.defineProperty(navigator, "canShare", { configurable: true,
+        value: data => canShareFile && data.files?.length === 1 && data.files[0] instanceof File });
+      Object.defineProperty(navigator, "share", { configurable: true, value: async data => {
+        const file = data.files[0];
+        window.sharedPoster = { count: data.files.length, type: file.type,
+          bytes: Array.from(new Uint8Array(await file.arrayBuffer())), text: data.text, url: data.url };
+      } });
+    }, canShareFile);
+    await start(f);
+    await act(f, button(f.page, new RegExp(view + "(?: 보기)?$")));
+    const details = f.page.getByRole("button", { name: / 상세 보기$/ });
+    await details.first().waitFor();
+    assert.deepEqual(await details.evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label"))),
+      f.rows.map(labelOf), view + " must expose one named detail action per card");
+    const first = details.nth(0);
+    const continueAction = button(f.page, f.rows[0].contents.title_primary + " 시청 위치가 설정되지 않았어요. 시청 위치를 설정해 주세요.");
+    assert.ok(await continueAction.isVisible());
+    const posterName = f.rows[0].contents.title_primary + " 포스터 확대";
+    const poster = f.page.getByRole("button", { name: posterName, exact: true }).filter({ visible: true });
+    assert.equal(await f.page.getByRole("button", { name: / 포스터 확대$/ }).count(), 1,
+      "Only cards with images expose a poster button");
+    await poster.focus();
+    for (const next of [first, continueAction, details.nth(1), details.nth(2)]) {
+      await f.page.keyboard.press("Tab");
+      assert.ok(await next.evaluate(node => node === document.activeElement), view + " Tab order");
+    }
+    assert.match(await first.innerText(), /시청 1회/);
+    assert.doesNotMatch(await f.page.locator("body").innerText(), /시청 0회/);
+
+    const libraryUrl = f.page.url();
+    const dialog = await openPoster(f, poster);
+    if (profile.width === 390 && view === "갤러리") await verifyPosterFileActions(f, dialog);
+    if (profile.width === 390 && !canShareFile) {
+      const fallbackDownload = f.page.waitForEvent("download");
+      await act(f, dialog.getByRole("button", { name: "이미지만 공유", exact: true }));
+      assert.deepEqual(fs.readFileSync(await (await fallbackDownload).path()), posterPng);
+      assert.equal(await f.page.evaluate(() => window.sharedPoster), undefined);
+    }
+    await f.page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(f.page.url(), libraryUrl);
+    if (!profile.mobile) assert.ok(await poster.evaluate(node => node === document.activeElement));
+
+    await act(f, first);
+    await readyDetail104(f, f.rows[0].content_id);
+    const heroPoster = f.page.getByRole("button", { name: posterName, exact: true }).filter({ visible: true });
+    const detailDialog = await openPoster(f, heroPoster);
+    await act(f, detailDialog.getByRole("button", { name: "닫기", exact: true }));
+    await detailDialog.waitFor({ state: "hidden" });
+    assert.equal(new URL(f.page.url()).pathname, "/content/" + f.rows[0].content_id);
+    await act(f, button(f.page, "뒤로"));
+    await readyLibrary104(f);
+    assert.deepEqual(consoleErrors, []);
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(f.blocked, []);
+  } finally {
+    f.closing = true;
+    await f.context.close();
+  }
+});
+
+const aniMedium160 = "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx1-CXtrrkMpJ8Zq.png";
+const aniLarge160 = aniMedium160.replace("/medium/", "/large/");
+const kitsu160 = "https://media.kitsu.app/poster.png";
+const tvmaze160 = "https://static.tvmaze.com/qa-poster.png";
+const tmdb160 = posterUrl.replace("/w500/", "/original/");
+for (const profile of profiles104.filter(profile => profile.width !== 320)) {
+  for (const variant of ["anilist", "anilist404", "kitsu", "tmdb503", "tvmaze", "image404", "closeDuringFile"]) {
+    test(`160 poster-hosts ${variant} ${profile.width}`, async () => {
+      const f = await fixture(profile, false);
+      const errorMessages = [];
+      f.page.on("console", message => { if (message.type() === "error") errorMessages.push(message.text()); });
+      const input = variant === "kitsu" ? kitsu160
+        : variant === "tmdb503" ? posterUrl
+        : ["tvmaze", "image404", "closeDuringFile"].includes(variant) ? tvmaze160 : aniMedium160;
+      const target = variant === "tmdb503" ? tmdb160 : variant === "anilist" ? aniLarge160 : input;
+      f.rows = [structuredClone(records[1])];
+      f.rows[0].contents.poster_url = input;
+      const imageReads = [];
+      let fileReads = 0;
+      let rejectImage = variant === "image404";
+      const releaseFile = deferred();
+      try {
+        await f.context.addInitScript(hosts => {
+          window.posterFetches160 = [];
+          window.posterAbort160 = false;
+          const fetchImage = window.fetch.bind(window);
+          window.fetch = (url, init) => {
+            if (hosts.includes(String(url))) {
+              init?.signal?.addEventListener("abort", () => { window.posterAbort160 = true; });
+              window.posterFetches160.push({
+                url: String(url), cache: init?.cache ?? null,
+                loaded: Array.from(document.querySelectorAll('[role="dialog"] img')).some(img =>
+                  img.src === url && img.complete && img.naturalWidth > 0)
+              });
+            }
+            return fetchImage(url, init);
+          };
+        }, [aniMedium160, aniLarge160, kitsu160, posterUrl, tmdb160, tvmaze160]);
+        await f.context.route(/https:\/\/(s4\.anilist\.co|media\.kitsu\.app|image\.tmdb\.org|static\.tvmaze\.com)\//, async route => {
+          const request = route.request(), uri = request.url();
+          if (request.resourceType() === "image") {
+            imageReads.push(uri);
+            if ((variant === "anilist404" && uri === aniLarge160) || rejectImage) {
+              return route.fulfill({ status: 404, headers: { "cache-control": "no-store" } });
+            }
+            return route.fulfill({ contentType: "image/png", body: uri === input ? thumbnailPng : posterPng });
+          }
+          fileReads++;
+          if (variant === "closeDuringFile") {
+            await releaseFile.promise;
+            await route.abort().catch(() => {});
+            return;
+          }
+          if (variant === "tmdb503") return route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" } });
+          const allowCors = !(variant === "anilist" && fileReads === 1) && variant !== "kitsu";
+          return route.fulfill({ contentType: "image/png", body: uri === input ? thumbnailPng : posterPng,
+            // Playwright fills in a missing CORS header, so use a different origin to reproduce the rejection.
+            headers: { "access-control-allow-origin": allowCors ? "*" : "https://other.invalid" } });
+        });
+        await start(f);
+        await act(f, button(f.page, f.rows[0].contents.title_primary + " 포스터 확대"));
+        const dialog = f.page.getByRole("dialog", { name: "포스터 확대" });
+        const image = dialog.locator("img");
+        const fetches = () => f.page.evaluate(() => window.posterFetches160);
+        const downloadButton = dialog.getByRole("button", { name: "이미지 다운로드" });
+        const retry = dialog.getByRole("button", { name: "다시 불러오기" });
+        if (variant === "closeDuringFile") {
+          await f.page.waitForFunction(() => window.posterFetches160.length === 1);
+          await dialog.getByRole("button", { name: "닫기" }).click();
+          await dialog.waitFor({ state: "hidden" });
+          await f.page.waitForFunction(() => window.posterAbort160);
+          assert.equal(fileReads, 1);
+        } else if (variant === "image404") {
+          await dialog.getByText("포스터를 불러오지 못했어요.").waitFor();
+          assert.equal(await retry.count(), 1);
+          assert.equal(await dialog.getByRole("link", { name: "원본 이미지 열기" }).getAttribute("href"), tvmaze160);
+          assert.equal(fileReads, 0);
+          rejectImage = false;
+          await act(f, retry);
+          await dialog.locator('[aria-label="이미지 다운로드"]:not([aria-disabled="true"])').waitFor();
+          assert.equal(await image.getAttribute("src"), tvmaze160);
+          assert.deepEqual(await fetches(), [{ url: tvmaze160, cache: null, loaded: true }]);
+        } else if (variant === "kitsu") {
+          await dialog.getByText("이 포스터는 브라우저에서 바로 저장·공유할 수 없어요. 원본 이미지를 열어 저장해 주세요.").waitFor();
+          assert.equal(await dialog.getByRole("link", { name: "원본 이미지 열기" }).getAttribute("href"), kitsu160);
+          assert.equal(await downloadButton.count(), 0);
+          assert.equal(await dialog.getByRole("button", { name: "이미지만 공유" }).count(), 0);
+          assert.equal(await retry.count(), 0);
+          assert.equal(fileReads, 0);
+        } else if (variant === "tmdb503") {
+          await dialog.getByText("저장·공유할 이미지 파일을 불러오지 못했어요.").waitFor();
+          assert.equal(await image.getAttribute("src"), target);
+          const count = imageReads.length;
+          await act(f, retry);
+          await f.page.waitForFunction(() => window.posterFetches160.length === 4);
+          await dialog.getByText("저장·공유할 이미지 파일을 불러오지 못했어요.").waitFor();
+          assert.equal(imageReads.length, count);
+          assert.deepEqual((await fetches()).map(entry => entry.cache), [null, "no-store", null, "no-store"]);
+        } else {
+          const [download] = await Promise.all([
+            f.page.waitForEvent("download"),
+            profile.mobile ? downloadButton.tap() : downloadButton.click()
+          ]);
+          assert.deepEqual(fs.readFileSync(await download.path()), target === input ? thumbnailPng : posterPng);
+          assert.deepEqual(await fetches(), (variant === "anilist" ? [null, "no-store"] : [null])
+            .map(cache => ({ url: target, cache, loaded: true })));
+        }
+        if (!["image404", "closeDuringFile"].includes(variant)) assert.equal(await image.getAttribute("src"), target);
+        assert.deepEqual(f.errors, []);
+        assert.deepEqual(f.blocked, []);
+        assert.deepEqual(errorMessages.filter(message => !(variant === "anilist" && /CORS|ERR_FAILED/.test(message)) &&
+          !((variant === "anilist404" || variant === "image404") && /404/.test(message)) && !(variant === "tmdb503" && /503/.test(message))), []);
+      } finally { f.closing = true; releaseFile.resolve(); await f.context.close(); }
+    });
+  }
+  for (const variant of ["browser", "button", "escape", "card", "return"]) {
+    test(`160 poster-back ${variant} ${profile.width}`, async () => {
+      const f = await fixture(profile, false);
+      const errors = [];
+      f.page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+      f.rows = [structuredClone(records[1])];
+      f.rows[0].contents.poster_url = posterUrl;
+      f.rows[0].status = "watching";
+      f.rows[0].status_flags = ["watching"];
+      try {
+        await f.context.route(/https:\/\/image\.tmdb\.org\/t\/p\//, route => route.fulfill({
+          contentType: "image/png", body: route.request().url() === posterUrl ? thumbnailPng : posterPng,
+          headers: { "access-control-allow-origin": "*" }
+        }));
+        await start(f);
+        const poster = button(f.page, f.rows[0].contents.title_primary + " 포스터 확대");
+        const card = button(f.page, labelOf(f.rows[0]));
+        const detail = "/content/" + f.rows[0].content_id;
+        if (variant === "return") await act(f, f.page.getByText("보는 중", { exact: true }).first());
+        if (variant !== "card") {
+          await act(f, card);
+          await readyDetail104(f, f.rows[0].content_id);
+        }
+        if (variant === "return") {
+          await act(f, button(f.page, /목록으로$/));
+          await readyLibrary104(f);
+          assert.ok(new URL(f.page.url()).searchParams.has("libraryReturn"));
+        }
+        const beforeUrl = f.page.url();
+        await poster.scrollIntoViewIfNeeded();
+        const beforeTop = (await poster.boundingBox()).y;
+        const dialog = await openPoster(f, poster);
+        if (variant === "button") await act(f, dialog.getByRole("button", { name: "닫기" }));
+        else if (variant === "escape") await f.page.keyboard.press("Escape");
+        else await f.page.goBack();
+        await dialog.waitFor({ state: "hidden" });
+        if (["browser", "card", "return"].includes(variant)) assert.equal(f.page.url(), beforeUrl);
+        if (["card", "return"].includes(variant)) {
+          assert.ok(Math.abs((await poster.boundingBox()).y - beforeTop) <= 1);
+          if (variant === "return") assert.equal(new URL(f.page.url()).searchParams.get("status"), "watching");
+        } else {
+          assert.equal(new URL(f.page.url()).pathname, detail);
+          await f.page.goBack();
+          await readyLibrary104(f);
+        }
+        assert.deepEqual(errors, []);
+        assert.deepEqual(f.errors, []);
+        assert.deepEqual(f.blocked, []);
+      } finally { f.closing = true; await f.context.close(); }
+    });
+  }
+}

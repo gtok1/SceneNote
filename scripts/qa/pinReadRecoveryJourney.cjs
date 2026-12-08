@@ -270,8 +270,8 @@ async function createSavedPin(f, memo, options = {}) {
   assert.equal(f.attempts.length, 1); return f.attempts[0].args.p_pin_id;
 }
 async function readState(p) {
-  return { online: await p.evaluate(() => navigator.onLine), loading: await p.getByLabel("핀을 불러오는 중입니다", { exact: true }).count(),
-    retry: await button(p, "다시 시도").count(), missing: await visibleText(p, "핀을 찾을 수 없습니다").count(),
+  return { online: await p.evaluate(() => navigator.onLine), loading: await p.getByLabel("핀을 불러오는 중이에요", { exact: true }).count(),
+    retry: await button(p, "다시 시도").count(), missing: await visibleText(p, "핀을 찾을 수 없어요").count(),
     error: await visibleText(p, "핀을 불러오지 못했어요. 다시 시도해 주세요.").count(),
     networkEvents: await p.evaluate(() => window.__qa108NetworkEvents), body: (await p.locator("body").innerText()).slice(0,1200) };
 }
@@ -311,7 +311,7 @@ async function verifyOffline(f, result) {
   });
   assert.equal(result.offlineTransport.rejected, true, "Unmocked same-origin no-store fetch must fail while actual browser networking is offline");
   await tap(cta(p)); await p.waitForURL(url => url.pathname === "/pins/" + id);
-  if (recoveryMode === "baseline") await p.getByLabel("핀을 불러오는 중입니다", { exact: true }).waitFor();
+  if (recoveryMode === "baseline") await p.getByLabel("핀을 불러오는 중이에요", { exact: true }).waitFor();
   else await visibleText(p, "인터넷 연결을 확인한 뒤 다시 시도해 주세요.").waitFor();
   for (let i = 0; i < 60; i++) await settle(p);
   result.whileOffline = await readState(p); result.offlineObservationFrames = 120;
@@ -348,7 +348,7 @@ for (const responseMode of ["404-json", "404-empty", "200-array"]) runCase("look
   const p = f.page, memo = result.name, id = await createSavedPin(f, memo); f.setDetailMode(responseMode);
   await tap(cta(p)); await p.waitForURL(url => url.pathname === "/pins/" + id);
   const expectedError = responseMode === "404-json";
-  await visibleText(p, expectedError ? "핀을 불러오지 못했어요. 다시 시도해 주세요." : "핀을 찾을 수 없습니다").waitFor();
+  await visibleText(p, expectedError ? "핀을 불러오지 못했어요. 다시 시도해 주세요." : "핀을 찾을 수 없어요").waitFor();
   result.terminal = await readState(p); result.responseMode = responseMode; result.savedPinId = id;
   assert.equal(result.terminal.error, expectedError ? 1 : 0); assert.equal(result.terminal.missing, expectedError ? 0 : 1);
   assert.equal(await p.locator('[id^="saved-pin-result-"]').count(), 0); assert.equal(await visibleText(p, memo).count(), 0);
@@ -382,7 +382,7 @@ runCase("late saved detail from A never appears or focuses after account B", 390
     f.setPhase("B-before-A-release");
     await f.switchAccount("B");
     // Source-confirmed PinDetail EmptyState text; no generic sleep for auth.
-    await visibleText(p, "핀을 찾을 수 없습니다").waitFor();
+    await visibleText(p, "핀을 찾을 수 없어요").waitFor();
     assert.ok(f.detailRequests.some(row => row.id === id && row.actor === "B" && row.status === 200),
       "B must perform and finish its own read before A's response is released");
     assert.equal(await visibleText(p, memo).count(), 0);
@@ -649,7 +649,7 @@ for (const empty of [false, true]) {
 }
 runCase("online list error keeps its existing retry and is not called offline or empty", 390, async (f, result) => {
   const p = f.page; f.setListMode("error400"); await openEpisodeScreen(f); await openEpisodeList(f);
-  await visibleText(p, "문제가 발생했습니다. 다시 시도해 주세요.").waitFor();
+  await visibleText(p, "문제가 발생했어요. 다시 시도해 주세요.").waitFor();
   assert.equal(await visibleText(p, listOfflineCopy).count(), 0); assert.equal(await visibleText(p, "아직 핀이 없어요").count(), 0);
   f.setListMode("normal"); await button(p, "다시 시도").press("Enter"); await visibleText(p, episodeListPinMemo).waitFor();
   result.listReadsAfterRetry = listReads(f); assert.deepEqual(f.attempts, []);
@@ -683,8 +683,8 @@ for(const profile of profiles)for(const navigation of ["header","browser"]){
   await p.evaluate(()=>window.dispatchEvent(new Event("visibilitychange")));
   if(navigation==="header")await button(p,"뒤로").click();else await p.goBack();
   await p.waitForURL(u=>u.pathname==="/content/"+cid+"/pins");const failedResponse=await failedRead;result.listFailureStatus=failedResponse.status();
-  const cachedError="저장된 핀을 표시합니다. 다시 불러와 주세요.";
-  await p.getByText(/^(저장된 핀을 표시합니다\. 다시 불러와 주세요\.|문제가 발생했습니다\. 다시 시도해 주세요\.)$/).filter({visible:true}).waitFor();
+  const cachedError="저장된 핀을 표시해요. 다시 불러와 주세요.";
+  await p.getByText(/^(저장된 핀을 표시해요\. 다시 불러와 주세요\.|문제가 발생했어요\. 다시 시도해 주세요\.)$/).filter({visible:true}).waitFor();
   result.errorCached=await visibleText(p,cachedError).count()>0;assert.equal(result.errorCached,true,"This regression covers an actual cached list error, not fabricated cache eviction");
   assert.equal(await visibleText(p,"아직 핀이 없어요").count(),0);
    result.duringError=await recoverySnapshot(p,result.target.marker);
@@ -714,7 +714,7 @@ async function tabToRetry112(page) {
 async function startHeldKeyboardRetry112(f, result) {
   const page = f.page;
   f.setListMode("error400"); await openEpisodeScreen(f); await openEpisodeList(f);
-  await visibleText(page, "문제가 발생했습니다. 다시 시도해 주세요.").waitFor();
+  await visibleText(page, "문제가 발생했어요. 다시 시도해 주세요.").waitFor();
   result.tabsToRetry = await tabToRetry112(page); result.beforeRetry = await retryFocusSnapshot112(page);
   f.setListMode("hold");
   const requested = page.waitForRequest(request => request.url().includes("/timeline_pins?") && !new URL(request.url()).searchParams.has("id"));
@@ -728,7 +728,7 @@ async function startHeldKeyboardRetry112(f, result) {
 async function finishHeldRetry112(f, outcome) {
   f.releaseLists(outcome);
   if (outcome === "normal") await visibleText(f.page, episodeListPinMemo).waitFor();
-  else await visibleText(f.page, "문제가 발생했습니다. 다시 시도해 주세요.").waitFor();
+  else await visibleText(f.page, "문제가 발생했어요. 다시 시도해 주세요.").waitFor();
   await settle(f.page);
 }
 const retryFocusProfiles112 = [...profiles, { width: 375, height: 812 }, { width: 768, height: 1024 }];

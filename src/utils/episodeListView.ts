@@ -95,3 +95,8 @@ export function episodeListSummary(item: EpisodeListItemSource): string {
     ? "모든 화 시청" : `다음 ${item.next_episode_number ?? watched + 1}화`;
   return [summary, ...(item.progress_source === "manual" ? ["직접 설정"] : []), next].join(" · ");
 }
+
+export function episodeScreenHeading(input: { title: string | null | undefined; seasonNumber: number | null }): string {
+  const base = input.title?.trim() || "에피소드";
+  return input.seasonNumber === null ? base : `${base} · 시즌 ${input.seasonNumber}`;
+}

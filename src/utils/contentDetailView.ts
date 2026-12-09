@@ -1,5 +1,5 @@
 import type { ContentType } from "@/types/content";
-import type { LibraryListItem, WatchStatus } from "@/types/library";
+import type { EpisodeProgressSource, LibraryListItem, WatchStatus } from "@/types/library";
 import { createSeasonOffsetsByNumber, selectLibraryProgressSeasons, toAbsoluteEpisodeNumber, toSeasonRelativeEpisodeNumber } from "@/utils/episodeProgress";
 import { WATCH_STATUS_LABEL } from "@/constants/status";
 import { getHomeLayout } from "@/utils/homeLayout";
@@ -237,21 +237,68 @@ export function contentDetailStatusSlot(input: {
 
 export type ContentDetailHeroLine = "show" | "reserve" | "none";
 
-/** Search-route hero lines keep their place until the provider detail settles, so the status buttons below never move (docs/161 D-2). */
+/** Hero lines keep their place until the provider detail settles on both routes, so the status buttons below never move (docs/161 D-2, docs/162 D-2). */
 export function contentDetailHeroLines(input: {
-  isExternal: boolean;
   hasDetailTarget: boolean;
   detail: { hasData: boolean; isError: boolean; isPaused: boolean };
   genresCount: number;
   crewText: string;
 }): { genres: ContentDetailHeroLine; crew: ContentDetailHeroLine } {
   const { detail } = input;
-  const waiting = input.isExternal && input.hasDetailTarget && !detail.hasData && !detail.isError && !detail.isPaused;
+  const waiting = input.hasDetailTarget && !detail.hasData && !detail.isError && !detail.isPaused;
   const missing = waiting ? "reserve" : "none";
   return { genres: input.genresCount > 0 ? "show" : missing, crew: input.crewText.trim() ? "show" : missing };
 }
 
-/** While the library read is in flight, the sections below wait as one skeleton and then appear in their final order (docs/161 D-4). */
-export function contentDetailSectionsHeld(input: { slot: ContentDetailStatusSlot; libraryPaused: boolean }): boolean {
-  return input.slot.kind === "loading" && !input.libraryPaused;
+export const CONTENT_DETAIL_WATCH_HOLD_MS = 1500;
+
+/** A subscribed watch button may still appear, so the sections below keep waiting (docs/162 D-3). */
+export function contentDetailWatchActionPending(input: {
+  offline: boolean;
+  subscriptionsLoading: boolean;
+  subscribedCount: number;
+  providersLoading: boolean;
+}): boolean {
+  return !input.offline && (input.subscriptionsLoading || (input.subscribedCount > 0 && input.providersLoading));
+}
+
+/** While the library read or a possible watch button is pending, the sections below wait as one skeleton; once shown they stay (docs/161 D-4, docs/162 D-3). */
+export function contentDetailSectionsHeld(input: {
+  slot: ContentDetailStatusSlot;
+  libraryPaused: boolean;
+  watchActionPending?: boolean;
+  watchHoldExpired?: boolean;
+  released?: boolean;
+}): boolean {
+  if (input.released) return false;
+  if (input.slot.kind === "loading" && !input.libraryPaused) return true;
+  return Boolean(input.watchActionPending && !input.watchHoldExpired);
+}
+
+export interface EpisodeProgressSaveState {
+  statusLabel: string | null;
+  saveDisabled: boolean;
+}
+
+/** The progress card compares the draft with its starting value; an untouched card claims no unsaved change (docs/162 D-5). */
+export function episodeProgressSaveState(input: {
+  progressSource: EpisodeProgressSource;
+  hasManualValue: boolean;
+  completedMode: boolean;
+  initialDraft: { seasonNumber: number | null; episodeNumber: number };
+  draft: { seasonNumber: number | null; episodeNumber: number };
+  rawEmpty: boolean;
+  blocked: boolean;
+}): EpisodeProgressSaveState {
+  const { progressSource, draft, initialDraft } = input;
+  const same = draft.seasonNumber === initialDraft.seasonNumber && draft.episodeNumber === initialDraft.episodeNumber;
+  const statusLabel = input.completedMode ? EPISODE_PROGRESS_COMPLETED_COPY.modeLabel
+    : !same ? "저장 전"
+    : progressSource === "manual" ? "직접 설정함"
+    : progressSource === "episode_progress" ? "에피소드 체크 기준"
+    : null;
+  return {
+    statusLabel,
+    saveDisabled: input.blocked || input.rawEmpty || (same && (input.hasManualValue || progressSource === "episode_progress"))
+  };
 }

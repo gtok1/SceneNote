@@ -16,7 +16,7 @@ it("88 T-1: created dates are shown in Korean time", async () => {
 
 it("88 T-2: row meta shows count and date", async () => {
   const { libraryShareRowMeta } = await import("./libraryShareManagement");
-  assert.equal(libraryShareRowMeta({ itemCount: 12, createdAt: "2026-11-19T15:30:00.000Z" }), "작품 12개 · 2026.11.20 만듦");
+  assert.equal(libraryShareRowMeta({ itemCount: 12, createdAt: "2026-11-19T15:30:00.000Z" }), "작품 12개 · 2026.11.20 00:30 만듦");
   assert.equal(libraryShareRowMeta({ itemCount: 1234, createdAt: "bad" }), "작품 1,234개");
 });
 
@@ -80,5 +80,23 @@ it("88 T-7: management copy is fixed", async () => {
   const service = readSource("../services/libraryShare.ts");
   for (const marker of ["MY_LIBRARY_SHARE_LIMIT = 100", ".limit(MY_LIBRARY_SHARE_LIMIT)", '.eq("owner_user_id"']) {
     assert.ok(service.includes(marker), marker);
+  }
+});
+
+it("162 T-5 includes Korean creation minutes in rows, action names, and confirmations", async () => {
+  const { formatLibraryShareCreatedTime, libraryShareRowMeta, libraryShareActionLabel, libraryShareStopConfirm } = await import("./libraryShareManagement");
+  const midnight = "2026-11-19T15:30:00.000Z";
+  assert.equal(formatLibraryShareCreatedTime(midnight), "00:30");
+  assert.equal(formatLibraryShareCreatedTime("2026-11-19T14:59:00.000Z"), "23:59");
+  assert.equal(formatLibraryShareCreatedTime("bad"), "");
+  assert.equal(libraryShareRowMeta({ itemCount: 12, createdAt: midnight }), "작품 12개 · 2026.11.20 00:30 만듦");
+  assert.equal(libraryShareRowMeta({ itemCount: 12, createdAt: "bad" }), "작품 12개");
+  assert.equal(libraryShareActionLabel("공유 중지", { title: "완료 · 전체 작품 공유", itemCount: 511, createdAt: "2026-10-02T12:14:00.000Z" }),
+    "공유 중지, 완료 · 전체 작품 공유, 작품 511개 · 2026.10.02 21:14 만듦");
+  for (const [createdAt, suffix] of [[midnight, "(2026.11.20 00:30 만듦)"], ["bad", ""]] as const) {
+    assert.deepEqual(libraryShareStopConfirm("완료한 한국 드라마", createdAt), {
+      title: "공유를 멈출까요?", confirmLabel: "공유 중지",
+      message: `「완료한 한국 드라마」${suffix} 링크를 받은 사람은 더 이상 이 목록을 볼 수 없어요. 되돌릴 수 없어요.`
+    });
   }
 });

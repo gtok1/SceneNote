@@ -54,10 +54,26 @@ export function formatLibraryShareCreatedAt(iso: string): string {
     .join(".");
 }
 
+export function formatLibraryShareCreatedTime(iso: string): string {
+  const local = new Date(Date.parse(iso) + 9 * 60 * 60 * 1000);
+  if (!Number.isFinite(local.getTime())) return "";
+  return [local.getUTCHours(), local.getUTCMinutes()].map(value => String(value).padStart(2, "0")).join(":");
+}
+
+function formatCreatedMinute(iso: string): string {
+  const date = formatLibraryShareCreatedAt(iso);
+  const time = formatLibraryShareCreatedTime(iso);
+  return date && time ? `${date} ${time}` : "";
+}
+
 export function libraryShareRowMeta(share: Pick<MyLibraryShare, "itemCount" | "createdAt">): string {
   const count = `작품 ${share.itemCount.toLocaleString("ko-KR")}개`;
-  const date = formatLibraryShareCreatedAt(share.createdAt);
-  return date ? `${count} · ${date} 만듦` : count;
+  const created = formatCreatedMinute(share.createdAt);
+  return created ? `${count} · ${created} 만듦` : count;
+}
+
+export function libraryShareActionLabel(action: string, share: Pick<MyLibraryShare, "title" | "itemCount" | "createdAt">): string {
+  return `${action}, ${share.title}, ${libraryShareRowMeta(share)}`;
 }
 
 export function describeLibraryShareCount(count: number | null): string {
@@ -65,10 +81,12 @@ export function describeLibraryShareCount(count: number | null): string {
   return count === 0 ? "없음" : `${count.toLocaleString("ko-KR")}개`;
 }
 
-export function libraryShareStopConfirm(title: string) {
+export function libraryShareStopConfirm(title: string, createdAt?: string) {
+  const created = createdAt ? formatCreatedMinute(createdAt) : "";
+  const when = created ? `(${created} 만듦)` : "";
   return {
     title: "공유를 멈출까요?",
-    message: `「${title}」 링크를 받은 사람은 더 이상 이 목록을 볼 수 없어요. 되돌릴 수 없어요.`,
+    message: `「${title}」${when} 링크를 받은 사람은 더 이상 이 목록을 볼 수 없어요. 되돌릴 수 없어요.`,
     confirmLabel: LIBRARY_SHARE_MANAGEMENT_COPY.stop
   };
 }

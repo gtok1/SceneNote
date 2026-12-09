@@ -149,3 +149,7 @@ function matchesContentTypeFilter(item: LibraryListItem, filter: ContentTypeFilt
   if (filter === "all") return true;
   return libraryContentCategory(item) === filter;
 }
+
+export function librarySearchPlaceholder(items: readonly Pick<LibraryListItem, "crew">[] | undefined): string {
+  return items?.some(item => (item.crew?.length ?? 0) > 0) ? "작품명, 감독·작가 검색" : "작품명 검색";
+}

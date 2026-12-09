@@ -26,6 +26,7 @@ import {
   LIBRARY_SHARE_APP_ONLY_COPY,
   LIBRARY_SHARE_MANAGEMENT_COPY as copy,
   libraryShareRowMeta,
+  libraryShareActionLabel,
   libraryShareStopConfirm
 } from "@/utils/libraryShareManagement";
 
@@ -80,9 +81,9 @@ export default function LibraryShareSettingsScreen() {
     }
   };
 
-  const stop = ({ id, title }: MyLibraryShare) => {
+  const stop = ({ id, title, createdAt }: MyLibraryShare) => {
     confirmDestructive({
-      ...libraryShareStopConfirm(title),
+      ...libraryShareStopConfirm(title, createdAt),
       onConfirm: async () => {
         if (!isCurrentUser()) return;
         try {
@@ -143,7 +144,7 @@ export default function LibraryShareSettingsScreen() {
                     <View style={styles.actions}>
                       {LIBRARY_SHARE_LINKS_AVAILABLE ? (
                         <Pressable
-                          accessibilityLabel={`${copy.resend}, ${share.title}`}
+                          accessibilityLabel={libraryShareActionLabel(copy.resend, share)}
                           accessibilityRole="button"
                           aria-disabled={stopping}
                           disabled={stopping}
@@ -154,7 +155,7 @@ export default function LibraryShareSettingsScreen() {
                         </Pressable>
                       ) : null}
                       <Pressable
-                        accessibilityLabel={`${copy.stop}, ${share.title}`}
+                        accessibilityLabel={libraryShareActionLabel(copy.stop, share)}
                         accessibilityRole="button"
                         aria-busy={stopping}
                         aria-disabled={stopping}
@@ -190,7 +191,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md
   },
   narrowRow: { alignItems: "stretch", flexDirection: "column" },
-  details: { flexShrink: 1, gap: spacing.xs, minWidth: 0 },
+  details: { flexGrow: 1, flexShrink: 1, gap: spacing.xs, minWidth: 0 },
   title: { ...typography.headline, color: colors.text },
   meta: { ...typography.caption, color: colors.textMuted },
   actions: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, maxWidth: "100%" },

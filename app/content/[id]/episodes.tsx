@@ -20,7 +20,7 @@ import { ERROR_COPY } from "@/utils/errorCopy";
 import { useEpisodeScreenReturn } from "@/hooks/useEpisodeScreenReturn";
 import { useEpisodeAvailability } from "@/hooks/useAiringAvailability";
 import { koreaToday, planAiringAvailability } from "@/utils/airingAvailability";
-import { episodeListInitialAnchorId, episodeListMarkers, findEpisodeScreenLibraryItem, initialEpisodeSeasonNumber } from "@/utils/episodeListView";
+import { episodeScreenHeading, episodeListInitialAnchorId, episodeListMarkers, findEpisodeScreenLibraryItem, initialEpisodeSeasonNumber } from "@/utils/episodeListView";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import {
   useEpisodeProgress,
@@ -125,7 +125,7 @@ export default function EpisodesScreen() {
 
   return (
     <View style={[styles.container, { paddingBottom: spacing.xl + insets.bottom, paddingLeft: Math.max(gutter, insets.left) - spacing.lg, paddingRight: Math.max(gutter, insets.right) - spacing.lg }]}>
-      <Text ref={episodeHeadingRef} testID="episode-screen-heading" {...(Platform.OS === "web" ? { tabIndex: -1 as const, accessibilityRole: "header" as const } : {})} style={styles.notice}>{libraryItem?.title_primary ?? "에피소드"} · {selectedSeason ? `시즌 ${selectedSeason.season_number}` : "시즌 선택"}</Text>
+      <Text ref={episodeHeadingRef} testID="episode-screen-heading" {...(Platform.OS === "web" ? { tabIndex: -1 as const, accessibilityRole: "header" as const } : {})} style={styles.notice}>{episodeScreenHeading({ title: libraryItem?.title_primary, seasonNumber })}</Text>
       <SeasonSelector seasons={selectableSeasons} selectedSeasonId={selectedSeasonId} onSelect={setSeason} />
       <EpisodeSelector
         key={JSON.stringify([owner, id, selectedSeason?.id ?? null])}

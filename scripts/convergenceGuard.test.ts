@@ -268,3 +268,31 @@ test("161 T-3 detail wires the reserved lines, held sections and parsed stored c
   const content = read("src/types/content.ts").split("export interface Content {")[1]?.split("}")[0];
   assert.match(content ?? "", /crew\?: CrewMember\[\]/);
 });
+
+test("162 T-8 routes detail holds, progress, share names and screen copy through shared contracts", () => {
+  const detail = read("app/content/[id].tsx");
+  for (const token of ["contentDetailWatchActionPending(", "useHoldDeadline(", "CONTENT_DETAIL_WATCH_HOLD_MS", "released:"]) assert.ok(detail.includes(token), token);
+  const hero = detail.split("contentDetailHeroLines({")[1]?.split("});")[0];
+  assert.ok(hero);
+  assert.doesNotMatch(hero, /isExternal/);
+  assert.doesNotMatch(detail.split("\n").find(line => line.includes("const watchAction =")) ?? "", /isRefreshing/);
+  assert.match(detail.split("\n").find(line => line.includes('subject="작품 정보"')) ?? "", /sectionsHeld/);
+  const hold = read("src/hooks/useHoldDeadline.ts");
+  assert.match(hold, /setTimeout\(/);
+  assert.match(hold, /clearTimeout\(/);
+  const progress = read("src/components/content/EpisodeProgressCard.tsx");
+  assert.match(progress, /episodeProgressSaveState\(/);
+  assert.doesNotMatch(progress, /const unchanged/);
+  const shares = read("app/settings/library-shares.tsx");
+  assert.match(shares, /libraryShareActionLabel\(copy\.resend/);
+  assert.match(shares, /libraryShareActionLabel\(copy\.stop/);
+  assert.match(shares, /libraryShareStopConfirm\(title, createdAt\)/);
+  assert.doesNotMatch(shares, /\$\{copy\.stop\}, \$\{share\.title\}/);
+  assert.match(shares, /details:\s*\{[^}]*flexGrow:\s*1/);
+  const library = read("app/(tabs)/library.tsx");
+  assert.match(library, /librarySearchPlaceholder\(/);
+  assert.doesNotMatch(library, /출연자 검색/);
+  const episodes = read("app/content/[id]/episodes.tsx");
+  assert.match(episodes, /episodeScreenHeading\(/);
+  assert.doesNotMatch(episodes, /"시즌 선택"/);
+});

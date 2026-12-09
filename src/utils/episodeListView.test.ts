@@ -92,3 +92,10 @@ test("159 T-6: speak the episode title, position markers and metadata as distinc
   assert.equal(episodeRowLinkLabel({ ...first, episodeNumber: 3, meta: "시청 기록 저장 중…" }), "3화, 시청 기록 저장 중…");
   assert.equal(episodeRowLinkLabel({ ...first, meta: "" }), "1화");
 });
+
+test("162 T-7 shows a season in the heading only once its number is known", async () => {
+  const { episodeScreenHeading } = await import("./episodeListView");
+  for (const [title, seasonNumber, expected] of [
+    ["나인 투 식스", 1, "나인 투 식스 · 시즌 1"], ["나인 투 식스", null, "나인 투 식스"], [undefined, null, "에피소드"], ["  ", 2, "에피소드 · 시즌 2"]
+  ] as const) assert.equal(episodeScreenHeading({ title, seasonNumber }), expected);
+});

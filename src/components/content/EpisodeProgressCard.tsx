@@ -19,7 +19,7 @@ import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useEpisodeAvailability } from "@/hooks/useAiringAvailability";
 import { useAuthStore } from "@/stores/authStore";
 import { confirmDestructive } from "@/utils/confirmDestructive";
-import { EPISODE_PROGRESS_COMPLETED_COPY, MANUAL_PROGRESS_COPY, resolveEpisodeChoiceMode, episodeChoiceInfoText, episodeChoiceSeasonNumber, isEpisodeProgressCompletedMode, createEpisodeProgressDraft, progressDraftWatchedThrough, needsReleasedEpisodeLookup, episodeProgressHeader } from "@/utils/contentDetailView";
+import { EPISODE_PROGRESS_COMPLETED_COPY, MANUAL_PROGRESS_COPY, resolveEpisodeChoiceMode, episodeChoiceInfoText, episodeChoiceSeasonNumber, isEpisodeProgressCompletedMode, createEpisodeProgressDraft, progressDraftWatchedThrough, needsReleasedEpisodeLookup, episodeProgressHeader, episodeProgressSaveState } from "@/utils/contentDetailView";
 import type { LibraryListItem } from "@/types/library";
 import {
   MAX_MANUAL_EPISODE_NUMBER,
@@ -134,20 +134,16 @@ export function EpisodeProgressCard({
     mode: choiceMode,
     hasSeasonSelector
   });
-  const unchanged = item.manual_watched_episode_number !== null
-    && initialDraft.seasonNumber === selectedSeasonNumber
-    && initialDraft.episodeNumber === draftEpisodeNumber;
   const disabled = isSaving || isUnavailable;
-  const saveDisabled = disabled || isOffline || unchanged || rawEpisodeNumber === "";
-  const statusLabel = completedMode
-    ? EPISODE_PROGRESS_COMPLETED_COPY.modeLabel
-    : !unchanged
-    ? "저장 전"
-    : item.progress_source === "manual"
-      ? "직접 설정함"
-      : item.progress_source === "episode_progress"
-        ? "에피소드 체크 기준"
-        : null;
+  const { saveDisabled, statusLabel } = episodeProgressSaveState({
+    progressSource: item.progress_source,
+    hasManualValue: item.manual_watched_episode_number !== null,
+    completedMode,
+    initialDraft,
+    draft: { seasonNumber: selectedSeasonNumber, episodeNumber: draftEpisodeNumber },
+    rawEmpty: rawEpisodeNumber === "",
+    blocked: disabled || isOffline
+  });
   const derivedDiffers = (completedMode || item.progress_source === "manual")
     && item.derived_watched_through !== null
     && item.derived_watched_through !== item.effective_watched_through;

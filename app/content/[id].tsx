@@ -1,3 +1,4 @@
+import { useHoldDeadline } from "@/hooks/useHoldDeadline";
 import { moveFocusIfInside } from "@/utils/webFocus";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { getLibraryReturnTarget } from "@/stores/librarySearchReturnStore";
@@ -53,7 +54,7 @@ import { createAirDateLabel, createEpisodeCountLabel } from "@/utils/contentMeta
 import { resolveContentLibraryItem } from "@/utils/seasonLibraryMatch";
 import { getProgressStatusSuggestion } from "@/utils/progressStatusSuggestion";
 import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
-import { getContentDetailLayout, createContentDetailMetaItems, createWatchStatusControlModel, contentDetailStatusSlot, contentDetailHeroLines, contentDetailSections, contentDetailSectionsHeld, progressDraftWatchedThrough, progressEpisodeCount, type ContentDetailSection } from "@/utils/contentDetailView";
+import { getContentDetailLayout, createContentDetailMetaItems, createWatchStatusControlModel, contentDetailStatusSlot, contentDetailHeroLines, contentDetailSections, contentDetailSectionsHeld, contentDetailWatchActionPending, CONTENT_DETAIL_WATCH_HOLD_MS, progressDraftWatchedThrough, progressEpisodeCount, type ContentDetailSection } from "@/utils/contentDetailView";
 import { createNextWatchStatuses, areSameWatchStatuses } from "@/utils/watchStatusSelection";
 import { createLibraryDeleteConfirmCopy, LIBRARY_DELETE_ZONE_COPY } from "@/utils/libraryFeedbackCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
@@ -307,6 +308,27 @@ export default function ContentDetailScreen() {
     libraryLoaded: library.data !== undefined,
     libraryError: library.isError
   });
+  const holdKey = `${userId ?? ""}|${params.id}|${params.libraryItemId ?? ""}`;
+  const libraryHeld = contentDetailSectionsHeld({ slot: statusSlot, libraryPaused: library.isPaused });
+  const watchActionPending = contentDetailWatchActionPending({
+    offline: networkState.isConnected === false || networkState.isInternetReachable === false,
+    subscriptionsLoading: subscribedOtts.isLoading,
+    subscribedCount: subscribedOtts.groups.length,
+    providersLoading: watchProviders.isLoading
+  });
+  const watchHoldExpired = useHoldDeadline(!libraryHeld && watchActionPending, CONTENT_DETAIL_WATCH_HOLD_MS, holdKey);
+  const [releasedKey, setReleasedKey] = useState<string | null>(null);
+  const sectionsHeld = contentDetailSectionsHeld({
+    slot: statusSlot, libraryPaused: library.isPaused, watchActionPending, watchHoldExpired, released: releasedKey === holdKey
+  });
+  const detailCanRender = hydrated && !content.isLoading && !content.isError && Boolean(externalResult || dbContent);
+  useEffect(() => {
+    if (detailCanRender && !sectionsHeld) {
+      if (releasedKey !== holdKey) setReleasedKey(holdKey);
+    } else if (releasedKey !== null && releasedKey !== holdKey) {
+      setReleasedKey(null);
+    }
+  }, [detailCanRender, sectionsHeld, holdKey, releasedKey]);
   const rawView = externalResult
     ? {
         title: externalDetail.data?.content.title_primary ?? externalResult.title_primary,
@@ -457,7 +479,6 @@ export default function ContentDetailScreen() {
   const crew = createCrewSummary(externalDetail.data?.content.crew?.length ? externalDetail.data.content.crew
     : libraryItem?.crew?.length ? libraryItem.crew : dbContent?.crew);
   const heroLines = contentDetailHeroLines({
-    isExternal: Boolean(externalResult),
     hasDetailTarget: Boolean(detailSource && detailExternalId),
     detail: {
       hasData: externalDetail.data !== undefined,
@@ -539,7 +560,7 @@ export default function ContentDetailScreen() {
   const statusPending = addToLibrary.isPending || itemWritePending || deleteLibraryItem.isPending;
   const laftelSearchUrl = view.contentType === "anime" ? createLaftelSearchLink(watchProviderTitle, watchProviderSeason) : null;
   const canShowWatchAvailability = canDisplayWatchProviderAvailability({ response: watchProviders.data, seasonNumber: watchProviderSeason, requireSeasonMatch: requireWatchProviderSeason });
-  const watchAction = watchProviders.isLoading || watchProviders.isRefreshing ? null : pickSubscribedWatchAction({
+  const watchAction = watchProviders.isLoading ? null : pickSubscribedWatchAction({
     providers: canShowWatchAvailability ? watchProviders.data.providers : emptyWatchProviders,
     subscribed: subscribedOtts.groups,
     laftelSearchUrl
@@ -596,9 +617,9 @@ export default function ContentDetailScreen() {
               onOpenPins={() => router.push({ pathname: "/content/[id]/pins", params: { id: libraryItem?.content_id ?? params.id, ...(libraryItem ? { libraryItemId: libraryItem.library_item_id } : {}), ...(params.season ? { season: params.season } : {}) } })}
               onOpenList={openLibraryList} /> : null}
             {watchAction ? <WatchNowButton label={watchAction.label} icon={watchAction.kind === "laftel" ? "search" : "play"} onPress={openWatchPlatform} /> : null}
-            {params.source || dbDetailSource ? <ReadRetryButton subject="작품 정보" isFetching={externalDetail.isFetching} onPress={() => void refreshContentInformation()} disableWhileFetching style={{ alignSelf: "flex-start" }} /> : null}
+            {(params.source || dbDetailSource) && !sectionsHeld ? <ReadRetryButton subject="작품 정보" isFetching={externalDetail.isFetching} onPress={() => void refreshContentInformation()} disableWhileFetching style={{ alignSelf: "flex-start" }} /> : null}
           </ContentDetailHero>
-          {contentDetailSectionsHeld({ slot: statusSlot, libraryPaused: library.isPaused }) ? (
+          {sectionsHeld ? (
             <LoadingSkeleton accessibilityLabel="작품 상세를 불러오는 중이에요." count={2} variant="content-card" />
           ) : (
             <View onLayout={event => setColumnsY(event.nativeEvent.layout.y)} style={{ flexDirection: layout.columns === 2 ? "row" : "column", alignItems: layout.columns === 2 ? "flex-start" : "stretch", gap: layout.gap }}>

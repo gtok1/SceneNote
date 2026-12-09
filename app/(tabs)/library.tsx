@@ -66,7 +66,8 @@ import {
   STATUS_FILTERS,
   type ContentTypeFilter,
   type LibrarySheetFilterState,
-  type RatingFilter
+  type RatingFilter,
+  librarySearchPlaceholder
 } from "@/utils/libraryFilters";
 import { createLibraryRouteParams, parseLibraryRouteParams } from "@/utils/libraryRouteParams";
 import { getLibraryResponsiveLayout } from "@/utils/libraryResponsive";
@@ -532,7 +533,7 @@ function LibraryScreen() {
             autoCorrect={false}
             onChangeText={(value) => commitFilters({ searchQuery: value })}
             onSubmitEditing={() => searchInputRef.current?.blur()}
-            placeholder="작품명, 감독·작가, 출연자 검색"
+            placeholder={librarySearchPlaceholder(library.data)}
             placeholderTextColor={colors.textSubtle}
             returnKeyType="search"
             style={styles.searchInput}

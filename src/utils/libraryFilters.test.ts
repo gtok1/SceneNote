@@ -286,3 +286,9 @@ it("72 T-14: status selection returns an empty array for empty or unmatched list
   const completed: LibraryListItem = { ...item("completed", "anime", []), statuses: ["completed"] };
   assert.deepEqual(libraryFilters.filterLibraryItemsByStatus([completed], "watching"), []);
 });
+
+it("162 T-6 advertises crew search only when stored names are present", () => {
+  const director: CrewMember = { id: 9001, name: "합성 감독", original_name: null, role: "director", job: "Director", profile_url: null };
+  for (const items of [undefined, [], [{ crew: [] }, {}]]) assert.equal(libraryFilters.librarySearchPlaceholder(items), "작품명 검색");
+  assert.equal(libraryFilters.librarySearchPlaceholder([{ crew: [] }, { crew: [director] }]), "작품명, 감독·작가 검색");
+});

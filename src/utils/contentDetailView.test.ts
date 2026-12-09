@@ -301,7 +301,7 @@ for (const isExternal of [false, true]) {
 
 it("161 T-1 reserves only missing search hero lines during an active detail read", () => {
   const waiting = {
-    isExternal: true, hasDetailTarget: true,
+    hasDetailTarget: true,
     detail: { hasData: false, isError: false, isPaused: false }, genresCount: 0, crewText: ""
   };
   for (const [change, genres, crew] of [
@@ -310,7 +310,6 @@ it("161 T-1 reserves only missing search hero lines during an active detail read
     [{ detail: { ...waiting.detail, hasData: true } }, "none", "none"],
     [{ detail: { ...waiting.detail, isError: true } }, "none", "none"],
     [{ detail: { ...waiting.detail, isPaused: true } }, "none", "none"],
-    [{ isExternal: false }, "none", "none"],
     [{ hasDetailTarget: false }, "none", "none"],
     [{ crewText: "  " }, "reserve", "reserve"],
     [{ genresCount: 1 }, "show", "reserve"]
@@ -329,5 +328,67 @@ it("161 T-2 holds the lower sections only while an unpaused library read is pend
     for (const libraryPaused of [false, true]) {
       assert.equal(choiceContract.contentDetailSectionsHeld({ slot, libraryPaused }), slot.kind === "loading" && !libraryPaused);
     }
+  }
+});
+
+it("162 T-1 reserves missing hero lines on either entry route", () => {
+  const waiting = { hasDetailTarget: true,
+    detail: { hasData: false, isError: false, isPaused: false }, genresCount: 0, crewText: "" };
+  for (const [change, genres, crew] of [
+    [{}, "reserve", "reserve"],
+    [{ genresCount: 2, crewText: "감독 A" }, "show", "show"],
+    [{ detail: { ...waiting.detail, hasData: true } }, "none", "none"],
+    [{ detail: { ...waiting.detail, isError: true } }, "none", "none"],
+    [{ detail: { ...waiting.detail, isPaused: true } }, "none", "none"],
+    [{ hasDetailTarget: false }, "none", "none"],
+    [{ crewText: "  " }, "reserve", "reserve"],
+    [{ genresCount: 1 }, "show", "reserve"],
+    [{ crewText: "감독 A" }, "reserve", "show"]
+  ] as const) assert.deepEqual(choiceContract.contentDetailHeroLines({ ...waiting, ...change }), { genres, crew });
+});
+
+const switches162 = [false, true] as const;
+it("162 T-2 waits only for an online subscribed action that may still arrive", () => {
+  for (const offline of switches162) for (const subscriptionsLoading of switches162)
+    for (const subscribedCount of [0, 2]) for (const providersLoading of switches162) {
+      assert.equal(choiceContract.contentDetailWatchActionPending({ offline, subscriptionsLoading, subscribedCount, providersLoading }),
+        !offline && (subscriptionsLoading || (subscribedCount > 0 && providersLoading)));
+    }
+  assert.equal(choiceContract.CONTENT_DETAIL_WATCH_HOLD_MS, 1500);
+});
+const slots162 = [{ kind: "loading", inLibrary: true }, { kind: "control", inLibrary: true },
+  { kind: "error", message: "오류" }, { kind: "none" }] as const;
+it("162 T-3 combines library and bounded watch holds until release", () => {
+  for (const slot of slots162) for (const libraryPaused of switches162)
+    for (const watchActionPending of switches162) for (const watchHoldExpired of switches162) for (const released of switches162) {
+      assert.equal(choiceContract.contentDetailSectionsHeld({ slot, libraryPaused, watchActionPending, watchHoldExpired, released }),
+        !released && ((slot.kind === "loading" && !libraryPaused) || (watchActionPending && !watchHoldExpired)));
+    }
+});
+it("162 T-3 preserves the original eight library-only hold results", () => {
+  for (const slot of slots162) for (const libraryPaused of switches162) {
+    assert.equal(choiceContract.contentDetailSectionsHeld({ slot, libraryPaused }), slot.kind === "loading" && !libraryPaused);
+  }
+});
+
+it("162 T-4 distinguishes untouched, changed, confirmed, and blocked progress", () => {
+  const completed = EPISODE_PROGRESS_COMPLETED_COPY.modeLabel;
+  for (const [progressSource, hasManualValue, completedMode, initial, episodeNumber, seasonNumber, rawEmpty, blocked, statusLabel, saveDisabled] of [
+    ["none", false, false, 0, 0, 1, false, false, null, false],
+    ["none", false, false, 0, 3, 1, false, false, "저장 전", false],
+    ["none", false, false, 0, 0, 1, true, false, null, true],
+    ["episode_progress", false, false, 5, 5, 1, false, false, "에피소드 체크 기준", true],
+    ["episode_progress", false, false, 5, 6, 1, false, false, "저장 전", false],
+    ["manual", true, false, 5, 5, 1, false, false, "직접 설정함", true],
+    ["manual", true, false, 5, 6, 1, false, false, "저장 전", false],
+    ["manual", true, false, 5, 5, 2, false, false, "저장 전", false],
+    ["completed", true, true, 5, 5, 1, false, false, completed, true],
+    ["completed", false, true, 5, 5, 1, false, false, completed, false],
+    ["none", false, false, 0, 3, 1, false, true, "저장 전", true]
+  ] as const) {
+    assert.deepEqual(choiceContract.episodeProgressSaveState({
+      progressSource, hasManualValue, completedMode, initialDraft: { seasonNumber: 1, episodeNumber: initial },
+      draft: { seasonNumber, episodeNumber }, rawEmpty, blocked
+    }), { statusLabel, saveDisabled });
   }
 });

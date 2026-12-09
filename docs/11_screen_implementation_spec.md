@@ -663,7 +663,7 @@ MVP는 오프라인 쓰기 큐와 충돌 해결을 제공하지 않는다. 이�
 - **주요 UI 요소 (Key UI Elements):** 뒤로, 포스터, 제목·원제·연도·장르·줄거리·출처, 시즌/에피소드 수 또는 영화 런타임, 추가 CTA
 - **사용자 액션 (User Actions):** 추가 시트 열기, 내 기록 열기, 뒤로
 - **다음 화면 (Next Screens):** SCR-007, SCR-008, 검색 결과
-- **상태:** Loading—상세 skeleton; Empty—필수 식별자 없음/콘텐츠 없음; Error—재시도 및 검색 카드 최소 정보; Offline—캐시 상세만 읽기, 추가 비활성 서재 조회 중에는 상태 자리를 비활성 버튼으로, 아래 섹션을 스켈레톤으로 두고, 검색 경로의 장르·제작진 줄은 상세가 오기 전에 자리를 잡는다(docs/160·161).
+- **상태:** Loading—상세 skeleton; Empty—필수 식별자 없음/콘텐츠 없음; Error—재시도 및 검색 카드 최소 정보; Offline—캐시 상세만 읽기, 추가 비활성 서재 조회 중에는 상태 자리를 비활성 버튼으로, 아래 섹션을 스켈레톤으로 두고, 장르·제작진 줄은 상세가 오기 전에 자리를 잡고, 구독 OTT 보러가기 버튼이 정해질 때까지(최대 1.5초) 아래 섹션을 기다린다(docs/160·161·162).
 - **Validation:** 영화에는 에피소드 CTA 없음. 자동 cross-API canonical 통합 금지
 - **캐시 무효화:** 추가 성공 시 라이브러리 상태와 상세 CTA 갱신
 - **분석 이벤트:** `content_detail_viewed`, `content_add_sheet_opened`, `content_library_record_opened`

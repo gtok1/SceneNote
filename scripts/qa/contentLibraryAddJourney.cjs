@@ -52,7 +52,7 @@ async function fixture(report,options={}){
   try{
    assert.ok(actor,"Only fake A/B actors may enter");
    if(name.endsWith("/auth/v1/user")){readOnly();data=actor;}
-   else if(name.endsWith("/profiles")){readOnly();if(url.searchParams.has("id"))assert.equal(url.searchParams.get("id"),"eq."+actor.id);data=shape([{id:actor.id,display_name:"합성 등록 사용자",search_filters:{},subscribed_otts:[]}]);}
+   else if(name.endsWith("/profiles")){readOnly();if(url.searchParams.has("id"))assert.equal(url.searchParams.get("id"),"eq."+actor.id);data=shape([{id:actor.id,display_name:"합성 등록 사용자",search_filters:{},subscribed_otts:options.subscribedOtts162??[]}]);}
    else if(name.endsWith("/user_library_items")){readOnly();entry.kind="library-read";if(libraryHold)await hold(entry,"library");if(url.searchParams.has("user_id"))assert.equal(url.searchParams.get("user_id"),"eq."+actor.id);status=libraryError?503:200;const selected=rows.filter(row=>row.user_id===actor.id&&matchFilter(row.id,url.searchParams.get("id"))&&matchFilter(row.content_id,url.searchParams.get("content_id")));data=libraryError?{message:"합성 서재 조회 실패"}:shape(structuredClone(selected));entry.rowIds=status===200?selected.map(row=>row.id):null;}
    else if(name.endsWith("/contents")){readOnly();data=shape(catalog.map(work=>({...rawContent(work),...options.storedDetail})).filter(content=>matchFilter(content.id,url.searchParams.get("id"))));entry.kind="content-db-read";}
    else if(name.endsWith("/seasons")){readOnly();data=shape((options.includeSeries?seasonRows:[]).filter(row=>matchFilter(row.id,url.searchParams.get("id"))&&matchFilter(row.content_id,url.searchParams.get("content_id"))));}
@@ -61,7 +61,9 @@ async function fixture(report,options={}){
    else if(name.endsWith("/functions/v1/search-person-content")){assert.equal(method,"POST");entry.kind="person-search-read";data={people:[],results:[],failedSources:[],query:body.query,total:0};}
    else if(name.endsWith("/functions/v1/get-content-detail")){assert.equal(method,"POST");entry.kind="external-detail-read";assert.equal(body.api_source,"tmdb");const work=catalog.find(work=>work.external_id===body.external_id);assert.ok(work);assert.equal(body.media_type,work.content_type==="movie"?"movie":"tv");if(options.detail161?.hold)await hold(entry,"detail");status=options.detail161?.status??200;data=status===503?{message:"합성 작품 상세 조회 실패"}:{content:{...work,...options.detail161?.content},seasons:work===series?seasonRows:[],from_db:true};entry.returnedContentId=work.content_id;}
    else if(name.endsWith("/functions/v1/get-person-detail")){assert.equal(method,"POST");assert.deepEqual(body,{source:"tmdb",external_id:actorId,category:"actor",force_refresh:body.force_refresh===true});entry.kind="person-detail-read";data={source:"tmdb",external_id:actorId,category:"actor",name:"R146 합성 배우",original_name:"Synthetic Actor146",native_name:null,profile_url:null,birthday:null,deathday:null,age:null,birthplace:null,biography:"합성 배우 소개",credits:works.map(work=>({external_source:work.external_source,external_id:work.external_id,title:work.title_primary,original_title:work.title_original,poster_url:null,content_type:"movie",air_year:2026,air_date:work.air_date,role:"합성 주연"}))};}
-   else if(name.endsWith("/functions/v1/get-watch-providers")){assert.equal(method,"POST");entry.kind="providers-read";assert.equal(body.api_source,"tmdb");const providerWork=catalog.find(work=>work.external_id===body.external_id);assert.ok(providerWork);assert.equal(body.media_type,providerWork.content_type==="movie"?"movie":"tv");data={lookup_version:2,requested_season_number:body.season_number??null,provider_scope:null,external_source:body.api_source,external_id:body.external_id,region:"KR",providers:{flatrate:[],free:[],rent:[],buy:[]},link:null,updated_at:"2026-11-28"};}
+   else if(name.endsWith("/functions/v1/get-watch-providers")){assert.equal(method,"POST");entry.kind="providers-read";assert.equal(body.api_source,"tmdb");const providerWork=catalog.find(work=>work.external_id===body.external_id);assert.ok(providerWork);assert.equal(body.media_type,providerWork.content_type==="movie"?"movie":"tv");const fixture=options.providers162;
+    if(fixture){entry.heldSince=Date.now();await hold(entry,body.force_refresh?"providers-refresh":"providers-initial");}
+    data={lookup_version:2,requested_season_number:body.season_number??null,provider_scope:fixture&&body.season_number!=null?"season":null,external_source:body.api_source,external_id:body.external_id,region:"KR",providers:{flatrate:fixture?.flatrate??[],free:[],rent:[],buy:[]},link:null,updated_at:"2026-11-28"};}
    else if(name.endsWith("/functions/v1/add-to-library")){assert.equal(method,"POST");assert.equal(body.api_source,"tmdb");assert.ok(Object.keys(body).every(key=>["api_source","external_id","media_type","watch_status","watch_statuses","season_number"].includes(key)));assert.ok(["wishlist","watching","completed"].includes(body.watch_status));assert.deepEqual(body.watch_statuses,[body.watch_status]);const work=catalog.find(work=>work.external_id===body.external_id);assert.ok(work);assert.equal(body.media_type,work.content_type==="movie"?"movie":"tv");if(work.content_type==="movie")assert.equal(Object.hasOwn(body,"season_number"),false);else if(Object.hasOwn(body,"season_number"))assert.ok([1,2].includes(body.season_number));entry.kind="mock-library-add";addCalls.push(entry);const failures=addFailures.get(body.external_id)||0;if(failures){addFailures.set(body.external_id,failures-1);status=503;data={error:"SYNTHETIC_ADD_FAILURE",message:"합성 내 목록 추가 실패"};}else{let row=rows.find(row=>row.user_id===actor.id&&row.content_id===work.content_id&&row.season_number===(body.season_number??null));const existed=Boolean(row);if(!row){row=libraryRow(work,body.watch_status,actor.id,body.season_number??null);rows.push(row);}status=existed?200:201;data={library_item_id:row.id,content_id:row.content_id,status:row.status,statuses:row.status_flags,...(existed?{already_exists:true}:{watch_count:row.watch_count})};entry.mockPersistedRow=structuredClone(row);entry.response=structuredClone(data);}entry.status=status;if(heldAdds.has(body.external_id))await hold(entry);}
    else if(name.endsWith("/functions/v1/personalized-recommendations")){assert.equal(method,"POST");assert.equal(body.action,"recommend");entry.kind="recommendation-read";data={discovery_mode:"latest",items:[],next_cursor:null,has_more:false,is_exhausted:true,scan_budget_reached:false,providers_blocked:false,broadened:false,profile_mode:"cold_start",partial:false,filter_limited:false,failed_sources:[],warnings:[],taste_fill_count:0,applied_filters:{year:body.year??null,genres:body.genres??[],countries:body.countries??[],media_types:body.mediaTypes??[]}};}
    else if(name.endsWith("/rpc/get_genre_stats")){assert.equal(method,"POST");entry.kind="genre-read-rpc";data=[];}
@@ -262,5 +264,127 @@ for (const failure of [false, true]) {
     report.shifts = await shifts161(f.page, from);
     assert.equal(report.shifts.filter(entry => entry.expected).length, 0);
     f.release("detail");
+  });
+}
+
+const dbRow162 = libraryRow(series, "completed", uid, 1);
+dbRow162.contents.crew = [];
+const dbUrl162 = "/content/" + series.content_id + "?libraryItemId=" + dbRow162.id + "&season=1";
+
+for (const variant of ["complete", "empty", "error"]) {
+  define("162 db-crew-reserve " + variant, {
+    widths: [390, 1440], observeHero: true, includeSeries: true, rows: [dbRow162], storedDetail: { crew: [] },
+    detail161: { hold: true, status: variant === "error" ? 503 : 200,
+      content: { crew: variant === "complete" ? crew161 : [] } }
+  }, async (f, report) => {
+    await f.page.goto(base + dbUrl162);
+    const status = button(f.page, "완료");
+    const crew = f.page.getByTestId("detail-crew-placeholder");
+    await crew.waitFor({ timeout: 2500 });
+    assert.equal(await crew.getAttribute("aria-hidden"), "true");
+    await until(async () => await status.getAttribute("aria-pressed") === "true", "Library status did not settle");
+    await until(() => f.requests.some(entry => entry.kind === "external-detail-read" && entry.held), "Detail response was not held");
+    await settle(f.page);
+    const before = await status.boundingBox();
+    const from = await observeAfter161(status, true);
+    f.release("detail");
+    await crew.waitFor({ state: "hidden" });
+    if (variant === "complete") {
+      await exact161(f.page, "감독 합성 감독").waitFor();
+      await settle(f.page);
+      const after = await status.boundingBox();
+      assert.ok(before && after);
+      report.heroStatusY = { before: before.y, after: after.y };
+      assert.ok(Math.abs(before.y - after.y) <= 1, JSON.stringify(report.heroStatusY));
+      report.shifts = await shifts161(f.page, from);
+      assert.equal(report.shifts.filter(entry => entry.expected).length, 0);
+    } else if (variant === "error") {
+      await exact161(f.page, "작품 정보를 새로 불러오지 못해 저장된 정보로 표시하고 있어요.").waitFor();
+    } else {
+      assert.equal(await exact161(f.page, "감독 합성 감독").count(), 0);
+    }
+    assert.equal(await crew.count(), 0);
+  });
+}
+
+const netflix162 = { provider_id: 8, provider_name: "넷플릭스", logo_url: null, service_type: "flatrate",
+  service_type_label: "정액제", display_priority: 1, link: "https://www.netflix.com/search?q=synthetic" };
+
+for (const variant of ["ready", "no-match", "deadline", "refresh"]) {
+  define("162 watch-hold " + variant, {
+    widths: [390, 1440], includeSeries: true, rows: [dbRow162], storedDetail: { crew: [] },
+    detail161: { content: { crew: crew161 } }, subscribedOtts162: ["netflix"],
+    providers162: { flatrate: variant === "no-match" ? [] : [netflix162] }
+  }, async (f, report) => {
+    await f.page.goto(base + dbUrl162);
+    await until(() => f.requests.some(entry => entry.kind === "providers-read" && entry.held), "Initial providers response was not held");
+    const initial = f.requests.find(entry => entry.kind === "providers-read" && entry.held);
+    assert.equal(initial.body.season_number, 1);
+    const skeleton = skeleton161(f.page);
+    const progress = exact161(f.page, "시청 진행");
+    const providers = exact161(f.page, "보러가기");
+    const watch = visible(f.page.getByRole("link", { name: "넷플릭스에서 보기", exact: true }));
+    const reloadDetail = button(f.page, "작품 정보 다시 불러오기");
+    const reloadProviders = button(f.page, "시청 정보 다시 불러오기");
+    await skeleton.waitFor({ timeout: 1200 });
+    assert.equal(await progress.count(), 0);
+    assert.equal(await providers.count(), 0);
+    assert.equal(await reloadDetail.count(), 0);
+    assert.equal(await watch.count(), 0);
+    if (variant === "deadline") {
+      await progress.waitFor({ timeout: 3000 });
+      report.heldMs = Date.now() - initial.heldSince;
+      assert.ok(report.heldMs >= 1000 && report.heldMs <= 3000, String(report.heldMs));
+      assert.equal(await skeleton.count(), 0);
+      assert.equal(await watch.count(), 0);
+    }
+    if (variant === "ready") {
+      await f.page.evaluate(() => {
+        const samples = [];
+        window.watchFrames162 = samples;
+        function sample() {
+          const title = Array.from(document.querySelectorAll("div")).find(el =>
+            el.childElementCount === 0 && el.textContent === "시청 진행" && el.getBoundingClientRect().height);
+          samples.push({ y: title?.getBoundingClientRect().y ?? null,
+            link: Boolean(document.querySelector('[role="link"][aria-label="넷플릭스에서 보기"]')) });
+          if (samples.length < 150) requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+    }
+    f.release("providers-initial");
+    await progress.waitFor();
+    await providers.waitFor();
+    assert.equal(await skeleton.count(), 0);
+    assert.equal(await reloadDetail.count(), 1);
+    if (variant === "no-match") assert.equal(await watch.count(), 0);
+    else await watch.waitFor();
+    const headings = ["시청 진행", "본 횟수", "보러가기", "줄거리", "내 감상"];
+    await Promise.all(headings.map(text => exact161(f.page, text).waitFor()));
+    const order = await f.page.evaluate(headings => Array.from(document.querySelectorAll("div"))
+      .filter(node => node.childElementCount === 0 && headings.includes(node.textContent) && node.getBoundingClientRect().height)
+      .map(node => node.textContent), headings);
+    assert.deepEqual(order, report.width < 500 ? headings : ["시청 진행", "줄거리", "내 감상", "보러가기", "본 횟수"]);
+    if (variant === "ready") {
+      await settle(f.page);
+      const frames = await f.page.evaluate(() => window.watchFrames162);
+      const shown = frames.filter(frame => frame.y !== null);
+      assert.ok(shown.length);
+      assert.equal(shown[0].link, true);
+      assert.ok(shown.every(frame => Math.abs(frame.y - shown[0].y) <= 1), JSON.stringify(shown));
+      report.progressFrame = shown[0];
+    }
+    if (variant === "refresh") {
+      await reloadProviders.click();
+      await until(() => f.requests.some(entry => entry.kind === "providers-read" && entry.body.force_refresh === true && entry.held), "Refresh response was not held");
+      assert.equal(await watch.count(), 1);
+      assert.equal(await skeleton.count(), 0);
+      f.release("providers-refresh");
+      await until(() => f.requests.some(entry => entry.kind === "providers-read" && entry.body.force_refresh === true && entry.delivered), "Refresh did not finish");
+      await settle(f.page);
+      assert.equal(await watch.count(), 1);
+    }
+    report.providerRequests = f.requests.filter(entry => entry.kind === "providers-read").length;
+    assert.equal(report.providerRequests, variant === "refresh" ? 2 : 1);
   });
 }

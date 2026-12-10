@@ -20,6 +20,7 @@ function createDownload(directory: Directory, fileName: string, mimeType: string
 export async function preparePosterFile(uri: string, title: string, signal?: AbortSignal): Promise<PreparedPosterFile> {
   const { buffer, mimeType, fileName } = await fetchPosterImage(uri, title, signal);
   let bytes: Uint8Array | null = new Uint8Array(buffer);
+  let shareFile: File | undefined;
 
   return {
     async download() {
@@ -49,20 +50,26 @@ export async function preparePosterFile(uri: string, title: string, signal?: Abo
     },
     async share() {
       if (!bytes) return "cancelled";
-      const content = bytes;
-      if (!(await Sharing.isAvailableAsync())) throw new Error("이 기기에서는 이미지 공유를 열 수 없어요. 다운로드를 이용해 주세요.");
-      // Receivers may read the granted file after the system chooser is dismissed.
-      // Retain it in the OS-managed cache, independently of the viewer lifetime.
-      const temp = new File(Paths.cache, Date.now() + "-" + fileName);
-      let created = false;
+      const available = await Sharing.isAvailableAsync();
+      if (!bytes) return "cancelled";
+      if (!available) throw new Error("이 기기에서는 이미지 공유를 열 수 없어요. 다운로드를 이용해 주세요.");
       try {
-        temp.create();
-        created = true;
-        temp.write(content);
-        await Sharing.shareAsync(temp.uri, { mimeType, dialogTitle: "포스터 이미지 공유" });
+        if (!shareFile?.exists) {
+          const file = shareFile ?? new File(Paths.cache, Date.now() + "-" + fileName);
+          shareFile = undefined;
+          file.create();
+          try {
+            file.write(bytes);
+          } catch (error) {
+            file.delete();
+            throw error;
+          }
+          shareFile = file;
+        }
+        // A receiver can still read this file after the sheet or viewer closes.
+        await Sharing.shareAsync(shareFile.uri, { mimeType, dialogTitle: "포스터 이미지 공유" });
         return "shared";
       } catch {
-        if (created && temp.exists) temp.delete();
         throw new Error("이미지를 공유하지 못했어요. 다운로드를 이용해 주세요.");
       }
     },

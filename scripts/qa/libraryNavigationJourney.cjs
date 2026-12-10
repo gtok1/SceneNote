@@ -669,7 +669,9 @@ for (const profile of posterProfiles) for (const view of ["갤러리", "자세�
   });
   try {
     await f.context.route("https://image.tmdb.org/t/p/*/scenenote-qa.png", route => route.fulfill({
-      contentType: "image/png", headers: { "access-control-allow-origin": "*" },
+      // The file request can be mislabeled by a CDN. Downloads and shares still contain a PNG.
+      contentType: route.request().resourceType() === "fetch" ? "image/jpeg" : "image/png",
+      headers: { "access-control-allow-origin": "*" },
       body: route.request().url() === posterUrl ? thumbnailPng : posterPng
     }));
     const canShareFile = view === "갤러리";

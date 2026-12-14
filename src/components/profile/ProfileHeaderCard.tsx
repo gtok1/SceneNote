@@ -204,7 +204,6 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     height: 44,
     minWidth: 180,
-    outlineStyle: "none" as never,
     paddingHorizontal: spacing.md
   },
   saveButton: {

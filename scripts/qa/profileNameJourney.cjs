@@ -44,7 +44,12 @@ const truth = { registered: 3, watched: 2, completed: 1, pins: 7, tags: 2 };
 async function fixture(report, options = {}) {
   const context = await browser.newContext({ viewport: report.viewport, isMobile: report.viewport.width < 500, hasTouch: report.viewport.width < 500, reducedMotion: "reduce", serviceWorkers: "block" });
   const primary = options.email ? { ...user, email: options.email } : user;
-  await context.addInitScript(value => { const selected = "qa138-selected-auth"; if (!localStorage.getItem(selected)) localStorage.setItem(selected, JSON.stringify(value)); localStorage.setItem("sb-fixture-auth-token", localStorage.getItem(selected)); }, session(primary));
+  await context.addInitScript(value => {
+    if (location.pathname === "/sign-in") return;
+    const selected = "qa138-selected-auth";
+    if (!localStorage.getItem(selected)) localStorage.setItem(selected, JSON.stringify(value));
+    localStorage.setItem("sb-fixture-auth-token", localStorage.getItem(selected));
+  }, session(primary));
   let libraryError = Boolean(options.libraryError), pinMode = options.pinMode || (options.pinError ? "error" : "normal"), libraryRows = structuredClone(options.libraryRows ?? rawLibrary), pinCount = options.pinCount ?? truth.pins, phase = "setup", closing = false;
   const requests = [], blocked = [], fixtureErrors = [], pageErrors = [], hydration = [], cancellations = [], heldOwners = new Set(options.holdB ? [userB.id] : []), gates = [];
   const profileKeys = "id,display_name,avatar_url,created_at,updated_at";
@@ -120,6 +125,35 @@ const nameSaveError='닉네임을 저장하지 못했어요. 잠시 후 다시 �
 function expectNameInputFocused(value){assert.ok(value.input);assert.equal(value.input.focused,true);assert.equal(value.active.name,'닉네임');}
 async function expectEditButtonFocused(page){const node=await editButton(page).elementHandle();assert.equal(await node.evaluate(el=>document.activeElement===el),true);}
 const nameWrites=f=>f.requests.filter(q=>q.kind==='nickname-write');
+function focusRing(input) {
+  return input.evaluate(element => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(element);
+    return { focused: document.activeElement === element, outlineStyle, outlineWidth };
+  });
+}
+define('166 nickname focus ring', { widths: [390, 1440] }, async (f, r) => {
+  const { page } = f;
+  // Visit sign-in before seeding the synthetic profile session.
+  await page.goto(base + '/sign-in');
+  const email = visible(page.getByLabel('이메일', { exact: true }));
+  await email.focus();
+  await settle(page);
+  r.loginEmail = await focusRing(email);
+
+  await openProfile(f);
+  const edit = editButton(page);
+  await until(async () => {
+    await page.keyboard.press('Tab');
+    return edit.evaluate(element => document.activeElement === element);
+  }, 'Tab did not reach the nickname edit button');
+  await page.keyboard.press('Enter');
+  await nameInput(page).waitFor();
+  await settle(page);
+  r.nickname = await focusRing(nameInput(page));
+  assert.equal(r.nickname.focused, true);
+  assert.notEqual(r.nickname.outlineStyle, 'none');
+  assert.ok(parseFloat(r.nickname.outlineWidth) > 0);
+});
 define('validation-failure-retry-and-new-draft-after-ack',{},async(f,r)=>{
  await openProfile(f);await editButton(f.page).click();await nameInput(f.page).waitFor();if(mode==='candidate')await settle(f.page);r.entered=await snapshot(f.page);if(mode==='candidate')expectNameInputFocused(r.entered);else if(!r.entered.input.focused)r.observedIssues.push('Entering nickname edit does not focus the input');
  await nameInput(f.page).fill('   ');await button(f.page,'저장').click();await visible(f.page.getByText('닉네임을 입력해 주세요.',{exact:true})).waitFor();if(mode==='candidate')await settle(f.page);r.blankValidation=await snapshot(f.page);assert.equal(nameWrites(f).length,0);assert.equal(r.blankValidation.input.value,'   ');if(mode==='candidate')expectNameInputFocused(r.blankValidation);

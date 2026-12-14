@@ -45,15 +45,13 @@ it("recognizes BMP, TIFF and an AVIF compatible brand without an image header", 
   }
 });
 
-it("recognizes the SVG root after an XML declaration, comments and a doctype", async () => {
+it("164 T-7 rejects SVG posters", async () => {
   const svg = '<?xml version="1.0"?>\n<!--' + "cover".repeat(300) + '-->\n' +
     '<!DOCTYPE svg [<!ENTITY cover "a > b"> <!-- ]> -->]>\n' +
     '<svg xmlns="http://www.w3.org/2000/svg"/>';
   const utf16 = Buffer.from("\ufeff" + svg, "utf16le");
   for (const buffer of [Buffer.from(svg), utf16, Buffer.from(utf16).swap16()]) {
-    const image = await fetchPosterImage("data:image/svg+xml;base64," + buffer.toString("base64"), "작품");
-    assert.equal(image.fileName, "작품-포스터.svg");
-    assert.deepEqual(Buffer.from(image.buffer), buffer);
+    await assert.rejects(fetchPosterImage("data:image/svg+xml;base64," + buffer.toString("base64"), "작품"), /이미지 파일 형식/);
   }
   for (const html of ['<?xml version="1.0"?><!-- <svg/> --><html><svg/></html>',
     '<!DOCTYPE svg><html>Image unavailable</html>', '<!DOCTYPE svg>']) {

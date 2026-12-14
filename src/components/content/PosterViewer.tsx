@@ -1,15 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppImage } from "@/components/common/AppImage";
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useModalFocus } from "@/hooks/useModalFocus";
 import { preparePosterFile, type PreparedPosterFile } from "@/utils/posterFile";
-
 import { posterFilePlan, type PosterSource } from "@/utils/posterSource";
+import { moveFocusIfInside } from "@/utils/webFocus";
 
 export type PosterViewerImage = PosterSource;
 
@@ -72,6 +72,9 @@ function PosterContent({ uri, title, onFallback }: { uri: string; title: string;
   const fileRef = useRef<PreparedPosterFile | null>(null);
   const lifetime = useRef<AbortController | null>(null);
   const actionLock = useRef(false);
+  const footerRef = useRef<View>(null);
+  const retryButtonRef = useRef<View>(null);
+  const fileActionRef = useRef<View>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -105,7 +108,10 @@ function PosterContent({ uri, title, onFallback }: { uri: string; title: string;
     return () => controller.abort();
   }, [fileAttempt, imageState, plan, prepare]);
 
-  const retry = () => {
+  const retry = (event: GestureResponderEvent) => {
+    if (Platform.OS === "web") {
+      moveFocusIfInside(event.currentTarget, footerRef.current, document.activeElement);
+    }
     setNotice("");
     if (imageState === "error") {
       setImageState("loading");
@@ -143,6 +149,14 @@ function PosterContent({ uri, title, onFallback }: { uri: string; title: string;
   const fileFailed = plan === "after-image" && fileState === "error";
   const failed = imageState === "error" || fileFailed;
   const disabled = imageState !== "ready" || busy || (plan === "after-image" && fileState !== "ready");
+  useEffect(() => {
+    if (Platform.OS !== "web" || (!failed && disabled)) return;
+    // Only return focus if the user left it in the footer while the retry was pending.
+    const footer = footerRef.current as unknown as HTMLElement | null;
+    if (footer && document.activeElement === footer) {
+      moveFocusIfInside(footer, failed ? retryButtonRef.current : fileActionRef.current, document.activeElement);
+    }
+  }, [disabled, failed]);
   const status = notice || (fileFailed ? "저장·공유할 이미지 파일을 불러오지 못했어요." :
     fileState === "loading" ? "이미지 파일을 준비하고 있어요." :
     originalOnly ? "이 포스터는 브라우저에서 바로 저장·공유할 수 없어요. 원본 이미지를 열어 저장해 주세요." : "");
@@ -156,16 +170,16 @@ function PosterContent({ uri, title, onFallback }: { uri: string; title: string;
         {imageState === "loading" ? <ActivityIndicator accessibilityLabel="포스터 불러오는 중" color={colors.textOnDark} /> : null}
         {imageState === "error" ? <Text accessibilityLiveRegion="polite" style={styles.status}>포스터를 불러오지 못했어요.</Text> : null}
       </View>
-      <View style={styles.footer}>
+      <View ref={footerRef} {...(Platform.OS === "web" ? { tabIndex: -1 as const } : {})} style={styles.footer}>
         {status ? <Text accessibilityLiveRegion="polite" style={styles.status}>{status}</Text> : null}
         {failed || originalOnly ? (
           <View style={styles.actions}>
-            {failed ? <Pressable accessibilityRole="button" disabled={busy} aria-disabled={busy} onPress={retry}
+            {failed ? <Pressable ref={retryButtonRef} accessibilityRole="button" disabled={busy} aria-disabled={busy} onPress={retry}
               style={({ pressed }) => [styles.action, styles.secondary, busy && styles.disabled, pressed && styles.pressed]}>
               <Text style={styles.label}>다시 불러오기</Text>
             </Pressable> : null}
             {Platform.OS === "web" && /^https?:\/\//i.test(uri) ? (
-              <Pressable accessibilityRole="link" {...{ href: uri, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } }} style={({ pressed }) => [styles.action, styles.secondary, pressed && styles.pressed]}>
+              <Pressable ref={originalOnly ? fileActionRef : undefined} accessibilityRole="link" {...{ href: uri, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } }} style={({ pressed }) => [styles.action, styles.secondary, pressed && styles.pressed]}>
                 <Text style={styles.label}>원본 이미지 열기</Text>
               </Pressable>
             ) : null}
@@ -173,7 +187,7 @@ function PosterContent({ uri, title, onFallback }: { uri: string; title: string;
         ) : null}
         {!originalOnly && !fileFailed ? (
           <View style={styles.actions}>
-            <Pressable accessibilityRole="button" accessibilityLabel="이미지 다운로드" aria-disabled={disabled}
+            <Pressable ref={fileActionRef} accessibilityRole="button" accessibilityLabel="이미지 다운로드" aria-disabled={disabled}
               disabled={disabled} onPress={() => void runAction("download")}
               style={({ pressed }) => [styles.action, styles.secondary, disabled && styles.disabled, pressed && styles.pressed]}>
               <Ionicons name="download-outline" size={20} color={colors.textOnDark} />

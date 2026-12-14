@@ -25,7 +25,6 @@ export async function preparePosterFile(uri: string, title: string, signal?: Abo
   return {
     async download() {
       if (!bytes) return "cancelled";
-      const content = bytes;
       let directory: Directory;
       try {
         directory = new Directory((await Directory.pickDirectoryAsync()).uri);
@@ -34,10 +33,11 @@ export async function preparePosterFile(uri: string, title: string, signal?: Abo
         throw new Error("저장할 폴더를 열지 못했어요.");
       }
 
+      if (!bytes) return "cancelled";
       let output: File | undefined;
       try {
         output = createDownload(directory, fileName, mimeType);
-        output.write(content);
+        output.write(bytes);
         return "downloaded";
       } catch {
         try {

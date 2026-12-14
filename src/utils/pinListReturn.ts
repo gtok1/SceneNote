@@ -24,6 +24,24 @@ export interface PinListRoute {
   entry: string | null;
 }
 
+/** 스크롤로 복귀 기준을 갱신할 때 현재 기준 행이 보이면 유지한다(docs/163 D-3). */
+export function pinListScrollAnchorId({
+  currentAnchorId, currentAnchorTop, currentAnchorHeight, viewportHeight, firstVisibleId
+}: {
+  currentAnchorId: string | null;
+  currentAnchorTop: number | null;
+  currentAnchorHeight: number | null;
+  viewportHeight: number;
+  firstVisibleId: string | null;
+}): string | null {
+  if (currentAnchorId === null || currentAnchorTop === null || currentAnchorHeight === null ||
+      ![currentAnchorTop, currentAnchorHeight, viewportHeight].every(Number.isFinite) ||
+      currentAnchorHeight <= 0 || viewportHeight <= 0) return firstVisibleId;
+
+  const overlap = Math.min(viewportHeight, currentAnchorTop + currentAnchorHeight) - Math.max(0, currentAnchorTop);
+  return overlap > 0 ? currentAnchorId : firstVisibleId;
+}
+
 /** A removed anchor chooses its nearest surviving old neighbour, next before previous. */
 export function resolvePinListAnchor(snapshot: PinListSnapshot, ids: readonly string[]) {
   if (!snapshot.anchorId || !ids.length) return null;

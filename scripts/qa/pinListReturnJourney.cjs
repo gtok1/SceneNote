@@ -362,6 +362,47 @@ async function recoverySnapshot(page, expectedMarker) {
   return stableSnapshot(page); // Failure evidence after a bounded observation; never scroll to repair.
 }
 
+if (returnMode === "candidate" && caseGroup !== "edges") for (const profile of [...profiles.slice(0, 2), { width: 768, height: 900 }]) {
+  test("163 history return keeps opened pin after non-user scroll " + profile.width, { timeout: 60000 }, async () => {
+    const result = { ...profile, mode: returnMode, name: "163 non-user scroll", passed: false };
+    let f;
+    try {
+      f = await fixture(profile, result, null, { omitCreatedFromLists: false });
+      const p = f.page;
+      const pin = await openDeepPin(f, result);
+      const target = result.target.marker;
+      await p.goBack();
+      await p.waitForURL(url => url.pathname === "/content/" + cid + "/pins");
+      result.after = await recoverySnapshot(p, target);
+      assert.equal(result.after.focusedMarker, target, "First return focuses the opened pin");
+      assert.notEqual(result.after.rows.find(row => row.visible)?.marker, target, "Opened pin must differ from the first visible pin");
+      const scrollHost = p.locator('[data-qa107-scroll-host="true"]');
+      await scrollHost.evaluate(el => { el.scrollTop -= 1; });
+      result.afterScroll = await stableSnapshot(p);
+      assert.equal(result.afterScroll.scrollTop, result.after.scrollTop - 1);
+      await scrollHost.evaluate((el, offset) => { el.scrollTop = offset; }, result.after.scrollTop);
+      result.beforeForward = await stableSnapshot(p);
+      assert.equal(result.beforeForward.scrollTop, result.after.scrollTop);
+      await p.goForward();
+      await p.waitForURL(url => url.pathname === "/pins/" + pin.id);
+      await visibleText(p, pin.memo).waitFor();
+      await p.goBack();
+      await p.waitForURL(url => url.pathname === "/content/" + cid + "/pins");
+      result.afterForwardBack = await recoverySnapshot(p, target);
+      assert.ok(result.afterForwardBack.rows.some(row => row.marker === target && row.visible));
+      assert.equal(result.afterForwardBack.focusedMarker, target, "Second return focuses the opened pin");
+      assert.deepEqual(f.fixtureErrors, []);
+      assert.deepEqual(f.blocked, []);
+      assert.deepEqual(f.pageErrors, []);
+      assert.deepEqual(f.hydrationWarnings, []);
+      result.passed = true;
+    } finally {
+      reports.push(result);
+      await f?.close();
+    }
+  });
+}
+
 function edgeCase(name, options, run) {
   if (returnMode !== "candidate" || caseGroup === "core") return;
   test("107 edge " + name, { timeout: 60000 }, async () => {

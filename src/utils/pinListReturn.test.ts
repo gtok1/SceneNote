@@ -6,6 +6,7 @@ import {
   pinListLeafKey,
   pinListRestoreOffset,
   pinListRouteTransition,
+  pinListScrollAnchorId,
   resolvePinListAnchor,
   type PinListDeparture,
   type PinListSnapshot
@@ -33,6 +34,23 @@ const toDetail = () => {
   assert.ok(value);
   return value;
 };
+
+it("163 T-1 retains a visible anchor and falls back when it is absent or outside the viewport", () => {
+  const input = {
+    currentAnchorId: "opened", currentAnchorTop: 100, currentAnchorHeight: 98,
+    viewportHeight: 600, firstVisibleId: "first"
+  };
+  const cases: [Partial<Parameters<typeof pinListScrollAnchorId>[0]>, string | null][] = [
+    [{}, "opened"], [{ currentAnchorTop: -50 }, "opened"],
+    [{ currentAnchorTop: -98 }, "first"], [{ currentAnchorTop: 600 }, "first"],
+    [{ currentAnchorTop: null }, "first"], [{ currentAnchorId: null }, "first"],
+    [{ currentAnchorTop: NaN }, "first"], [{ viewportHeight: 0 }, "first"],
+    [{ currentAnchorHeight: 0 }, "first"], [{ currentAnchorId: null, firstVisibleId: null }, null]
+  ];
+  for (const [patch, expected] of cases) {
+    assert.equal(pinListScrollAnchorId({ ...input, ...patch }), expected);
+  }
+});
 
 describe("107 pin list anchor and measured offset", () => {
   it("locates the exact pin ID at its current index after insertion or reorder", () => {

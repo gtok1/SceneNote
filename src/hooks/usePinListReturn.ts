@@ -6,7 +6,7 @@ import type { PinTimelinePosition } from "@/components/pins/PinTimelineList";
 import { useAuthStore } from "@/stores/authStore";
 import { currentPinListEntry, currentPinListReturn, observePinListRoute, rememberPinListDeparture, updatePinListSnapshot, usePinListReturnStore } from "@/stores/pinListReturnStore";
 import type { TimelinePin } from "@/types/pins";
-import { pinListRestoreOffset, resolvePinListAnchor, type PinListDeparture, type PinListSnapshot } from "@/utils/pinListReturn";
+import { pinListRestoreOffset, pinListScrollAnchorId, resolvePinListAnchor, type PinListDeparture, type PinListSnapshot } from "@/utils/pinListReturn";
 import type { SavedPinScope } from "@/utils/savedPinReturn";
 
 interface Options { scope: SavedPinScope | null; pins: TimelinePin[]; ready: boolean }
@@ -166,10 +166,21 @@ export function usePinListReturn(options: Options) {
     onScrollBeginDrag: cancel,
     onScroll: () => {
       if (job.current) return;
-      const now = current.current;
+      const now = current.current, list = listRef.current;
       const departure = currentPinListReturn(now.scope, sourceEntry());
-      if (!departure || !now.focused) return;
-      const snapshot = capture();
+      if (!departure || !now.focused || !list) return;
+      const anchorId = departure.snapshot.anchorId;
+      const index = anchorId ? now.pins.findIndex(pin => pin.id === anchorId) : -1;
+      const layout = index >= 0 ? list.getLayout(index) : undefined;
+      const offset = Math.max(0, list.getAbsoluteLastScrollOffset());
+      const keep = pinListScrollAnchorId({
+        currentAnchorId: index >= 0 ? anchorId : null,
+        currentAnchorTop: layout ? layout.y + list.getFirstItemOffset() - offset : null,
+        currentAnchorHeight: layout ? layout.height : null,
+        viewportHeight: dimensions.current.viewport,
+        firstVisibleId: now.pins[list.getFirstVisibleIndex()]?.id ?? null
+      });
+      const snapshot = capture(keep ?? undefined);
       if (snapshot) updatePinListSnapshot(departure, snapshot);
     },
     itemNativeID: nativeID,

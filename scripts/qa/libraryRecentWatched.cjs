@@ -80,8 +80,6 @@ Object.assign(libraryRows[7],{manual_watched_season_number:1,manual_watched_epis
 libraryRows.push(library(contents[0],uidB),library(contents[1],uidB));
 const progress=(c,s,n,at,owner=uid,serial=n)=>{const e=episode(c,s,n);return{id:id('6',Number(c.id.slice(-12))*100+serial+(owner===uidB?10000000:0)),user_id:owner,content_id:c.id,episode_id:e.id,watched_at:at,episodes:{season_id:e.season_id,episode_number:n}};};
 const progressRows=[progress(contents[0],1,2,'2026-11-24T12:00:00Z'),progress(contents[0],2,9,'2026-11-20T12:00:00Z',uid,29),progress(contents[1],1,3,'2026-11-26T12:00:00Z'),progress(contents[2],1,4,'2026-11-25T12:00:00.123456Z'),progress(contents[4],1,7,'2026-11-25T12:00:00.123456Z'),{id:id('6',999991),user_id:uid,content_id:contents[5].id,episode_id:id('5',999991),watched_at:'2026-11-27T12:00:00Z',episodes:null},progress(contents[6],1,4,'not-a-timestamp'),progress(contents[8],1,2,'2026-11-23T12:00:00Z'),progress(contents[1029],1,8,'2026-11-29T12:00:00Z'),progress(contents[0],1,5,'2026-11-30T12:00:00Z',uidB)];
-const rawDisplayTitle=row=>row.contents.title_primary+(row.season_number==null?'':' 시즌 '+row.season_number+' · 시즌 '+row.season_number);
-const detailLabel=row=>row.contents.title_primary+(row.season_number==null?'':' 시즌 '+row.season_number)+' 상세 보기';
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 async function settle(p){await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
 const session=which=>({access_token:which==='B'?'synthetic-only-b':'synthetic-only',refresh_token:'synthetic-refresh',expires_at:Math.floor(Date.now()/1000)+7200,token_type:'bearer',user:{id:which==='B'?uidB:uid,email:'recentwatch-'+which+'@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{}}});
@@ -153,12 +151,12 @@ const sortNames={latest:'최신순',oldest:'오래된순',recently_watched:'최�
 const filterButton=p=>p.getByRole('button',{name:/필터(?: \d+)?$/});
 async function click(locator,keyboard=false){await locator.scrollIntoViewIfNeeded();if(keyboard)await locator.press('Enter');else await locator.click();}
 async function visibleRows(f){
-  const rows=f.rows.filter(r=>r.user_id===(f.owner||uid)).map(r=>({id:r.id,cid:r.content_id,title:rawDisplayTitle(r),label:detailLabel(r)}));
+  const rows=f.rows.filter(r=>r.user_id===(f.owner||uid)).map(r=>({id:r.id,cid:r.content_id}));
   return f.page.evaluate(known=>{
-    const byTitle=new Map(known.map(r=>[r.title,r])),byLabel=new Map(known.map(r=>[r.label,r]));const hits=[];
-    for(const el of document.querySelectorAll('[role="button"]')){
+    const byTestId=new Map(known.map(r=>['library-card-'+r.id,r]));const hits=[];
+    for(const el of document.querySelectorAll('[data-testid^="library-card-"]')){
       if(el.closest('[aria-hidden="true"]'))continue;
-      const item=byLabel.get(el.getAttribute('aria-label'))||byTitle.get(el.innerText?.split('\n')[0]?.trim());if(!item)continue;
+      const item=byTestId.get(el.getAttribute('data-testid'));if(!item)continue;
       const r=el.getBoundingClientRect();let host=el.parentElement;
       while(host&&!(host.clientHeight>80&&/auto|scroll/.test(getComputedStyle(host).overflowY)))host=host.parentElement;
       const v=host?.getBoundingClientRect()||{top:0,bottom:innerHeight,left:0,right:innerWidth};
@@ -247,7 +245,7 @@ for(const profile of profiles)journey('filters full-list recent order',profile,a
   assert.equal(f.reads.filter(r=>r.path.endsWith('/user_episode_progress')&&r.method==='GET').length,before,'No extra per-card eq query is hidden by the batch-only counter');result.nonBatchProgressGets=0;
   await selectSort(f,'oldest');await expectTop(f,[rowFor(10)],'oldest remains air date');await selectSort(f,'latest');await expectTop(f,[rowFor(0)],'latest remains air date');
 });
-async function openCard(f,row){const text=f.page.getByText(rawDisplayTitle(row),{exact:true}).filter({visible:true}).first();await text.waitFor();const control=text.locator('xpath=ancestor::*[@role="button"][1]');await click(control);await f.page.waitForURL(url=>url.pathname==='/content/'+row.content_id);await button(f.page,'뒤로').waitFor();}
+async function openCard(f,row){const control=f.page.getByTestId('library-card-'+row.id).filter({visible:true});await control.waitFor();await click(control);await f.page.waitForURL(url=>url.pathname==='/content/'+row.content_id);await button(f.page,'뒤로').waitFor();}
 journey('recent route history reload and changed-search scope',profiles[1],async(f,result)=>{
   await openLibrary(f);await selectSort(f,'recently_watched');await expectTop(f,[rowFor(1029)],'recent before detail');await openCard(f,rowFor(1029));
   f.phase='actual-browser-back';await f.page.goBack();await f.page.waitForURL(url=>url.pathname==='/library');assert.equal(new URL(f.page.url()).searchParams.get('sort'),'recently_watched');await expectTop(f,[rowFor(1029)],'actual browser Back');

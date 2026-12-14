@@ -60,6 +60,7 @@ export const ContentCard = memo(function ContentCard({
       />
       <View style={[styles.body, compact ? styles.bodyCompact : null]}>
         <Pressable
+          testID={`library-card-${item.library_item_id}`}
           accessibilityLabel={`${accessibilityTitle} 상세 보기`}
           accessibilityRole="button"
           onPress={onPress}

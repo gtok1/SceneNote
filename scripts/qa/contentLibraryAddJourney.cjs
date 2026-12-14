@@ -307,6 +307,60 @@ for (const variant of ["complete", "empty", "error"]) {
   });
 }
 
+const crew163Long = [
+  ["director", "합성 감독", "James Smith"], ["writer", "합성 작가", "Jane Doe"],
+  ["original", "합성 원작", "Alex Brown"], ["creator", "합성 제작", "Chris Kim"]
+].flatMap(([role, ...names], group) => names.map((name, index) => ({
+  id: 9100 + group * 2 + index, name, original_name: null, role, job: role, profile_url: null
+})));
+const crew163Groups = ["감독 합성 감독, James Smith", "작가 합성 작가, Jane Doe",
+  "원작 합성 원작, Alex Brown", "크리에이터 합성 제작, Chris Kim"];
+const poster163 = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+for (const variant of ["short-library", "long-library", "long-search"]) {
+  const short = variant === "short-library";
+  const search = variant === "long-search";
+  const work = search ? works[0] : series;
+  define("163 crew-line " + variant, {
+    widths: [390, 1440], includeSeries: true, rows: search ? [] : [dbRow162],
+    storedDetail: { crew: [], poster_url: poster163 },
+    detail161: { hold: true, content: { poster_url: poster163, crew: short ? crew161 : crew163Long } }
+  }, async (f, report) => {
+    const params = new URLSearchParams({
+      source: "tmdb", externalId: work.external_id, title: work.title_primary, originalTitle: work.title_original,
+      contentType: work.content_type, airYear: String(work.air_year), airDate: work.air_date, posterUrl: poster163
+    });
+    await f.page.goto(base + (search ? "/content/tmdb:" + work.external_id + "?" + params : dbUrl162));
+    const status = button(f.page, search ? "보고 싶음" : "완료");
+    const placeholder = f.page.getByTestId("detail-crew-placeholder");
+    const poster = button(f.page, work.title_primary + " 포스터 확대");
+    await placeholder.waitFor({ timeout: 2500 });
+    assert.equal(await placeholder.getAttribute("aria-hidden"), "true");
+    if (!search) await until(async () => await status.getAttribute("aria-pressed") === "true", "Library status did not settle");
+    await until(() => f.requests.some(entry => entry.kind === "external-detail-read" && entry.held), "Detail response was not held");
+    await settle(f.page);
+    const before = await status.boundingBox();
+    const reserved = await placeholder.boundingBox();
+    f.release("detail");
+    const crewText = short ? "감독 합성 감독" : crew163Groups.join(" · ");
+    const crew = exact161(f.page, crewText);
+    await crew.waitFor();
+    await settle(f.page);
+    const after = await status.boundingBox();
+    const crewBox = await crew.boundingBox();
+    const posterBox = await poster.boundingBox();
+    assert.ok(before && reserved && after && crewBox && posterBox);
+    const label = await crew.getAttribute("aria-label");
+    report.crewLayout = { statusDelta: after.y - before.y, reserved, crew: crewBox, poster: posterBox, label };
+    assert.equal(await placeholder.count(), 0);
+    assert.equal(label, short ? crewText : crew163Groups.join(", "));
+    assert.ok(Math.abs(after.y - before.y) <= 1, JSON.stringify(report.crewLayout));
+    assert.ok(crewBox.height <= reserved.height + 1, JSON.stringify(report.crewLayout));
+    assert.ok(report.width === 390 ? crewBox.y >= posterBox.y + posterBox.height - 1 :
+      crewBox.x >= posterBox.x + posterBox.width - 1, JSON.stringify(report.crewLayout));
+  });
+}
+
 const netflix162 = { provider_id: 8, provider_name: "넷플릭스", logo_url: null, service_type: "flatrate",
   service_type_label: "정액제", display_priority: 1, link: "https://www.netflix.com/search?q=synthetic" };
 

@@ -315,23 +315,41 @@ async function checkDraft113(page) {
   assert.equal(library[0].first_watched_at, "2024-05-06");
   assert.equal(library[0].last_watched_at, "2025-06-07");
 }
+async function openYearFilteredLibrary113(page) {
+  await page.goto(base + "/library?year=2020");
+  // Wait for the route's year to be applied before interacting with the hydrated toolbar.
+  const trigger = page.getByRole("button", { name: /필터 1$/ });
+  await trigger.click();
+  return trigger;
+}
 async function openLibraryFilter113(f) {
-  const page = f.page; await page.goto(base + "/library?year=2020");
-  const trigger = page.getByRole("button", { name: /필터(?: \d+)?$/ }); await tap(trigger);
+  const page = f.page;
+  const trigger = await openYearFilteredLibrary113(page);
   const panel = page.getByRole("dialog", { name: "라이브러리 필터", exact: true });
   await panel.waitFor(); await activeYearModal113(panel);
   return { trigger, panel };
 }
 async function holdYearEntrance113(dialog) {
-  return dialog.evaluate(element => {
+  return dialog.evaluate(async element => {
     const modal = element.parentElement.closest('[aria-modal="true"]');
+    if (!modal) throw new Error("Missing RN-web modal around the year dialog");
+    // RN-web mounts the child before it applies the entrance animation to the wrapper.
+    const deadline = performance.now() + 1000;
     let paused = 0;
-    for (let node = modal?.parentElement; node; node = node.parentElement) {
-      for (const animation of node.getAnimations({ subtree: false })) {
-        if (animation.playState === "running") { animation.pause(); paused++; }
+    while (modal.isConnected && modal.getAttribute("role") !== "dialog" && performance.now() < deadline) {
+      for (let node = modal.parentElement; node && node !== document.body; node = node.parentElement) {
+        for (const animation of node.getAnimations({ subtree: false })) {
+          if (animation instanceof CSSAnimation && animation.playState === "running") {
+            animation.pause();
+            paused++;
+          }
+        }
+        if (paused) break;
       }
+      if (paused) break;
+      await new Promise(requestAnimationFrame);
     }
-    return { paused, activeOuter: modal?.getAttribute("role") === "dialog", focusInside: element.contains(document.activeElement) };
+    return { paused, activeOuter: modal.getAttribute("role") === "dialog", focusInside: element.contains(document.activeElement) };
   });
 }
 async function assertFocused113(locator) {
@@ -404,8 +422,7 @@ for (const width of [320, 390]) {
   }, { spec: "113" });
 }
 runCase("desktop year uses immediate selection but Escape and close never apply a value", 1440, async (f, result) => {
-  const page = f.page; await page.goto(base + "/library?year=2020");
-  await tap(page.getByRole("button", { name: /필터(?: \d+)?$/ }));
+  const page = f.page; await openYearFilteredLibrary113(page);
   const year = page.getByRole("dialog", { name: "연도 선택", exact: true });
   await tap(button(page, "2020년")); await year.waitFor(); await activeYearModal113(year); await page.keyboard.press("Escape"); await year.waitFor({ state: "hidden" });
   assert.equal(new URL(page.url()).searchParams.get("year"), "2020"); await assertFocused113(button(page, "2020년"));
@@ -431,7 +448,8 @@ for(const width of [320,390,1440]) {
  runCase("browser Back cancel keeps the same entry and raw review and date drafts",width,async(f,result)=>{
   const page=f.page;await prepareReviewDraft113(f);
   await page.getByRole("textbox",{name:"소감",exact:true}).fill("  줄바꿈 있는 합성 소감\n끝 공백  ");
-  await tap(button(page,"7")); await page.getByRole("switch").check();
+  const ratingName = "별점 7점, 10점 만점";
+  await tap(button(page,ratingName)); await page.getByRole("switch").check();
   await datePart113(page,"마지막 본 시기","월").fill("0"); await datePart113(page,"마지막 본 시기","일").fill("");
   await tap(button(page,firstYearName113));
   const year=page.getByRole("dialog",{name:"연도 선택",exact:true});await year.waitFor();await activeYearModal113(year);
@@ -441,7 +459,7 @@ for(const width of [320,390,1440]) {
   assert.equal(await page.locator('textarea[aria-label="소감"]').inputValue(),"  줄바꿈 있는 합성 소감\n끝 공백  ");
   assert.equal(await page.getByRole("switch",{includeHidden:true}).isChecked(),true);
   assert.equal(await datePart113(page,"마지막 본 시기","월").inputValue(),"0");assert.equal(await datePart113(page,"마지막 본 시기","일").inputValue(),"");
-  assert.equal(await page.getByRole("button",{name:"7",exact:true,includeHidden:true}).getAttribute("aria-pressed"),"true");
+  assert.equal(await page.getByRole("button",{name:ratingName,exact:true,includeHidden:true}).getAttribute("aria-pressed"),"true");
   assert.equal(result.dialogs.length,1);assert.deepEqual(f.attempts,[]);result.entry=before;result.rawDraftPreserved=true;
  },{spec:width===390?"86":"114"});
  runCase("browser Back discard moves once and Forward shows only saved review values",width,async(f,result)=>{

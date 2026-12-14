@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keywordSearchInputPhase, keywordSearchRetryPlan, shouldAutoFetchNextSearchPage } from "./searchScreenState";
+import { isComposingSubmitBlocked, keywordSearchInputPhase, keywordSearchRetryPlan, shouldAutoFetchNextSearchPage } from "./searchScreenState";
 
 test("132 keyword retry: a completed replacement starts the new query before the debounce", () => {
   assert.equal(keywordSearchRetryPlan("새 작품", "이전 작품"), "new-query");
@@ -52,6 +52,15 @@ test("132 keyword retry: after the replacement is flushed it becomes a failed-on
 
 test("132 input phase: initial incomplete Hangul is composing rather than a completed empty result", () => {
   for (const raw of ["가ㄴ", "ㄱㄴ", "가ᄀ", "  가ㄴ  "]) assert.equal(keywordSearchInputPhase(raw, ""), "composing", raw);
+});
+
+test("164 T-5: only the unfinished input that was submitted shows the composing hint", () => {
+  assert.equal(isComposingSubmitBlocked("다ㄴ", "다ㄴ"), true);
+  assert.equal(isComposingSubmitBlocked("  다ㄴ ", "다ㄴ"), true);
+  assert.equal(isComposingSubmitBlocked("다나", "다ㄴ"), false);
+  assert.equal(isComposingSubmitBlocked("다ㄴ", null), false);
+  assert.equal(isComposingSubmitBlocked("ㄴ", "ㄴ"), false);
+  assert.equal(isComposingSubmitBlocked("다나", "다나"), false);
 });
 
 test("132 input phase: a completed initial query waits for its debounced request", () => {

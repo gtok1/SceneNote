@@ -77,7 +77,8 @@ import { mapRecommendationToCardViewModel } from "@/utils/recommendationPresenta
 import { parseSearchIntent, SIMILAR_SEARCH_EXAMPLES, type ParsedSearchIntent, type SimilarityFocus } from "@/utils/similarSearchIntent";
 import { normalizeSimilaritySecondarySort, similarResultsStatus, similaritySortLabel, shouldLoadMoreSimilarOnScroll } from "@/utils/similarContentPagination";
 import { ERROR_COPY } from "@/utils/errorCopy";
-import { keywordSearchInputPhase, keywordSearchRetryPlan, shouldAutoFetchNextSearchPage } from "@/utils/searchScreenState";
+import { hasComposingHangulJamo } from "@/utils/searchRequestQuery";
+import { isComposingSubmitBlocked, keywordSearchInputPhase, keywordSearchRetryPlan, shouldAutoFetchNextSearchPage } from "@/utils/searchScreenState";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { selectionAriaProps } from "@/utils/selectionAria";
 
@@ -111,6 +112,7 @@ export default function SearchScreen() {
   }>({ previousOffsetY: null, lastRequestedCursor: null });
   useEffect(() => { if (!focused || !online) { anchorGeneration.current += 1; anchorController.current?.abort(); } return () => { anchorGeneration.current += 1; anchorController.current?.abort(); }; }, [focused, online, user?.id]);
   const query = useSearchUiStore((state) => state.query);
+  const [blockedComposingQuery, setBlockedComposingQuery] = useState<string | null>(null);
   const { requestQuery, flush: flushRequestQuery } = useSearchRequestQuery(query);
   const setQuery = useSearchUiStore((state) => state.setQuery);
   const mediaTypes = useSearchUiStore((state) => state.mediaTypes);
@@ -294,6 +296,7 @@ export default function SearchScreen() {
   const hiddenResults = useMemo(() => prioritizeExactSearchTitles(sortByYear(partitionedResults.hidden, sortOrder), requestQuery), [partitionedResults.hidden, sortOrder, requestQuery]);
   const isSimilarityMode = similarIntent !== null;
   const keywordInputPhase = keywordSearchInputPhase(query, requestQuery);
+  const composingSubmitBlocked = isComposingSubmitBlocked(query, blockedComposingQuery);
   const keywordEmptyReady = keywordInputPhase === null && search.data !== undefined &&
     (!PEOPLE_FEATURES_ENABLED || personSearch.data !== undefined);
   const titleSearchFailed = search.isLoadingError || search.isRefetchError;
@@ -434,6 +437,10 @@ export default function SearchScreen() {
   const clearSearchHistory = useSearchHistoryStore((state) => state.clear);
   const runSearch = (value: string) => {
     if (!searchFilterPreferences.isReady || !online || !focused || value.trim().length < 2) return;
+    if (hasComposingHangulJamo(value)) {
+      setBlockedComposingQuery(value);
+      return;
+    }
     const intent = parseSearchIntent(value);
     if (SEARCH_RECOMMENDATIONS_ENABLED && intent.mode === "similarity") { void resolveAndStartSimilarity(intent); return; }
     addSearchHistoryQuery(value);
@@ -468,6 +475,11 @@ export default function SearchScreen() {
   const searchFromHistory = (historyQuery: string) => {
     if (!searchFilterPreferences.isReady) return;
     setQuery(historyQuery);
+    // Older history can contain an unfinished query. Let the user finish typing it.
+    if (hasComposingHangulJamo(historyQuery)) {
+      setBlockedComposingQuery(historyQuery);
+      return;
+    }
     const requestChanged = flushRequestQuery(historyQuery);
     addSearchHistoryQuery(historyQuery);
     const intent = parseSearchIntent(historyQuery);
@@ -1309,9 +1321,9 @@ export default function SearchScreen() {
       {!SEARCH_RECOMMENDATIONS_ENABLED && !isSimilarityMode && query.trim() === "" ? (
         <EmptyState description="작품 제목을 두 글자 이상 입력해 감상 기록을 시작해 보세요." title="작품을 검색해 보세요" />
       ) : null}
-      {!isSimilarityMode && keywordInputPhase ? (
+      {!isSimilarityMode && (keywordInputPhase || composingSubmitBlocked) ? (
         <Text accessibilityLiveRegion="polite" style={styles.resultsHint}>
-          {keywordInputPhase === "composing" ? "검색어 입력을 마치면 검색할 수 있어요." : "검색을 준비하고 있어요."}
+          {keywordInputPhase === "composing" || composingSubmitBlocked ? "검색어 입력을 마치면 검색할 수 있어요." : "검색을 준비하고 있어요."}
         </Text>
       ) : null}
       {!isSimilarityMode && keywordEmptyReady && !isLoading && !isError && hasSearchQuery && visibleResults.length === 0 && hiddenResults.length > 0 && !showHiddenResults ? (

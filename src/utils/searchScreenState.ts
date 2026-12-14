@@ -32,3 +32,9 @@ export function keywordSearchInputPhase(rawQuery: string, requestQuery: string):
   if (raw.length < 2 || requestQuery.trim().length >= 2) return null;
   return hasComposingHangulJamo(raw) ? "composing" : "debouncing";
 }
+
+/** Explain a refused submit while its unfinished input is still displayed (docs/164 D-4). */
+export function isComposingSubmitBlocked(rawQuery: string, blockedQuery: string | null): boolean {
+  const raw = rawQuery.trim();
+  return blockedQuery !== null && blockedQuery.trim() === raw && raw.length >= 2 && hasComposingHangulJamo(raw);
+}

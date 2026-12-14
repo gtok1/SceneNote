@@ -94,7 +94,8 @@ async function typeQuery(f, query) { await field(f.page).fill(query); await fiel
 async function snapshot(f) { return { value: await field(f.page).inputValue(), at: Date.now(), titleRequests: searches(f).filter(r => r.kind === "title").map(r => ({ query: r.query, type: r.type, status: r.status, delivered: r.delivered })), personRequests: searches(f).filter(r => r.kind === "person").map(r => ({ query: r.query, status: r.status })), noResultsShown: await noResults(f.page).isVisible().catch(() => false), focusInput: await field(f.page).evaluate(el => document.activeElement === el) }; }
 
 const allProfiles = [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 1440, height: 900 }];
-const profiles = allProfiles.filter(p => !process.env.SCENENOTE_SEARCH_WIDTHS || process.env.SCENENOTE_SEARCH_WIDTHS.split(",").map(Number).includes(p.width));
+const includesWidth = ({ width }) => !process.env.SCENENOTE_SEARCH_WIDTHS || process.env.SCENENOTE_SEARCH_WIDTHS.split(",").map(Number).includes(width);
+const profiles = allProfiles.filter(includesWidth);
 const registeredCases = [];
 function define(name, profile, options, run) {
   registeredCases.push({ name, width: profile.width });
@@ -112,6 +113,56 @@ for (const profile of profiles) define("first-input-versus-completed-empty", pro
   await until(() => searches(f).some(x => x.kind === "title" && x.query === "가나" && x.held), "300ms debounce title request did not arrive"); r.pending = await snapshot(f); f.release("가나"); await noResults(f.page).waitFor(); r.completedEmpty = await snapshot(f); assert.ok(searches(f).filter(x => x.kind === "title").every(x => x.query === "가나")); assert.ok(searches(f).every(x => !/[ᄀ-ᇿ㄰-㆏]/.test(x.query))); assert.equal(f.profileWrites.length, 0);
   if (r.jamo.noResultsShown || r.beforeDebounce.noResultsShown) r.observedIssues.push("A zero-result conclusion is shown before any completed-query request exists");
   if (mode === "candidate") { assert.equal(r.jamo.noResultsShown, false); assert.equal(r.jamo.composingMessageShown, true); assert.equal(r.beforeDebounce.noResultsShown, false); assert.equal(r.beforeDebounce.preparingMessageShown, true); assert.equal(r.pending.noResultsShown, false); assert.equal(r.completedEmpty.noResultsShown, true); }
+});
+for (const profile of [...allProfiles, { width: 768, height: 1024 }].filter(includesWidth)) define("composing-after-completed-search", profile, {}, async (f, r) => {
+  await f.context.addInitScript(owner => {
+    localStorage.setItem("scenenote-search-history", JSON.stringify({
+      version: 1, state: { queriesByUserId: { [owner]: ["예ㅈ"] } }
+    }));
+  }, uid);
+  await openSearch(f);
+  const page = f.page, input = field(page);
+  await typeQuery(f, "가나");
+  await noResults(page).waitFor();
+  const before = searches(f).length;
+
+  const hint = visible(page.getByText("검색어 입력을 마치면 검색할 수 있어요.", { exact: true }));
+  await input.fill("다ㄴ");
+  await input.press("Enter");
+  assert.ok(await hint.isVisible(), "164 T-6: Enter on unfinished input shows the composing hint");
+  await button(page, "검색").click();
+  assert.ok(await hint.isVisible(), "The search button also explains the blocked submit");
+  await pause(360);
+  r.extraRequests = searches(f).slice(before).map(({ kind, query }) => ({ kind, query }));
+  assert.equal(await input.inputValue(), "다ㄴ");
+  assert.ok(await noResults(page).isVisible());
+
+  await input.fill("다ㅁ");
+  assert.equal(await hint.isVisible(), false, "Typing another unfinished input hides the submit hint");
+  await button(page, "검색").click();
+  assert.ok(await hint.isVisible(), "Clicking search on the new unfinished input shows its own hint");
+  await typeQuery(f, "다나");
+  assert.equal(await hint.isVisible(), false, "Completing the input dismisses the composing hint");
+  await button(page, works[0].title_primary + " 상세 보기").waitFor();
+  assert.deepEqual(searches(f).filter(item => item.query === "다나").map(item => item.kind).sort(), ["person", "title"]);
+  await button(page, "검색어 지우기").click();
+  const shortcuts = button(page, "최근 검색어와 예시 검색");
+  if (await shortcuts.isVisible() && await shortcuts.getAttribute("aria-expanded") === "false") await shortcuts.click();
+  await button(page, "다나 검색 기록 삭제").waitFor();
+  assert.ok(await button(page, "가나 검색 기록 삭제").isVisible());
+  r.incompleteHistory = await button(page, "다ㄴ 검색 기록 삭제").count();
+  if (mode === "candidate") assert.deepEqual({ requests: r.extraRequests, historyEntries: r.incompleteHistory }, { requests: [], historyEntries: 0 });
+
+  const beforeHistory = searches(f).length;
+  await button(page, "예ㅈ").click();
+  assert.equal(await input.inputValue(), "예ㅈ");
+  assert.ok(await hint.isVisible(), "Selecting an unfinished history entry shows the composing hint");
+  await input.press("Enter");
+  assert.ok(await hint.isVisible());
+  await pause(360);
+  assert.equal(searches(f).length, beforeHistory);
+  await typeQuery(f, "예전");
+  await button(page, works[0].title_primary + " 상세 보기").waitFor();
 });
 for (const profile of profiles) define("raw-new-query-fast-retry", profile, {}, async (f, r) => {
   await openSearch(f); const a = "오류작품A", b = "새작품B"; f.setRule(a, "*", { status: 503 }); f.setRule(b, "*", { hold: true }); await typeQuery(f, a);
@@ -210,7 +261,7 @@ async function retryButtonState(locator) {
   };
 }
 
-for (const profile of pagingProfiles.filter(({ width }) => !process.env.SCENENOTE_SEARCH_WIDTHS || process.env.SCENENOTE_SEARCH_WIDTHS.split(",").map(Number).includes(width))) {
+for (const profile of pagingProfiles.filter(includesWidth)) {
   define("156 T-5 paging failure manual retry offline and limited empty", profile, {}, async (f, r) => {
     const query = "긴검색", emptyQuery = "미확인검색", nextQuery = "새페이지";
     const page = f.page;

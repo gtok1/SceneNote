@@ -1,4 +1,4 @@
-import { needsReadRecovery } from "@/utils/readRetry";
+import { isUncachedReadPaused, needsReadRecovery, READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { Redirect , useLocalSearchParams, useRouter } from "expo-router";
@@ -408,6 +408,7 @@ function PersonDetailScreen() {
   }
   if (detail.isError && !detail.data)
     return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(detail.error, ERROR_COPY.personLoad)} onRetry={refreshPersonInformation} /></ScreenStateFrame>;
+  if (isUncachedReadPaused(detail)) return <ScreenStateFrame><ErrorState message={READ_OFFLINE_MESSAGE} onRetry={() => detail.refetch()} /></ScreenStateFrame>;
   if (!detail.data) return <ScreenStateFrame><EmptyState actionLabel="뒤로 가기" onAction={() => router.back()} title="인물 정보를 찾을 수 없어요" /></ScreenStateFrame>;
 
   const person = detail.data;

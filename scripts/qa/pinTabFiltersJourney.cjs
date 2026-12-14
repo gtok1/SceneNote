@@ -104,6 +104,40 @@ function define(name,options,run,only390=false){for(const width of widths.filter
 const selected=(value,name)=>value.buttons.find(b=>b.name===name)?.pressed==='true';
 const isTagError=page=>visible(page.getByText('태그를 불러오지 못했어요.',{exact:true}));
 const tagHeading=page=>visible(page.getByText('태그',{exact:true}));
+if (mode === "candidate") {
+  define("uncached-tag-offline-resumes-without-clearing-the-filter", {}, async (f, r) => {
+    await openPins(f);
+    await openPanel(f);
+    const tag = button(f.page, "#A전용태그");
+    const taggedCount = visible(f.page.getByText("3개 중 2개", { exact: true }));
+    const offlineNotice = visible(f.page.getByText("인터넷 연결을 확인한 뒤 다시 시도해 주세요.", { exact: true }));
+    await f.page.context().setOffline(true);
+    await f.page.waitForFunction(() => !navigator.onLine);
+    await tag.click();
+    await settle(f.page);
+    assert.equal(await tag.getAttribute("aria-pressed"), "true");
+    r.offline = await snapshot(f.page);
+    assert.equal(await visible(f.page.getByText("조건에 맞는 핀이 없어요", { exact: true })).count(), 0);
+    await offlineNotice.waitFor();
+    await button(f.page, "다시 시도").click();
+    await settle(f.page);
+    assert.equal(await offlineNotice.isVisible(), true);
+    assert.equal(f.requests.some(req => req.kind === "tagged-pins-read"), false);
+
+    await f.page.context().setOffline(false);
+    await taggedCount.waitFor();
+    assert.equal(await tag.getAttribute("aria-pressed"), "true");
+    assert.equal(await offlineNotice.count(), 0);
+    assert.equal(f.requests.filter(req => req.kind === "tagged-pins-read").length, 1);
+
+    await f.page.context().setOffline(true);
+    await tag.click();
+    await visible(f.page.getByText("핀 3개", { exact: true })).waitFor();
+    await tag.click();
+    await taggedCount.waitFor();
+    assert.equal(await offlineNotice.count(), 0);
+  });
+}
 define('account-filter-state-does-not-cross-owner',{},async(f,r)=>{
  await openPins(f);if(mode==='candidate')await button(f.page,'목록 보기').click();await selectA(f);r.A=await snapshot(f.page);f.phase('sdk-switch-B');await f.switchAccount(userB);await until(()=>f.requests.some(x=>x.kind==='tags-read'&&x.actor===userB.id&&x.delivered)&&f.requests.some(x=>x.kind==='all-pins-read'&&x.actor===userB.id&&x.delivered),'B real tag/pin GET missing');await settle(f.page);r.B=await snapshot(f.page);r.BTagged=f.requests.filter(x=>x.kind==='tagged-pins-read'&&x.actor===userB.id).map(x=>({tagId:x.tagId,pinIds:x.pinIds}));
  if(mode==='candidate'){

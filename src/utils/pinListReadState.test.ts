@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import { isInitialPinListReadPaused, shouldPreservePinListRetryFocus } from "./pinListReadState";
+import { shouldPreservePinListRetryFocus } from "./pinListReadState";
+import { isUncachedReadPaused } from "./readRetry";
 
 it("111: a first offline pin read stays recoverable through retry and reconnect", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -18,17 +19,17 @@ it("111: a first offline pin read stays recoverable through retry and reconnect"
     const initial = observer.getCurrentResult();
     assert.equal(initial.isLoading, false);
     assert.equal(initial.isPaused, true);
-    assert.equal(isInitialPinListReadPaused(initial), true);
+    assert.equal(isUncachedReadPaused(initial), true);
     assert.equal(shouldPreservePinListRetryFocus(initial), false);
     assert.equal(reads, 0);
     const pending = observer.refetch();
-    assert.equal(isInitialPinListReadPaused(observer.getCurrentResult()), true);
+    assert.equal(isUncachedReadPaused(observer.getCurrentResult()), true);
     assert.equal(reads, 0, "An offline retry must not force a request");
     onlineManager.setOnline(true);
     const resumed = await pending;
     assert.deepEqual(resumed.data, [{ id: "existing-pin" }]);
     assert.equal(reads, 1, "Reconnect resumes the original read once");
-    assert.equal(isInitialPinListReadPaused(resumed), false);
+    assert.equal(isUncachedReadPaused(resumed), false);
   } finally {
     unsubscribe();
     client.unmount();
@@ -54,7 +55,7 @@ for (const cached of [[], [{ id: "cached-pin" }]]) {
       const result = observer.getCurrentResult();
       assert.equal(result.isPaused, true);
       assert.deepEqual(result.data, cached);
-      assert.equal(isInitialPinListReadPaused(result), false);
+      assert.equal(isUncachedReadPaused(result), false);
       assert.equal(shouldPreservePinListRetryFocus(result), false);
       assert.equal(reads, 0);
     } finally {

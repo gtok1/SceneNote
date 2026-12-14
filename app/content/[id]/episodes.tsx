@@ -16,6 +16,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { MANUAL_PROGRESS_COPY, manualProgressSavedToast } from "@/utils/contentDetailView";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
 import { selectLibraryProgressSeasons } from "@/utils/episodeProgress";
+import { isUncachedReadPaused, READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { useEpisodeScreenReturn } from "@/hooks/useEpisodeScreenReturn";
 import { useEpisodeAvailability } from "@/hooks/useAiringAvailability";
@@ -82,6 +83,9 @@ export default function EpisodesScreen() {
 
   if (seasons.isLoading) return <ScreenStateFrame><LoadingSkeleton variant="episode-row" /></ScreenStateFrame>;
   if (seasons.isError) return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(seasons.error, ERROR_COPY.seasonsLoad)} onRetry={() => seasons.refetch()} /></ScreenStateFrame>;
+  if (isUncachedReadPaused(seasons)) {
+    return <ScreenStateFrame><ErrorState message={READ_OFFLINE_MESSAGE} onRetry={() => seasons.refetch()} /></ScreenStateFrame>;
+  }
   if (!selectableSeasons.length) {
     return (
       <ScreenStateFrame>
@@ -106,7 +110,9 @@ export default function EpisodesScreen() {
   };
 
   let listNotice = null;
-  if (episodes.isPending) {
+  if (isUncachedReadPaused(episodes)) {
+    listNotice = <ErrorState message={READ_OFFLINE_MESSAGE} onRetry={() => retryRead(episodes)} />;
+  } else if (episodes.isPending) {
     listNotice = <LoadingSkeleton variant="episode-row" accessibilityLabel="회차 목록을 불러오는 중이에요" />;
   } else if (episodes.isError) {
     listNotice = <ErrorState message={userFacingErrorMessage(episodes.error, ERROR_COPY.episodesLoad)} onRetry={() => retryRead(episodes)} />;

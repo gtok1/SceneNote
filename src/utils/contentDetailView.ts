@@ -4,7 +4,7 @@ import { createSeasonOffsetsByNumber, selectLibraryProgressSeasons, toAbsoluteEp
 import { WATCH_STATUS_LABEL } from "@/constants/status";
 import { getHomeLayout } from "@/utils/homeLayout";
 import { CONTENT_TYPE_LABELS } from "@/utils/libraryFilters";
-import { PIN_LIST_OFFLINE_MESSAGE } from "@/utils/pinListReadState";
+import { READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 
 export const CONTENT_DETAIL_SIDE_WIDTH = 360;
 export const EPISODE_PROGRESS_COMPLETED_COPY = {
@@ -118,7 +118,7 @@ export function episodeChoiceInfoText(input: {
   isPaused?: boolean;
 }): string | null {
   if (input.mode.kind === "count") return null;
-  if (input.isPaused) return PIN_LIST_OFFLINE_MESSAGE;
+  if (input.isPaused) return READ_OFFLINE_MESSAGE;
   if (input.isError) return input.mode.kind === "released"
     ? "공개 회차를 새로 불러오지 못했어요. 이전에 불러온 회차를 표시해요."
     : "공개 회차를 불러오지 못했어요.";

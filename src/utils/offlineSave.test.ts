@@ -59,7 +59,7 @@ it("89 T-2: saves never pause while offline", async () => {
 it("89 T-3: review editor and pin composer check offline before saving", () => {
   const editor = readFileSync(join(src, "components/content/ContentReviewEditor.tsx"), "utf8");
   const submit = editor.split("const submit = async () => {")[1]?.split("\n  };")[0] ?? "";
-  const guard = /if\s*\(isNetworkOffline\(network\)\)\s*\{\s*setSubmitError\(\{\s*kind:\s*"persistent",\s*message:\s*ERROR_COPY\.offlineSave\s*\}\);\s*return;\s*\}/;
+  const guard = /if\s*\(!online\)\s*\{\s*setSubmitError\(\{\s*kind:\s*"persistent",\s*message:\s*ERROR_COPY\.offlineSave\s*\}\);\s*return;\s*\}/;
   const offlineIndex = submit.search(guard);
   const clearErrorIndex = submit.indexOf("setSubmitError(null)");
   assert.ok(clearErrorIndex >= 0 && offlineIndex > clearErrorIndex, "Missing offline guard after clearing the error");
@@ -67,7 +67,7 @@ it("89 T-3: review editor and pin composer check offline before saving", () => {
   assert.ok(offlineIndex < submit.indexOf("saveLock.current = true"));
 
   const pin = readFileSync(join(src, "components/pins/PinComposer.tsx"), "utf8");
-  assert.match(pin, /if\s*\(isNetworkOffline\(network\)\)\s*\{\s*setError\(ERROR_COPY\.offlineSave\);\s*return;\s*\}/);
+  assert.match(pin, /if\s*\(!online\)\s*\{\s*setError\(ERROR_COPY\.offlineSave\);\s*return;\s*\}/);
   const copies = readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
     .filter((path) => readFileSync(join(src, path), "utf8").includes(offlineMessage));

@@ -84,6 +84,9 @@ async function fixture(profile, report, options = {}) {
     ? { ...content, content_type: "jdrama", source_api: "tmdb", source_media_type: "tv" } : content;
   const dataSet = options.position ? positionFixture(options.position === "whole")
     : { content: registeredContent, seasons: [season], episodes: episodeRows, library: { ...libraryRow, contents: registeredContent } };
+  // The home tile of a Kitsu work can open episodes without warming the season query.
+  if (options.coldSeasonEntry) dataSet.content.source_api = "kitsu";
+  if (options.emptySeasons) dataSet.seasons = [];
   if (options.position) await context.addInitScript(() => {
     window.__positionScrolls = [];
     const scroll = Element.prototype.scroll;
@@ -447,6 +450,117 @@ async function positionState(page, n = 23) {
   }, n);
 }
 const episodesPath = "/content/" + cid + "/episodes";
+if (["all", "read"].includes(group)) for (const profile of profiles.filter(p => p.width === 390)) {
+  const offlineText = "인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+  const emptyText = "시즌 정보가 없어요";
+  const text = (page, label) => visible(page.getByText(label, { exact: true }));
+  const firstSeasonReads = f => f.reads.filter(req => req.path.endsWith("/seasons") && req.query.select === "*");
+  async function setOffline(page, offline) {
+    await page.context().setOffline(offline);
+    await page.waitForFunction(online => navigator.onLine === online, !offline);
+  }
+  define("165 content detail offline first read", profile, {}, async (f, r) => {
+    const { page } = f;
+    const card = visible(page.getByTestId("library-card-" + lid));
+    const missing = text(page, "콘텐츠를 찾을 수 없어요");
+    const offline = text(page, offlineText);
+    const title = text(page, content.title_primary);
+    const detailReads = () => f.reads.filter(req => req.path.endsWith("/contents") && req.query.id === "eq." + cid);
+    await page.goto(base + "/library");
+    await card.waitFor();
+    await setOffline(page, true);
+    await card.click();
+    await page.waitForURL(url => url.pathname === "/content/" + cid);
+    await missing.or(offline).waitFor();
+    r.firstMessage = await missing.or(offline).innerText();
+    assert.equal(await missing.count(), 0, "An unanswered content read must not report missing content");
+    await offline.waitFor();
+    const retry = button(page, "다시 시도");
+    await retry.waitFor();
+    assert.equal(detailReads().length, 0);
+    const beforeRetry = f.reads.length;
+    await retry.click();
+    await settle(page);
+    await offline.waitFor();
+    assert.equal(f.reads.length, beforeRetry);
+    await setOffline(page, false);
+    await title.waitFor();
+    assert.ok(detailReads().some(req => req.status === 200));
+    assert.equal(await offline.count(), 0);
+    await button(page, "뒤로").click();
+    await card.waitFor();
+    await setOffline(page, true);
+    const beforeReentry = detailReads().length;
+    await card.click();
+    await page.waitForURL(url => url.pathname === "/content/" + cid);
+    await title.waitFor();
+    assert.equal(await offline.count(), 0);
+    assert.equal(detailReads().length, beforeReentry);
+    assert.deepEqual(f.writes, []);
+  });
+  define("164 offline first read of seasons and cached reentry", profile, { position: "season", coldSeasonEntry: true }, async (f, r) => {
+    const page = f.page;
+    await page.goto(base);
+    const resume = visible(page.getByRole("button", { name: /다음은 24화예요/ }));
+    await resume.waitFor();
+    assert.equal(firstSeasonReads(f).length, 0);
+    await setOffline(page, true);
+    await resume.click();
+    await page.waitForURL(url => url.pathname === episodesPath);
+    await text(page, emptyText).or(text(page, offlineText)).waitFor();
+    r.offlineText = await page.locator("body").innerText();
+    assert.equal(firstSeasonReads(f).length, 0);
+    assert.equal(await text(page, emptyText).count(), 0, "An unanswered season read must not report an empty season list");
+    await text(page, offlineText).waitFor();
+    const retry = button(page, "다시 시도");
+    await retry.waitFor();
+    const reads = f.reads.length;
+    await retry.click();
+    await settle(page);
+    await text(page, offlineText).waitFor();
+    assert.equal(f.reads.length, reads, "Retry while offline must not send any requests");
+    await setOffline(page, false);
+    await page.getByTestId("episode-screen-heading").waitFor();
+    await checkbox(page, 23).waitFor();
+    assert.equal(firstSeasonReads(f).length, 1);
+    assert.equal(await text(page, offlineText).count(), 0);
+    await button(page, "뒤로").click();
+    await resume.waitFor();
+    await setOffline(page, true);
+    await resume.click();
+    await checkbox(page, 23).waitFor();
+    assert.equal(await text(page, offlineText).count(), 0);
+    assert.deepEqual(f.writes, []);
+  });
+  define("164 offline first read of another season's episodes", profile, { position: "whole" }, async (f, r) => {
+    const page = f.page;
+    await page.goto(base + episodesPath + "?libraryItemId=" + lid + "&season=1");
+    const nextSeason = button(page, "시즌 2");
+    await checkbox(page, 1).waitFor();
+    assert.equal(await button(page, "시즌 1").getAttribute("aria-pressed"), "true");
+    await setOffline(page, true);
+    await nextSeason.click();
+    const skeleton = visible(page.getByLabel("회차 목록을 불러오는 중이에요", { exact: true }));
+    await skeleton.or(text(page, offlineText)).waitFor();
+    await settle(page);
+    r.unreadSeason = { text: await page.locator("body").innerText(), skeleton: await skeleton.isVisible() };
+    assert.equal(r.unreadSeason.skeleton, false, "A paused first episode read must replace the skeleton");
+    await text(page, offlineText).waitFor();
+    await button(page, "다시 시도").waitFor();
+    await setOffline(page, false);
+    await checkbox(page, 3).waitFor();
+    assert.ok(f.reads.some(req => req.path.endsWith("/episodes") && req.query.season_id === "eq." + id("4", 1572) && req.status === 200));
+    assert.equal(await nextSeason.getAttribute("aria-pressed"), "true");
+    assert.equal(await text(page, offlineText).count(), 0);
+    assert.deepEqual(f.writes, []);
+  });
+  define("164 offline first read preserves a successful empty season list", profile, { emptySeasons: true }, async f => {
+    await f.page.goto(base + episodesPath);
+    await text(f.page, emptyText).waitFor();
+    assert.ok(firstSeasonReads(f).some(req => req.status === 200));
+    assert.equal(await text(f.page, offlineText).count(), 0);
+  });
+}
 const hasAnchor = state => state?.anchorError != null && Math.abs(state.anchorError) <= 3 && state.nextVisible;
 async function openPosition(f) {
   f.holdRead();

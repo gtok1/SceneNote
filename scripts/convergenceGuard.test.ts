@@ -9,6 +9,75 @@ const sources = ["app", "src"].flatMap(dir => (fs.readdirSync(path.join(root, di
   .filter(file => /\.(ts|tsx)$/.test(file) && !/\.test\.(ts|tsx)$/.test(file)).map(file => path.join(dir, file)));
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
 
+test("166 T-2: both pin save modes check the account before edit-only lifetime checks", () => {
+  const composer = read("src/components/pins/PinComposer.tsx");
+  assert.doesNotMatch(composer, /editSaveIsCurrent/);
+  const guard = composer.match(/const saveIsCurrent = \(\) => \{([\s\S]*?)\n  \};/)?.[1];
+  assert.ok(guard);
+  const account = guard.indexOf("pinSaveAccountCurrent(");
+  const edit = guard.indexOf('mode !== "edit"');
+  assert.ok(account >= 0 && account < edit);
+  assert.doesNotMatch(guard.slice(0, edit), /isFocused|editMounted/);
+  assert.equal(composer.match(/\bsaveIsCurrent\(\)/g)?.length, 4);
+});
+
+test("166 T-4: screens read one online source and keep the web input focus outline", () => {
+  const matching = (pattern: RegExp) => sources.filter(file => pattern.test(read(file)));
+  assert.deepEqual(matching(/from\s*["']expo-network["']/), ["src/lib/onlineStatus.ts"]);
+  assert.deepEqual(matching(/isInternetReachable/), ["src/utils/networkStatus.ts"]);
+  const progress = "src/components/content/EpisodeProgressCard.tsx";
+  for (const file of ["app/search.tsx", "app/content/[id].tsx", progress,
+    "src/components/content/ContentReviewEditor.tsx", "src/components/pins/PinComposer.tsx"]) {
+    assert.match(read(file), /useNetworkOnline\(/, file);
+  }
+  assert.doesNotMatch(read(progress), /isOffline\s*\?\s*:/);
+  assert.deepEqual(matching(/\bisOffline\s*=/).filter(file => file.startsWith("app/")), []);
+  assert.deepEqual(matching(/outlineStyle\s*:\s*["']none["']/), ["app/_layout.tsx"]);
+});
+
+test("165 T-6: network status has one owner, detail reads recover and choice rails wait for placement", () => {
+  const owner = "src/lib/onlineStatus.ts";
+  for (const call of ["onlineManager.setOnline(", "onlineManager.setEventListener(", "addNetworkStateListener(", "getNetworkStateAsync("]) {
+    assert.deepEqual(sources.filter(file => read(file).includes(call)), [owner], call);
+  }
+  assert.doesNotMatch(read("src/hooks/useNetworkOnline.ts"), /expo-network|isConnected/);
+  assert.match(read("src/providers/AppProviders.tsx"), /startOnlineStatus\(/);
+  assert.match(read(owner), /createNetworkStatusListener\(/);
+  assert.doesNotMatch(read(owner), /isConnected/);
+
+  const content = read("app/content/[id].tsx");
+  const pausedContent = content.indexOf("isUncachedReadPaused(content)");
+  assert.ok(pausedContent >= 0 && pausedContent < content.indexOf("콘텐츠를 찾을 수 없어요"));
+  const person = read("app/people/[id].tsx");
+  const invalidAddress = person.indexOf("if (!parsed.source");
+  const pausedPerson = person.indexOf("isUncachedReadPaused(detail)");
+  assert.ok(invalidAddress >= 0 && invalidAddress < pausedPerson && pausedPerson < person.lastIndexOf("인물 정보를 찾을 수 없어요"));
+
+  const rail = read("src/components/content/EpisodeProgressCard.tsx");
+  assert.match(rail, /choiceRailPlacement\(/);
+  assert.match(rail, /CHOICE_RAIL_REVEAL_FALLBACK_MS/);
+  assert.doesNotMatch(rail, /aria-hidden|accessibilityElementsHidden/);
+  const tests = fs.readdirSync(path.join(root, "src"), { recursive: true, encoding: "utf8" })
+    .filter(file => file.endsWith(".test.ts"));
+  assert.deepEqual(tests.filter(file => /\b(?:isInitialPinListReadPaused|PIN_LIST_OFFLINE_MESSAGE)\b/.test(read(path.join("src", file)))), []);
+});
+
+test("164 T-8: offline reads, rail lookahead, composing feedback and poster formats use their shared contracts", () => {
+  const retiredPinNames = /\b(?:PIN_LIST_OFFLINE_MESSAGE|isInitialPinListReadPaused)\b/;
+  assert.deepEqual(sources.filter(file => retiredPinNames.test(read(file))), []);
+  const screens = sources.filter(file => file.startsWith("app/") && file.endsWith(".tsx"));
+  assert.deepEqual(screens.filter(file => read(file).includes("인터넷 연결을 확인한 뒤 다시 시도해 주세요.")), []);
+
+  const episodes = read("app/content/[id]/episodes.tsx");
+  assert.match(episodes, /isUncachedReadPaused\(seasons\)/);
+  assert.match(episodes, /isUncachedReadPaused\(episodes\)/);
+  const card = read("src/components/content/EpisodeProgressCard.tsx");
+  assert.ok([...card.matchAll(/\bhasNextChoice=/g)].length >= 2);
+  assert.match(card, /visibleChoiceOffset\(offset, viewport, end, left, width, lookahead\)/);
+  assert.doesNotMatch(read("src/utils/posterFileData.ts"), /svg/i);
+  assert.match(read("app/search.tsx"), /isComposingSubmitBlocked\(/);
+});
+
 test("153 T-8: read retry buttons and focus moves live in one place", () => {
   const retryLiterals = sources.flatMap(file => Array.from(read(file).matchAll(/accessibilityLabel="[^"]*다시 불러오기"/g), () => file)).sort();
   const focusCopies = sources.filter(file => file !== "src/hooks/useModalFocus.ts")
@@ -267,6 +336,21 @@ test("161 T-3 detail wires the reserved lines, held sections and parsed stored c
   assert.match(library ?? "", /crew:\s*parseStoredCrew\(/);
   const content = read("src/types/content.ts").split("export interface Content {")[1]?.split("}")[0];
   assert.match(content ?? "", /crew\?: CrewMember\[\]/);
+});
+
+test("163 T-6 fixes crew line sizing, scroll anchor selection, and library row identification", () => {
+  const hero = read("src/components/content/ContentDetailHero.tsx");
+  assert.match(hero, /<Text accessibilityLabel=\{crewAccessibilityLabel\} numberOfLines=\{1\}/);
+  assert.doesNotMatch(hero, /<Text accessibilityLabel=\{crewAccessibilityLabel\} numberOfLines=\{2\}/);
+  assert.match(hero, /height: typography\.label\.lineHeight \* fontScale/);
+  const hook = read("src/hooks/usePinListReturn.ts").split("onScroll: () => {")[1]?.split("\n    }")[0];
+  assert.match(hook ?? "", /pinListScrollAnchorId\(/);
+  for (const file of ["ContentCard", "ContentGalleryCard"]) {
+    assert.ok(read(`src/components/content/${file}.tsx`).includes('testID={`library-card-${item.library_item_id}`}'));
+  }
+  const journey = read("scripts/qa/libraryRecentWatched.cjs");
+  assert.match(journey, /library-card-/);
+  assert.doesNotMatch(journey, /rawDisplayTitle\(r\)/);
 });
 
 test("162 T-8 routes detail holds, progress, share names and screen copy through shared contracts", () => {

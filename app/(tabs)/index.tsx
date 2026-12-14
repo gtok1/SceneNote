@@ -1,4 +1,4 @@
-import { needsReadRecovery } from "@/utils/readRetry";
+import { isUncachedReadPaused, needsReadRecovery, READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 import { useReadRecoveryVisibility } from "@/hooks/useReadRecoveryVisibility";
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
 import { useCallback, useMemo, useRef } from "react";
@@ -26,7 +26,6 @@ import { useAuthStore } from "@/stores/authStore";
 import type { LibraryListItem, WatchStatus } from "@/types/library";
 import { getHomeLayout, HOME_CONTENT_MAX_WIDTH, type HomeLayout } from "@/utils/homeLayout";
 import { formatUpcomingAiringLabel, isAiringToday } from "@/utils/upcomingAiring";
-import { isInitialPinListReadPaused, PIN_LIST_OFFLINE_MESSAGE } from "@/utils/pinListReadState";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -66,8 +65,8 @@ export default function HomeScreen() {
     });
   };
   const hasLibraryCache = library.data !== undefined;
-  const initialLibraryReadPaused = !hasLibraryCache && library.isPaused;
-  const initialPinReadPaused = isInitialPinListReadPaused(pins);
+  const initialLibraryReadPaused = isUncachedReadPaused(library);
+  const initialPinReadPaused = isUncachedReadPaused(pins);
   const hasPinCache = pins.data !== undefined;
   const pullToRefresh = usePullToRefresh([library.refetch, pins.refetch]);
   const [revealedSpoilers, setRevealedSpoilers] = useAtom(revealedSpoilerPinIdsAtom);
@@ -118,7 +117,7 @@ export default function HomeScreen() {
           <ReadRetryButton subject="이어보기" isFetching={library.isFetching} onPress={() => { continueRecovery.keep(); void retryContinueWatching(); }} />
         </View> : null}
         {initialLibraryReadPaused ? (
-          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{READ_OFFLINE_MESSAGE}</Text>
         ) : !hasLibraryCache && library.isPending ? (
           <LoadingSkeleton accessibilityLabel="이어보기를 불러오는 중이에요" count={2} />
         ) : !hasLibraryCache && library.isError ? (
@@ -157,7 +156,7 @@ export default function HomeScreen() {
           <ReadRetryButton subject="최근 핀" isFetching={pins.isFetching} onPress={() => { recentRecovery.keep(); void retryRecentPins(); }} />
         </View> : null}
         {initialPinReadPaused ? (
-          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{PIN_LIST_OFFLINE_MESSAGE}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.pinReadNotice}>{READ_OFFLINE_MESSAGE}</Text>
         ) : !hasPinCache && pins.isPending ? (
           <View accessibilityLabel="최근 핀을 불러오는 중이에요" accessibilityLiveRegion="polite" aria-busy>
             <View style={[styles.grid, { gap: pinLoadingLayout.posterGap }]} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

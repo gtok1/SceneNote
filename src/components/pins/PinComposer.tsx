@@ -1,6 +1,6 @@
 import { useAppUIStore } from "@/stores/appUIStore";
 import { isPinDraftDirty } from "@/utils/pinDraft";
-import { createPinSaveIdentity } from "@/utils/pinSave";
+import { createPinSaveIdentity, pinSaveAccountCurrent } from "@/utils/pinSave";
 import { useAuthStore } from "@/stores/authStore";
 import { usePinDraftRecovery } from "@/hooks/usePinDraftRecovery";
 import { pinDraftBaseline, type PinDraftScope } from "@/utils/pinDraftRecovery";
@@ -12,10 +12,9 @@ import { getPinContext } from "@/services/pinContext";
 import { confirmDiscard } from "@/utils/confirmDiscard";
 import { confirmDestructive } from "@/utils/confirmDestructive";
 import { ERROR_COPY } from "@/utils/errorCopy";
-import { isNetworkOffline } from "@/utils/networkStatus";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { runWithSaveDeadline } from "@/utils/saveDeadline";
-import { useNetworkState } from "expo-network";
+import { useNetworkOnline } from "@/hooks/useNetworkOnline";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
@@ -78,7 +77,7 @@ function PinComposerForm({
   const { gutter } = getHomeLayout(width);
   const headerHeight = useHeaderHeight();
   const navigation = useNavigation();
-  const network = useNetworkState();
+  const online = useNetworkOnline();
   const saveLock = useRef(false);
   const [createIdentity] = useState(() => createPinSaveIdentity());
   const timeRef = useRef<TextInput>(null);
@@ -109,12 +108,13 @@ function PinComposerForm({
     editMounted.current = true;
     return () => { editMounted.current = false; };
   }, []);
-  const editSaveIsCurrent = () => {
-    if (mode !== "edit") return true;
+  const saveIsCurrent = () => {
     const auth = useAuthStore.getState();
+    if (!pinSaveAccountCurrent({ owner, authUserId: auth.user?.id, authLoading: auth.isLoading })) return false;
+    if (mode !== "edit") return true;
     return editMounted.current && navigation.isFocused() && currentEditIdentity.current === editIdentity &&
-      Boolean(owner) && !auth.isLoading && auth.user?.id === owner && defaultValues?.id === pinId &&
-      defaultValues.user_id === owner && defaultValues.content_id === contentId && defaultValues.episode_id === episodeId;
+      defaultValues?.id === pinId && defaultValues.user_id === owner &&
+      defaultValues.content_id === contentId && defaultValues.episode_id === episodeId;
   };
   const scope = useMemo<PinDraftScope>(() => ({ owner, contentId, seasonId, episodeId, mode, pinId, baseline }),
     [owner, contentId, seasonId, episodeId, mode, pinId, baseline]);
@@ -204,8 +204,8 @@ function PinComposerForm({
   };
 
   const save = async () => {
-    if (saveLock.current || formLocked || !editSaveIsCurrent()) return;
-    if (isNetworkOffline(network)) {
+    if (saveLock.current || formLocked || !saveIsCurrent()) return;
+    if (!online) {
       setError(ERROR_COPY.offlineSave);
       return;
     }
@@ -253,7 +253,7 @@ function PinComposerForm({
     setChecking(true);
     try {
       const latestContext = await runWithSaveDeadline((signal) => getPinContext(contentId, episodeId, signal));
-      if (!editSaveIsCurrent()) return;
+      if (!saveIsCurrent()) return;
       const checked = createPinSchema.safeParse({ ...result.data, episodeDurationSeconds: latestContext.duration });
       if (!checked.success) { setTimeError(checked.error.issues[0]?.message); scrollRef.current?.scrollTo({ y: 0, animated: true }); timeRef.current?.focus(); return; }
       changeTimecodeDisplay(timecode.text);
@@ -270,11 +270,11 @@ function PinComposerForm({
           ? await createMutation.mutateAsync({ ...payload, content_id: contentId, episode_id: episodeId, client_request_id: recovery.getRequestId() })
           : await updateMutation.mutateAsync(payload);
 
-      if (!editSaveIsCurrent()) return;
+      if (!saveIsCurrent()) return;
       addToast("핀을 저장했어요.", "success");
       discardAndLeave(() => onSuccess(pin));
     } catch (caught) {
-      if (editSaveIsCurrent()) setError(userFacingErrorMessage(caught, "핀을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."));
+      if (saveIsCurrent()) setError(userFacingErrorMessage(caught, "핀을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."));
     } finally {
       saveLock.current = false;
       if (mode !== "edit" || editMounted.current) setChecking(false);

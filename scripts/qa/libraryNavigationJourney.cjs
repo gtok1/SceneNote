@@ -617,7 +617,8 @@ for (const profile of profiles104) for (const scenario of scenarios104) test("ex
     } finally { f.closing = true; reports.push(f.result); write104(); await f.context.close(); }
   });
 
-const posterProfiles = [...profiles104, { name: "fold portrait", mobile: true, width: 768, height: 960 }];
+const foldPortrait = { name: "fold portrait", mobile: true, width: 768, height: 960 };
+const posterProfiles = [...profiles104, foldPortrait];
 const posterUrl = "https://image.tmdb.org/t/p/w500/scenenote-qa.png";
 const thumbnailPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4L2AAAANRAUAX5QvAAAAAAElFTkSuQmCC", "base64");
 const posterPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEklEQVR4nGP4L2AgkHCBAYUCAE7eB34woDMYAAAAAElFTkSuQmCC", "base64");
@@ -743,12 +744,13 @@ const kitsu160 = "https://media.kitsu.app/poster.png";
 const tvmaze160 = "https://static.tvmaze.com/qa-poster.png";
 const tmdb160 = posterUrl.replace("/w500/", "/original/");
 for (const profile of profiles104.filter(profile => profile.width !== 320)) {
-  for (const variant of ["anilist", "anilist404", "kitsu", "tmdb503", "tvmaze", "image404", "closeDuringFile"]) {
+  for (const variant of ["anilist", "anilist404", "kitsu", "kitsuImageRetry", "tmdb503", "tvmaze", "image404", "closeDuringFile"]) {
     test(`160 poster-hosts ${variant} ${profile.width}`, async () => {
       const f = await fixture(profile, false);
       const errorMessages = [];
       f.page.on("console", message => { if (message.type() === "error") errorMessages.push(message.text()); });
-      const input = variant === "kitsu" ? kitsu160
+      const isKitsu = variant === "kitsu" || variant === "kitsuImageRetry";
+      const input = isKitsu ? kitsu160
         : variant === "tmdb503" ? posterUrl
         : ["tvmaze", "image404", "closeDuringFile"].includes(variant) ? tvmaze160 : aniMedium160;
       const target = variant === "tmdb503" ? tmdb160 : variant === "anilist" ? aniLarge160 : input;
@@ -756,7 +758,7 @@ for (const profile of profiles104.filter(profile => profile.width !== 320)) {
       f.rows[0].contents.poster_url = input;
       const imageReads = [];
       let fileReads = 0;
-      let rejectImage = variant === "image404";
+      let rejectImage = variant === "image404" || variant === "kitsuImageRetry";
       const releaseFile = deferred();
       try {
         await f.context.addInitScript(hosts => {
@@ -790,8 +792,11 @@ for (const profile of profiles104.filter(profile => profile.width !== 320)) {
             await route.abort().catch(() => {});
             return;
           }
-          if (variant === "tmdb503") return route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" } });
-          const allowCors = !(variant === "anilist" && fileReads === 1) && variant !== "kitsu";
+          if (variant === "tmdb503") {
+            if (fileReads === 5) await releaseFile.promise;
+            return route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" } });
+          }
+          const allowCors = !(variant === "anilist" && fileReads === 1) && !isKitsu;
           return route.fulfill({ contentType: "image/png", body: uri === input ? thumbnailPng : posterPng,
             // Playwright fills in a missing CORS header, so use a different origin to reproduce the rejection.
             headers: { "access-control-allow-origin": allowCors ? "*" : "https://other.invalid" } });
@@ -815,11 +820,22 @@ for (const profile of profiles104.filter(profile => profile.width !== 320)) {
           assert.equal(await dialog.getByRole("link", { name: "원본 이미지 열기" }).getAttribute("href"), tvmaze160);
           assert.equal(fileReads, 0);
           rejectImage = false;
-          await act(f, retry);
+          await retry.focus();
+          await f.page.keyboard.press("Enter");
           await dialog.locator('[aria-label="이미지 다운로드"]:not([aria-disabled="true"])').waitFor();
+          assert.ok(await downloadButton.evaluate(node => node === document.activeElement),
+            "A recovered image gives keyboard focus to download");
           assert.equal(await image.getAttribute("src"), tvmaze160);
           assert.deepEqual(await fetches(), [{ url: tvmaze160, cache: null, loaded: true }]);
-        } else if (variant === "kitsu") {
+        } else if (isKitsu) {
+          if (variant === "kitsuImageRetry") {
+            await retry.waitFor();
+            rejectImage = false;
+            await retry.focus();
+            await f.page.keyboard.press("Enter");
+            await retry.waitFor({ state: "hidden" });
+            await f.page.waitForFunction(() => document.activeElement?.textContent === "원본 이미지 열기");
+          }
           await dialog.getByText("이 포스터는 브라우저에서 바로 저장·공유할 수 없어요. 원본 이미지를 열어 저장해 주세요.").waitFor();
           assert.equal(await dialog.getByRole("link", { name: "원본 이미지 열기" }).getAttribute("href"), kitsu160);
           assert.equal(await downloadButton.count(), 0);
@@ -830,11 +846,22 @@ for (const profile of profiles104.filter(profile => profile.width !== 320)) {
           await dialog.getByText("저장·공유할 이미지 파일을 불러오지 못했어요.").waitFor();
           assert.equal(await image.getAttribute("src"), target);
           const count = imageReads.length;
-          await act(f, retry);
+          await retry.focus();
+          await f.page.keyboard.press("Enter");
           await f.page.waitForFunction(() => window.posterFetches160.length === 4);
           await dialog.getByText("저장·공유할 이미지 파일을 불러오지 못했어요.").waitFor();
+          assert.ok(await retry.evaluate(node => node === document.activeElement),
+            "A failed retry remains ready for another keyboard retry");
           assert.equal(imageReads.length, count);
           assert.deepEqual((await fetches()).map(entry => entry.cache), [null, "no-store", null, "no-store"]);
+          await f.page.keyboard.press("Enter");
+          await f.page.waitForFunction(() => window.posterFetches160.length === 5);
+          const closeButton = dialog.getByRole("button", { name: "닫기" });
+          await closeButton.focus();
+          releaseFile.resolve();
+          await retry.waitFor();
+          assert.ok(await closeButton.evaluate(node => node === document.activeElement),
+            "Completing a retry preserves a new focus choice");
         } else {
           const [download] = await Promise.all([
             f.page.waitForEvent("download"),
@@ -848,7 +875,8 @@ for (const profile of profiles104.filter(profile => profile.width !== 320)) {
         assert.deepEqual(f.errors, []);
         assert.deepEqual(f.blocked, []);
         assert.deepEqual(errorMessages.filter(message => !(variant === "anilist" && /CORS|ERR_FAILED/.test(message)) &&
-          !((variant === "anilist404" || variant === "image404") && /404/.test(message)) && !(variant === "tmdb503" && /503/.test(message))), []);
+          !((variant === "anilist404" || variant === "image404" || variant === "kitsuImageRetry") && /404/.test(message)) &&
+          !(variant === "tmdb503" && /503/.test(message))), []);
       } finally { f.closing = true; releaseFile.resolve(); await f.context.close(); }
     });
   }
@@ -904,3 +932,85 @@ for (const profile of profiles104.filter(profile => profile.width !== 320)) {
     });
   }
 }
+
+for (const profile of [...profiles104.filter(profile => profile.width !== 320), foldPortrait]) {
+  test("library selected genre after status change / " + profile.width, async () => {
+    const f = await fixture(profile, false);
+    const [documentary, drama] = setGenreFixtureRows(f);
+    const query = "합성 복원";
+    const page = f.page;
+    const dialog = page.getByRole("dialog", { name: "라이브러리 필터" });
+    const usesSheet = profile.width < 768;
+    const scope = usesSheet ? dialog : page;
+    try {
+      const params = new URLSearchParams({ genre: "다큐멘터리|드라마", q: query, view: "gallery" });
+      await page.goto(base + "/library?" + params);
+      const documentaryCard = page.getByTestId("library-card-" + documentary.id);
+      const dramaCard = page.getByTestId("library-card-" + drama.id);
+      await documentaryCard.waitFor();
+      await dramaCard.waitFor();
+      await act(f, button(page, "보는 중"));
+      await documentaryCard.waitFor({ state: "hidden" });
+      await dramaCard.waitFor();
+
+      await act(f, button(page, /필터 2$/));
+      const selected = scope.getByRole("button", { name: "다큐멘터리", pressed: true, exact: true });
+      await scope.getByRole("button", { name: "드라마", pressed: true, exact: true }).waitFor();
+      assert.equal(await selected.count(), 1, "An active genre remains individually removable when its last work is excluded");
+      await act(f, selected);
+      if (usesSheet) {
+        await act(f, button(dialog, "적용"));
+        await dialog.waitFor({ state: "hidden" });
+      }
+      await page.waitForURL(url => url.searchParams.get("genre") === "드라마");
+      assert.equal(await search(page).inputValue(), query);
+      assert.equal(new URL(page.url()).searchParams.get("status"), "watching");
+      assert.ok(await dramaCard.isVisible());
+      assert.deepEqual(f.blocked, []);
+      assert.deepEqual(f.errors, []);
+    } finally {
+      f.closing = true;
+      await f.context.close();
+    }
+  });
+}
+
+function setGenreFixtureRows(f) {
+  const [documentary, drama] = f.rows;
+  documentary.contents.content_genres = [{ genres: { name: "Documentary" } }];
+  drama.contents.content_genres = [{ genres: { name: "Drama" } }];
+  f.rows = [documentary, drama];
+  return f.rows;
+}
+
+test("library draft genre after background refresh / 390", async () => {
+  const f = await fixture(profiles104.find(profile => profile.width === 390), true);
+  const [documentary, drama] = setGenreFixtureRows(f);
+  const page = f.page;
+  const dialog = page.getByRole("dialog", { name: "라이브러리 필터" });
+  try {
+    await start(f);
+    const appliedGenre = new URL(page.url()).searchParams.get("genre");
+    await act(f, button(page, /필터$/));
+    await act(f, button(dialog, "다큐멘터리"));
+    await act(f, button(dialog, "드라마"));
+    assert.equal(new URL(page.url()).searchParams.get("genre"), appliedGenre);
+
+    // Refresh the available genres while both selections are still local to the sheet.
+    documentary.contents.content_genres = [{ genres: { name: "History" } }];
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await button(dialog, "역사").waitFor();
+    const selected = dialog.getByRole("button", { name: "다큐멘터리", pressed: true, exact: true });
+    assert.equal(await selected.count(), 1, "An unapplied selection stays available after a library refresh");
+    await act(f, selected);
+    await act(f, button(dialog, "적용"));
+    await page.waitForURL(url => url.searchParams.get("genre") === "드라마");
+    await page.getByTestId("library-card-" + drama.id).waitFor();
+    assert.deepEqual(f.blocked, []);
+    assert.deepEqual(f.errors, []);
+  } finally {
+    f.closing = true;
+    await f.context.close();
+  }
+});

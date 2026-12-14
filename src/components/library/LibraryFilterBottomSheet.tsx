@@ -47,8 +47,8 @@ export function LibraryFilterBottomSheet({
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<LibrarySheetFilterState>(() => pickSheetFilters(filters));
-  const genres = useMemo(() => createGenreFilterOptions(genreOptions), [genreOptions]);
   const selectedGenres = useMemo(() => parseGenreFilters(draft.genreFilter), [draft.genreFilter]);
+  const genres = useMemo(() => createGenreFilterOptions([...genreOptions, ...selectedGenres]), [genreOptions, selectedGenres]);
 
   useEffect(() => {
     if (!visible) return;

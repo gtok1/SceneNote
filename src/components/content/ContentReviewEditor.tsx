@@ -1,5 +1,5 @@
 import { useNavigation, usePreventRemove, useRoute } from "@react-navigation/native";
-import { useNetworkState } from "expo-network";
+import { useNetworkOnline } from "@/hooks/useNetworkOnline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 
@@ -11,7 +11,6 @@ import { useUpdateLibraryWatchDates } from "@/hooks/useLibrary";
 import { MANUAL_PROGRESS_COPY } from "@/utils/contentDetailView";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { ERROR_COPY } from "@/utils/errorCopy";
-import { isNetworkOffline } from "@/utils/networkStatus";
 import { useContentReview, useSaveContentReview } from "@/hooks/useReviews";
 import { confirmDiscard } from "@/utils/confirmDiscard";
 import { guardReviewBrowserTraversal } from "@/utils/reviewBrowserTraversalGuard";
@@ -45,7 +44,7 @@ export function ContentReviewEditor({
   contentAirYear,
   onSaved
 }: ContentReviewEditorProps) {
-  const network = useNetworkState();
+  const online = useNetworkOnline();
   const review = useContentReview(contentId);
   const saveReview = useSaveContentReview(contentId);
   const saveWatchDates = useUpdateLibraryWatchDates();
@@ -148,7 +147,7 @@ export function ContentReviewEditor({
   const submit = async () => {
     if (saveLock.current || review.data === undefined) return;
     setSubmitError(null);
-    if (isNetworkOffline(network)) {
+    if (!online) {
       setSubmitError({ kind: "persistent", message: ERROR_COPY.offlineSave });
       return;
     }

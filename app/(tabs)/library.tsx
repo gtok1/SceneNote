@@ -21,7 +21,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useNetworkState } from "expo-network";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -76,7 +75,7 @@ import { getProgressStatusSuggestion } from "@/utils/progressStatusSuggestion";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { selectionAriaProps } from "@/utils/selectionAria";
-import { PIN_LIST_OFFLINE_MESSAGE } from "@/utils/pinListReadState";
+import { isUncachedReadPaused, READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 
 const PRIMARY_WATCH_STATUS_SET = new Set<WatchStatus>(["wishlist", "watching", "dropped", "completed"]);
 
@@ -167,7 +166,6 @@ function LibraryScreen() {
   const pullToRefresh = usePullToRefresh([library.refetch]);
   const updateManualProgress = useUpdateLibraryManualProgress();
   const updateStatuses = useUpdateLibraryStatuses();
-  const networkState = useNetworkState();
   const router = useRouter();
   const filters = useMemo(
     () => ({
@@ -193,8 +191,8 @@ function LibraryScreen() {
   );
   const scrollScope = makeScrollScope(filters);
   const genreOptions = useMemo(
-    () => (library.data ?? []).flatMap((item) => item.genres),
-    [library.data]
+    () => [...(library.data ?? []).flatMap((item) => item.genres), ...parseGenreFilters(genreFilter)],
+    [library.data, genreFilter]
   );
   const filteredItems = useMemo(
     () => filterLibraryItems(library.data ?? [], filters),
@@ -841,7 +839,7 @@ function LibraryScreen() {
       </View>
 
       {!hasLibraryData && library.isPending && !library.isPaused ? <View style={styles.sharedInset}><LoadingSkeleton /></View> : null}
-      {!hasLibraryData && library.isPaused ? <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.textMuted }]}>{PIN_LIST_OFFLINE_MESSAGE}</Text> : null}
+      {isUncachedReadPaused(library) ? <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.textMuted }]}>{READ_OFFLINE_MESSAGE}</Text> : null}
       {!hasLibraryData && library.isError ? <ErrorState message="라이브러리를 불러오지 못했어요. 다시 시도해 주세요." /> : null}
       {hasLibraryData && !library.isError && !filteredItems.length ? (
         <EmptyState {...emptyState} />
@@ -954,7 +952,6 @@ function LibraryScreen() {
             {editingProgressItem ? (
               <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }} contentContainerStyle={styles.progressModalContent}>
                 <EpisodeProgressCard
-                  isOffline={networkState.isConnected === false || networkState.isInternetReachable === false}
                   isSaving={updateManualProgress.isPending}
                   isUnavailable={!editingProgressItem.manual_progress_available}
                   item={editingProgressItem}

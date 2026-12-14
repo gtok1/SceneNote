@@ -17,7 +17,8 @@ import { useAuthStore } from "@/stores/authStore";
 import { useSavedPinReturnStore } from "@/stores/savedPinReturnStore";
 import { savedPinForScope, savedPinScope } from "@/utils/savedPinReturn";
 import { usePinListReturn } from "@/hooks/usePinListReturn";
-import { isInitialPinListReadPaused, PIN_LIST_OFFLINE_MESSAGE, shouldPreservePinListRetryFocus } from "@/utils/pinListReadState";
+import { shouldPreservePinListRetryFocus } from "@/utils/pinListReadState";
+import { isUncachedReadPaused, READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 
 export default function ContentPinsScreen() {
   const { id, episodeId, libraryItemId, season } = useLocalSearchParams<{ id: string; episodeId?: string; libraryItemId?: string; season?: string }>();
@@ -36,7 +37,7 @@ export default function ContentPinsScreen() {
   const episodePins = usePinsByEpisode(id, episodeId);
   const active = episodeId ? episodePins : contentPins;
   const titleRef = useRef<Text>(null);
-  const initialReadPaused = isInitialPinListReadPaused(active);
+  const initialReadPaused = isUncachedReadPaused(active);
   const pinReturn = usePinListReturn({ scope, pins: active.data ?? [], ready: !active.isLoading && !active.isFetching && !initialReadPaused });
   const retryPins = () => {
     if (Platform.OS === "web" && shouldPreservePinListRetryFocus(active)) {
@@ -77,7 +78,7 @@ export default function ContentPinsScreen() {
       <SavedPinNotice receipt={savedPin} scope={scope} onBeforeOpen={pinReturn.captureSavedPin} />
       {initialReadPaused ? (
         <View accessibilityLiveRegion="polite" aria-live="polite">
-          <ErrorState message={PIN_LIST_OFFLINE_MESSAGE} onRetry={() => { void active.refetch(); }} />
+          <ErrorState message={READ_OFFLINE_MESSAGE} onRetry={() => { void active.refetch(); }} />
         </View>
       ) : (
         <PinTimelineList

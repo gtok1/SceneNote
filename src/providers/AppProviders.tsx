@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { QueryClientProvider } from "@tanstack/react-query";
 
+import { startOnlineStatus } from "@/lib/onlineStatus";
 import { queryClient } from "@/lib/query";
 import { supabase } from "@/lib/supabase";
 import { useAuthStore } from "@/stores/authStore";
@@ -15,6 +16,8 @@ interface AppProvidersProps {
 export function AppProviders({ children }: AppProvidersProps) {
   const setSession = useAuthStore((state) => state.setSession);
   const setLoading = useAuthStore((state) => state.setLoading);
+
+  useEffect(() => startOnlineStatus(), []);
 
   useEffect(() => {
     setLoading(true);

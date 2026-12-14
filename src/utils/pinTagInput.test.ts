@@ -92,7 +92,7 @@ it("94 T-5: the tag field keeps the keyboard and uses the shared parser", () => 
 it("94 T-6: save merges a pending tag before validation", () => {
   const composer = readFileSync(composerPath, "utf8");
   const save = composer.slice(composer.indexOf("const save = async"), composer.indexOf("const remove ="));
-  const offline = save.indexOf("isNetworkOffline(");
+  const offline = save.indexOf("if (!online)");
   const merge = save.indexOf("addTagsFromInput(draft.tags, tagInput)");
   const time = save.indexOf("resolveTimecodeInput(");
   assert.ok(offline >= 0 && offline < merge && merge < time, "expected tag merge between offline and time checks");

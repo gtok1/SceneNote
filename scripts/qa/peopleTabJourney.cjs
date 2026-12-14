@@ -121,6 +121,37 @@ define("favorite-add-ack-then-read-failure", { rows: [favorite(people[0])], allo
   if (mode === "candidate") { assert.equal(f.creates.length, 1); assert.equal(r.afterAck.action.disabled, true); assert.match(r.afterAck.action.text, /추가됨/); r.confirmedFavorite = await actionSnapshot(removeButton(f, newPerson)); assert.equal(r.confirmedFavorite.present, true); await trustedTap(f.page, addButton(f, newPerson)); await pause(50); assert.equal(f.creates.length, 1); r.readRecovery = await retryFavorites(f, 2); assert.equal(r.readRecovery.focused, true); r.recovered = { action: await actionSnapshot(addButton(f, newPerson)), remove: await actionSnapshot(removeButton(f, newPerson)), query: await input(f.page).inputValue() }; assert.match(r.recovered.action.text, /추가됨/); assert.equal(f.serverRows().find(row => key(row) === key(newPerson))?.id, r.afterAck.savedRowId); assert.equal(f.creates.length, 1); assert.equal(f.deletes.length, 0); }
 });
 const cardLabel = p => `${p.name}, ${p.category === "actor" ? "배우" : "성우"}, 대표작 ${p.known_for.join(" · ")}, 상세 보기`;
+define("165 person detail offline first read", { rows: [favorite(people[0])] }, async (f, r) => {
+  const { page } = f;
+  const target = people[0];
+  const card = button(page, cardLabel(target));
+  const missing = visible(page.getByText("인물 정보를 찾을 수 없어요", { exact: true }));
+  const offline = visible(page.getByText("인터넷 연결을 확인한 뒤 다시 시도해 주세요.", { exact: true }));
+  const detailReads = () => f.requests.filter(req => req.name.endsWith("/get-person-detail"));
+  await openPeople(f);
+  await card.waitFor();
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await card.click();
+  await page.waitForURL(url => url.pathname === "/people/" + key(target));
+  await missing.or(offline).waitFor();
+  r.firstMessage = await missing.or(offline).innerText();
+  assert.equal(await missing.count(), 0, "An unanswered person read must not report a missing person");
+  await offline.waitFor();
+  const retry = button(page, "다시 시도");
+  await retry.waitFor();
+  await retry.click();
+  await settle(page);
+  await offline.waitFor();
+  assert.equal(detailReads().length, 0);
+  await page.context().setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+  await visible(page.getByText(target.name, { exact: true })).waitFor();
+  assert.ok(detailReads().some(req => req.status === 200 && req.delivered));
+  assert.equal(await offline.count(), 0);
+  assert.deepEqual(f.creates, []);
+  assert.deepEqual(f.deletes, []);
+}, true);
 async function cardSnapshot(page, p) { return page.evaluate(label => { const target = [...document.querySelectorAll('[role="button"][aria-label]')].find(el => el.getAttribute("aria-label") === label && !el.closest('[aria-hidden="true"]')); const active = document.activeElement, b = target?.getBoundingClientRect(); let host = null; for (let el = target?.parentElement; el; el = el.parentElement) if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 10) { host = el; break; } return { present: Boolean(target), top: b?.top ?? null, height: b?.height ?? null, visible: Boolean(b && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight), scrollTop: host?.scrollTop ?? null, focused: active === target, active: { role: active?.getAttribute("role"), name: active?.getAttribute("aria-label") || active?.textContent?.trim().slice(0, 100), isBody: active === document.body } }; }, cardLabel(p)); }
 if (mode === "candidate") define("search-category-person-detail-return", { rows: people.map(p => favorite(p)) }, async (f, r) => {
   await openPeople(f); await search(f); await button(f.page, "배우").click(); await until(() => f.requests.some(x => x.kind === "search" && x.body.category === "actor" && x.delivered), "Classified person results missing"); const p = people[20], target = button(f.page, cardLabel(p)); await target.waitFor(); await target.scrollIntoViewIfNeeded(); await target.focus(); r.before = await cardSnapshot(f.page, p); r.queryBefore = await input(f.page).inputValue(); r.categoryBefore = await button(f.page, "배우").getAttribute("aria-pressed"); await target.press("Enter"); await f.page.waitForURL(url => url.pathname.startsWith("/people/")); r.detailURL = f.page.url(); const detail = new URL(r.detailURL); assert.equal(detail.searchParams.get("source"), p.source); assert.equal(detail.searchParams.get("externalId"), p.external_id); assert.equal(detail.searchParams.get("category"), p.category); await visible(f.page.getByText(p.name, { exact: true })).waitFor(); await button(f.page, "뒤로").focus(); await button(f.page, "뒤로").press("Enter"); await input(f.page).waitFor(); await settle(f.page); await pause(200); r.after = await cardSnapshot(f.page, p); r.queryAfter = await input(f.page).inputValue(); r.categoryAfter = await button(f.page, "배우").getAttribute("aria-pressed"); assert.equal(r.queryAfter, r.queryBefore); assert.equal(r.categoryAfter, r.categoryBefore); assert.equal(r.before.visible, true); assert.equal(r.after.visible, true); assert.ok(Math.abs(r.after.top - r.before.top) <= 12); assert.equal(r.after.scrollTop, r.before.scrollTop); await f.page.keyboard.press("Tab"); r.afterTabObservation = await cardSnapshot(f.page, p); assert.equal(f.creates.length, 0); assert.equal(f.deletes.length, 0); assert.equal(f.serverRows().length, people.length);

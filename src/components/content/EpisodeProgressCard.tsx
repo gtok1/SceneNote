@@ -1,5 +1,5 @@
 import { ReadRetryButton } from "@/components/common/ReadRetryButton";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import {
   Platform,
@@ -17,8 +17,10 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { colors, radius, spacing, typography } from "@/constants/theme";
 import { useEpisodeAvailability } from "@/hooks/useAiringAvailability";
+import { useNetworkOnline } from "@/hooks/useNetworkOnline";
 import { useAuthStore } from "@/stores/authStore";
 import { confirmDestructive } from "@/utils/confirmDestructive";
+import { CHOICE_RAIL_REVEAL_FALLBACK_MS, choicePageOffset, choiceRailPlacement, visibleChoiceOffset } from "@/utils/episodeChoiceRail";
 import { EPISODE_PROGRESS_COMPLETED_COPY, MANUAL_PROGRESS_COPY, resolveEpisodeChoiceMode, episodeChoiceInfoText, episodeChoiceSeasonNumber, isEpisodeProgressCompletedMode, createEpisodeProgressDraft, progressDraftWatchedThrough, needsReleasedEpisodeLookup, episodeProgressHeader, episodeProgressSaveState } from "@/utils/contentDetailView";
 import type { LibraryListItem } from "@/types/library";
 import {
@@ -34,7 +36,6 @@ interface EpisodeProgressCardProps {
   totalEpisodes: number | null;
   isSaving: boolean;
   isUnavailable?: boolean;
-  isOffline?: boolean;
   onSave: (progress: { seasonNumber: number | null; episodeNumber: number } | null) => void;
   onOpenEpisodes: () => void;
   highlighted?: boolean;
@@ -45,19 +46,21 @@ export function EpisodeProgressCard({
   totalEpisodes,
   isSaving,
   isUnavailable = false,
-  isOffline = false,
   onSave,
   onOpenEpisodes,
   highlighted = false,
 }: EpisodeProgressCardProps) {
+  const isOffline = !useNetworkOnline();
   const completedMode = isEpisodeProgressCompletedMode({ statuses: item.statuses, totalEpisodes });
   const seasons = selectLibraryProgressSeasons(item, item.season_episode_counts);
   const hasSeasonSelector = seasons.length > 1;
-  const initialDraft = createEpisodeProgressDraft(item);
-  const [selectedSeasonNumber, setSelectedSeasonNumber] = useState<number | null>(initialDraft.seasonNumber);
-  const [rawEpisodeNumber, setRawEpisodeNumber] = useState(String(initialDraft.episodeNumber));
+  const { seasonNumber: savedSeasonNumber, episodeNumber: savedEpisodeNumber } = createEpisodeProgressDraft(item);
+  const [selectedSeasonNumber, setSelectedSeasonNumber] = useState<number | null>(savedSeasonNumber);
+  const [rawEpisodeNumber, setRawEpisodeNumber] = useState(String(savedEpisodeNumber));
+  const selectedSeasonButton = useRef<View>(null);
+  const selectedEpisodeButton = useRef<View>(null);
   const [error, setError] = useState<string | null>(null);
-  const savedDraft = useRef({ libraryItemId: item.library_item_id, completedMode, ...initialDraft });
+  const savedDraft = useRef({ libraryItemId: item.library_item_id, completedMode, savedSeasonNumber, savedEpisodeNumber });
 
   useEffect(() => {
     const previous = savedDraft.current;
@@ -65,15 +68,16 @@ export function EpisodeProgressCard({
     // Optimistic values are not a saved baseline. A failed save returning to
     // that baseline must leave the local input available for retry.
     if (!contextChanged && (isSaving || (
-      previous.seasonNumber === initialDraft.seasonNumber && previous.episodeNumber === initialDraft.episodeNumber
+      previous.savedSeasonNumber === savedSeasonNumber && previous.savedEpisodeNumber === savedEpisodeNumber
     ))) return;
-    savedDraft.current = { libraryItemId: item.library_item_id, completedMode, ...initialDraft };
-    setSelectedSeasonNumber(initialDraft.seasonNumber);
-    setRawEpisodeNumber(String(initialDraft.episodeNumber));
+    savedDraft.current = { libraryItemId: item.library_item_id, completedMode, savedSeasonNumber, savedEpisodeNumber };
+    setSelectedSeasonNumber(savedSeasonNumber);
+    setRawEpisodeNumber(String(savedEpisodeNumber));
     setError(null);
-  }, [item.library_item_id, initialDraft.seasonNumber, initialDraft.episodeNumber, completedMode, isSaving]);
+  }, [item.library_item_id, savedSeasonNumber, savedEpisodeNumber, completedMode, isSaving]);
 
-  const selectedSeason = seasons.find((season) => season.season_number === selectedSeasonNumber);
+  const selectedSeasonIndex = seasons.findIndex((season) => season.season_number === selectedSeasonNumber);
+  const selectedSeason = seasons[selectedSeasonIndex];
   const choiceSeasonNumber = episodeChoiceSeasonNumber(selectedSeasonNumber, item.season_number, seasons);
   const readEnabled = !completedMode && seasons.length > 0 && needsReleasedEpisodeLookup({
     seasonEpisodeCount: selectedSeason?.episode_count,
@@ -118,6 +122,7 @@ export function EpisodeProgressCard({
     ?? totalEpisodes
     ?? MAX_MANUAL_EPISODE_NUMBER;
   const draftEpisodeNumber = rawEpisodeNumber === "" ? 0 : Number(rawEpisodeNumber);
+  const selectedEpisodeIndex = choiceMode.kind === "manual" ? -1 : choiceMode.numbers.indexOf(draftEpisodeNumber);
   const draftWatchedThrough = progressDraftWatchedThrough(item, { seasonNumber: selectedSeasonNumber, episodeNumber: draftEpisodeNumber });
   const draftProgress = resolveEpisodeProgress({
     contentType: item.content_type,
@@ -139,7 +144,7 @@ export function EpisodeProgressCard({
     progressSource: item.progress_source,
     hasManualValue: item.manual_watched_episode_number !== null,
     completedMode,
-    initialDraft,
+    initialDraft: { seasonNumber: savedSeasonNumber, episodeNumber: savedEpisodeNumber },
     draft: { seasonNumber: selectedSeasonNumber, episodeNumber: draftEpisodeNumber },
     rawEmpty: rawEpisodeNumber === "",
     blocked: disabled || isOffline
@@ -154,12 +159,9 @@ export function EpisodeProgressCard({
   };
 
   const selectSeason = (seasonNumber: number) => {
+    if (seasonNumber === selectedSeasonNumber) return;
     setSelectedSeasonNumber(seasonNumber);
-    const savedValue = item.manual_watched_episode_number !== null
-      && item.manual_watched_season_number === seasonNumber
-      ? item.manual_watched_episode_number
-      : 0;
-    setRawEpisodeNumber(String(savedValue));
+    setRawEpisodeNumber(String(seasonNumber === savedSeasonNumber ? savedEpisodeNumber : 0));
     setError(null);
   };
 
@@ -236,16 +238,18 @@ export function EpisodeProgressCard({
           <HorizontalChoiceRail
             contentContainerStyle={styles.seasons}
             disabled={disabled}
-            itemStride={84}
+            hasNextChoice={selectedSeasonIndex >= 0 && selectedSeasonIndex < seasons.length - 1}
             nextLabel="다음 시즌 보기"
             previousLabel="이전 시즌 보기"
-            selectedIndex={Math.max(0, seasons.findIndex((season) => season.season_number === selectedSeasonNumber))}
+            selectedValue={selectedSeasonNumber}
+            selectedButton={selectedSeasonButton}
           >
             {seasons.map((season) => {
               const selected = season.season_number === selectedSeasonNumber;
               return (
                 <Pressable
                   key={season.season_number}
+                  ref={selected ? selectedSeasonButton : undefined}
                   accessibilityRole="button"
                   {...selectionAriaProps("button", selected, Platform.OS)} aria-disabled={disabled}
                   disabled={disabled}
@@ -270,16 +274,18 @@ export function EpisodeProgressCard({
             <HorizontalChoiceRail
               contentContainerStyle={styles.episodeChoices}
               disabled={disabled}
-              itemStride={60}
+              hasNextChoice={selectedEpisodeIndex >= 0 && selectedEpisodeIndex < choiceMode.numbers.length - 1}
               nextLabel="다음 회차 보기"
               previousLabel="이전 회차 보기"
-              selectedIndex={Math.max(0, choiceMode.numbers.indexOf(draftEpisodeNumber))}
+              selectedValue={draftEpisodeNumber}
+              selectedButton={selectedEpisodeButton}
             >
               {choiceMode.numbers.map((episodeNumber) => {
                 const selected = episodeNumber === draftEpisodeNumber;
                 return (
                   <Pressable
                     key={episodeNumber}
+                    ref={selected ? selectedEpisodeButton : undefined}
                     accessibilityLabel={`${episodeNumber}화까지 봄`}
                     accessibilityRole="radio"
                     {...selectionAriaProps("radio", selected, Platform.OS)} aria-disabled={disabled}
@@ -420,74 +426,122 @@ function HorizontalChoiceRail({
   children,
   contentContainerStyle,
   disabled,
-  itemStride,
+  hasNextChoice,
   nextLabel,
   previousLabel,
-  selectedIndex,
+  selectedButton,
+  selectedValue,
 }: {
   children: ReactNode;
   contentContainerStyle: StyleProp<ViewStyle>;
   disabled: boolean;
-  itemStride: number;
+  hasNextChoice: boolean;
   nextLabel: string;
   previousLabel: string;
-  selectedIndex: number;
+  selectedButton: RefObject<View | null>;
+  selectedValue: number | null;
 }) {
   const scrollRef = useRef<ScrollView>(null);
+  const choicesRef = useRef<View>(null);
   const offsetRef = useRef(0);
+  const [railWidth, setRailWidth] = useState(0);
+  const [viewport, setViewport] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [edge, setEdge] = useState<"start" | "middle" | "end">("start");
+  // Compare against the full row so adding or removing arrows cannot change the fit decision.
+  const overflow = railWidth > 0 && contentWidth > railWidth + 1;
+  const end = Math.max(0, contentWidth - viewport);
+  const trackOffset = useCallback((x: number) => {
+    const offset = Math.max(0, Math.min(end, x));
+    offsetRef.current = offset;
+    setEdge(offset <= 1 ? "start" : end - offset <= 1 ? "end" : "middle");
+  }, [end]);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const nextOffset = Math.max(0, selectedIndex * itemStride - itemStride);
-      offsetRef.current = nextOffset;
-      scrollRef.current?.scrollTo({ x: nextOffset, animated: false });
+    if (revealed) return;
+    const timeout = setTimeout(() => setRevealed(true), CHOICE_RAIL_REVEAL_FALLBACK_MS);
+    return () => clearTimeout(timeout);
+  }, [revealed]);
+
+  useEffect(() => {
+    trackOffset(offsetRef.current);
+    if (!revealed) {
+      const placement = choiceRailPlacement(railWidth, viewport, contentWidth);
+      if (placement === "measuring") return;
+      if (placement === "fits") {
+        setRevealed(true);
+        return;
+      }
+    }
+    if (!overflow || !viewport || !choicesRef.current) return;
+    const button = selectedButton.current;
+    if (!button) {
+      scrollRef.current?.scrollTo({ x: 0, animated: false });
+      setRevealed(true);
+      return;
+    }
+    let cancelled = false;
+    button.measureLayout(choicesRef.current, (left, _top, width) => {
+      if (cancelled) return;
+      if (width > 0) {
+        const offset = offsetRef.current;
+        const lookahead = hasNextChoice ? width + spacing.sm : 0;
+        const target = visibleChoiceOffset(offset, viewport, end, left, width, lookahead);
+        if (Math.abs(target - offset) > 1) scrollRef.current?.scrollTo({ x: target, animated: false });
+      }
+      setRevealed(true);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [itemStride, selectedIndex]);
+    return () => { cancelled = true; };
+  }, [contentWidth, end, hasNextChoice, overflow, railWidth, revealed, selectedButton, selectedValue, trackOffset, viewport]);
 
   const scrollBy = (direction: -1 | 1) => {
-    const nextOffset = Math.max(0, offsetRef.current + direction * itemStride * 4);
-    offsetRef.current = nextOffset;
-    scrollRef.current?.scrollTo({ x: nextOffset, animated: true });
+    const x = choicePageOffset(offsetRef.current, viewport, end, direction);
+    scrollRef.current?.scrollTo({ x, animated: true });
   };
+  const backDisabled = disabled || edge === "start";
+  const forwardDisabled = disabled || edge === "end";
 
   return (
-    <View style={styles.choiceRail}>
-      <Pressable
+    <View style={[styles.choiceRail, !revealed && styles.hiddenChoiceRail]} onLayout={event => setRailWidth(event.nativeEvent.layout.width)}>
+      {overflow && <Pressable
         accessibilityLabel={previousLabel}
         accessibilityRole="button"
-        disabled={disabled}
+        disabled={backDisabled}
+        aria-disabled={backDisabled}
         onPress={() => scrollBy(-1)}
-        style={styles.choiceRailButton}
+        style={[styles.choiceRailButton, backDisabled && styles.disabled]}
       >
         <Ionicons color={colors.textMuted} name="chevron-back" size={20} />
-      </Pressable>
+      </Pressable>}
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={contentContainerStyle}
         directionalLockEnabled
         horizontal
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
-        onScroll={(event) => {
-          offsetRef.current = event.nativeEvent.contentOffset.x;
-        }}
+        onLayout={event => setViewport(event.nativeEvent.layout.width)}
+        onContentSizeChange={setContentWidth}
+        onScroll={event => trackOffset(event.nativeEvent.contentOffset.x)}
         scrollEnabled={!disabled}
         scrollEventThrottle={16}
         showsHorizontalScrollIndicator
         style={styles.choiceRailScroll}
       >
-        {children}
+        <View ref={choicesRef} collapsable={false} style={[styles.choiceRow, contentContainerStyle]}>
+          {children}
+        </View>
       </ScrollView>
-      <Pressable
+      {overflow && <Pressable
         accessibilityLabel={nextLabel}
         accessibilityRole="button"
-        disabled={disabled}
+        disabled={forwardDisabled}
+        aria-disabled={forwardDisabled}
         onPress={() => scrollBy(1)}
-        style={styles.choiceRailButton}
+        style={[styles.choiceRailButton, forwardDisabled && styles.disabled]}
       >
         <Ionicons color={colors.textMuted} name="chevron-forward" size={20} />
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }
@@ -527,6 +581,7 @@ const styles = StyleSheet.create({
   label: { ...typography.label, color: colors.textMuted },
   episodeChoicesSection: { gap: spacing.xs },
   choiceHint: { ...typography.caption, color: colors.textMuted },
+  hiddenChoiceRail: { opacity: 0 },
   choiceRail: {
     alignItems: "center",
     flexDirection: "row",
@@ -551,6 +606,7 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     minWidth: 0,
   },
+  choiceRow: { flexDirection: "row" },
   episodeChoices: { gap: spacing.sm },
   episodeChoice: {
     alignItems: "center",

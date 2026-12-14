@@ -21,6 +21,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { getHomeLayout } from "@/utils/homeLayout";
 import { ERROR_COPY } from "@/utils/errorCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
+import { READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 import { pinForDetail } from "@/utils/pinDetailState";
 import type { TimelinePin } from "@/types/pins";
 import { acknowledgeSavedPinFocus, clearSavedPinReturn, savedPinAccountCurrent, useSavedPinReturnStore } from "@/stores/savedPinReturnStore";
@@ -76,7 +77,7 @@ function PinDetail({ id, userId }: { id: string; userId: string | undefined }) {
 
   useFocusEffect(useCallback(() => { setSpoilerRevealed(false); return () => setSpoilerRevealed(false); }, []));
 
-  if (pin.isPaused && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><ErrorState message="인터넷 연결을 확인한 뒤 다시 시도해 주세요." onRetry={() => pin.refetch()} /></ScreenStateFrame>;
+  if (pin.isPaused && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><ErrorState message={READ_OFFLINE_MESSAGE} onRetry={() => pin.refetch()} /></ScreenStateFrame>;
   if (id && (pin.isPending || pin.isFetching) && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><LoadingSkeleton variant="pin-item" accessibilityLabel="핀을 불러오는 중이에요" /></ScreenStateFrame>;
   if (pin.isError && !currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><ErrorState message={userFacingErrorMessage(pin.error, ERROR_COPY.pinLoad)} onRetry={() => pin.refetch()} /></ScreenStateFrame>;
   if (!currentPin) return <ScreenStateFrame maxWidth={FORM_CONTENT_MAX_WIDTH}><EmptyState title="핀을 찾을 수 없어요" actionLabel="핀 목록으로" onAction={() => router.replace("/pins")} /></ScreenStateFrame>;

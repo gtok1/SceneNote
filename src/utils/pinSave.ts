@@ -2,6 +2,15 @@ import type { PinInput } from "../types/pins";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** 폼을 연 계정이 지금도 로그인 계정일 때만 핀 저장을 이어 간다 (docs/166 D-2). */
+export function pinSaveAccountCurrent(input: {
+  owner: string;
+  authUserId: string | null | undefined;
+  authLoading: boolean;
+}): boolean {
+  return input.owner !== "" && !input.authLoading && input.authUserId === input.owner;
+}
+
 /** The id belongs to one form, including retries whose server result is unknown. */
 export function createPinSaveIdentity(generate = platformUuid): { getId: () => string } {
   let id: string | undefined;

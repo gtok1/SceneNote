@@ -15,9 +15,16 @@ export function getReadRetryCopy({ subject, isFetching, compact = false, restart
   };
 }
 
+export const READ_OFFLINE_MESSAGE = "인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+
+/** A first read paused offline has no answer yet (docs/164 D-3). */
+export function isUncachedReadPaused(query: { isPaused: boolean; data: unknown }): boolean {
+  return query.isPaused && query.data === undefined;
+}
+
 /** A read needs a visible recovery control only after an error or an uncached offline pause (docs/160 D-9). */
 export function needsReadRecovery(query: { isError: boolean; isPaused: boolean; data: unknown }): boolean {
-  return query.isError || (query.isPaused && query.data === undefined);
+  return query.isError || isUncachedReadPaused(query);
 }
 
 export function readRecoveryVisible(input: { needsRecovery: boolean; stickyScope: string | null; scopeKey: string | null }): boolean {

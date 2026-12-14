@@ -4,6 +4,14 @@ import { needsReadRecovery, readRecoveryVisible } from "./readRetry";
 
 const subject = "최근 핀";
 
+test("164 T-3 only a paused first read without cached data needs the offline message", async () => {
+  const { isUncachedReadPaused, READ_OFFLINE_MESSAGE } = await import("./readRetry");
+  assert.equal(isUncachedReadPaused({ isPaused: true, data: undefined }), true);
+  assert.equal(isUncachedReadPaused({ isPaused: true, data: [] }), false);
+  assert.equal(isUncachedReadPaused({ isPaused: false, data: undefined }), false);
+  assert.equal(READ_OFFLINE_MESSAGE, "인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+});
+
 test("153 T-1: full retry copy", async () => {
   const { getReadRetryCopy } = await import("./readRetry");
   assert.deepEqual(getReadRetryCopy({ subject, isFetching: false }), {

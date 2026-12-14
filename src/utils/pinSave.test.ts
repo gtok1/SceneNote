@@ -5,6 +5,17 @@ import type { PinInput } from "../types/pins";
 const pinId = "11111111-1111-4111-8111-111111111111";
 const input: PinInput = { content_id: "content", episode_id: null, timestamp_seconds: 0, memo: " memo ", emotion: "none", is_spoiler: false, tagNames: ["first"] };
 
+it("166 T-1: a pin save requires the same signed-in account after authentication settles", async () => {
+  const { pinSaveAccountCurrent } = await import("./pinSave");
+  const current = { owner: "a", authUserId: "a", authLoading: false };
+  assert.equal(pinSaveAccountCurrent(current), true);
+  for (const authUserId of ["b", null, undefined]) {
+    assert.equal(pinSaveAccountCurrent({ ...current, authUserId }), false);
+  }
+  assert.equal(pinSaveAccountCurrent({ ...current, owner: "", authUserId: "" }), false);
+  assert.equal(pinSaveAccountCurrent({ ...current, authLoading: true }), false);
+});
+
 it("PIN-A1: a create identity is generated once and survives repeated save attempts", async () => {
   const pinSave = await import("./pinSave");
   let calls = 0;

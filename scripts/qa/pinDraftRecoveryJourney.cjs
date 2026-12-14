@@ -96,6 +96,12 @@ async function fixture(profile, result, savedMemo, options = {}) {
     isMobile: profile.width < 500, reducedMotion: "reduce", serviceWorkers: "block" });
   const pins = structuredClone(basePins), attempts = [], reads = [], fixtureErrors = [], blocked = [], pageErrors = [], hydrationWarnings = [];
   let phase = "setup", dialogPlan = null;
+  result.rpcRequests = [];
+  let contextMode = "normal", rpcMode = "normal", release;
+  function hold(kind, token) {
+    result.held = { phase, kind, token };
+    return new Promise(resolve => { release = resolve; });
+  }
   await context.addInitScript(value => {
     const key = "qa105-selected-auth";
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
@@ -109,6 +115,7 @@ async function fixture(profile, result, savedMemo, options = {}) {
       "access-control-allow-methods": "GET,POST,HEAD,OPTIONS", "content-type": "application/json" };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     const actor = request.headers().authorization === "Bearer synthetic-only-b" ? "B" : "A";
+    const token = [session.access_token, sessionB.access_token].find(value => request.headers().authorization === "Bearer " + value) ?? "unexpected";
     const actorId = actor === "B" ? otherUid : uid;
     reads.push({ phase, method: request.method(), pathname, actor });
     const single = (request.headers().accept || "").includes("pgrst.object");
@@ -119,7 +126,14 @@ async function fixture(profile, result, savedMemo, options = {}) {
     let data = single ? null : [], status = 200;
     try {
       if (pathname.endsWith("/auth/v1/user")) { readOnly(); data = actor === "B" ? sessionB.user : user; }
-      else if (pathname.endsWith("/contents")) { readOnly(); reads.push({ phase, table: "contents", query: Object.fromEntries(url.searchParams) }); data = shape(filtered([content, other])); }
+      else if (pathname.endsWith("/contents")) {
+        readOnly(); reads.push({ phase, table: "contents", query: Object.fromEntries(url.searchParams) });
+        if (contextMode === "hold" && phase === "save-A" && equal("id") === cid) {
+          contextMode = "normal";
+          await hold("context", token);
+        }
+        data = shape(filtered([content, other]));
+      }
       else if (pathname.endsWith("/profiles")) { readOnly(); data = shape([{ id: actorId, search_filters: {}, subscribed_ott_ids: [] }]); }
       else if (pathname.endsWith("/user_library_items")) { readOnly(); data = shape(filtered(library.filter(row => row.user_id === actorId))); }
       else if (pathname.endsWith("/seasons")) { readOnly(); data = shape(filtered([season])); }
@@ -129,6 +143,7 @@ async function fixture(profile, result, savedMemo, options = {}) {
         data = shape(filtered(pins.filter(pin => pin.user_id === actorId)).map(pin => ({ ...pin, contents: pin.content_id === cid ? content : other,
           episodes: episodes.find(episode => episode.id === pin.episode_id) ?? null, timeline_pin_tags: (pin.tags || []).map(tag => ({ tag_id: tag.id, tags: tag })) })));
       } else if (pathname.endsWith("/rpc/save_timeline_pin")) {
+        result.rpcRequests.push({ phase, token });
         assert.equal(request.method(), "POST");
         const args = request.postDataJSON();
         assert.equal(request.headers().authorization, "Bearer synthetic-only");
@@ -152,6 +167,10 @@ async function fixture(profile, result, savedMemo, options = {}) {
           if (!prior) pins.push(structuredClone(data));
         }
         attempts.push({ phase, args: structuredClone(args), status, storedCount: pins.filter(pin => pin.id === args.p_pin_id).length });
+        if (rpcMode === "hold" && phase === "save-A" && status === 200) {
+          rpcMode = "normal";
+          await hold("rpc-ack", token);
+        }
       } else if (pathname.endsWith("/functions/v1/fetch-episodes")) {
         assert.equal(request.method(), "POST");
         data = { episodes: [], released_episodes: [], released_episode_number: 2, released_episodes_source: "db" };
@@ -217,6 +236,8 @@ async function fixture(profile, result, savedMemo, options = {}) {
     } finally { clearTimeout(timer); dialogPlan = null; }
   }
   return { page, pins, reads, attempts, fixtureErrors, blocked, pageErrors, hydrationWarnings, reloadWithBeforeUnload,
+    setContextMode(value) { contextMode = value; }, setRPCMode(value) { rpcMode = value; },
+    release() { release?.(); },
     async switchAccount(which) {
       const selected = which === "B" ? sessionB : session;
       await page.evaluate(value => {
@@ -225,7 +246,7 @@ async function fixture(profile, result, savedMemo, options = {}) {
         const channel = new BroadcastChannel("sb-fixture-auth-token");
         channel.postMessage({ event: "SIGNED_IN", session: value }); channel.close();
       }, selected);
-    }, setPhase(value) { phase = value; }, confirmClick, close: () => context.close() };
+    }, setPhase(value) { phase = value; }, confirmClick, close() { release?.(); return context.close(); } };
 }
 
 
@@ -377,6 +398,76 @@ function boundary(name, options, run, profile = profiles[1]) {
     }
   });
 }
+for (const stage of ["context", "rpc-ack"]) {
+  const memo = "166-private-A-" + stage;
+  boundary("166 create save account switch " + stage, { memo, failFirst: false }, async (f, result) => {
+    const page = f.page, beforeRPC = stage === "context";
+    const count = owner => f.pins.filter(pin => pin.user_id === owner).length;
+    const initialA = count(uid), initialB = count(otherUid);
+    await enterCreate(f); await fillValid(f, memo);
+    f.setPhase("save-A");
+    if (beforeRPC) f.setContextMode("hold"); else f.setRPCMode("hold");
+    await tap(button(page, "저장"));
+    const deadline = Date.now() + 8000;
+    while (!result.held && Date.now() < deadline) await page.waitForTimeout(25);
+    assert.deepEqual(result.held, { phase: "save-A", kind: stage, token: session.access_token });
+    assert.deepEqual(result.rpcRequests, beforeRPC ? [] : [{ phase: "save-A", token: session.access_token }]);
+
+    f.setPhase("switch-B"); await f.switchAccount("B");
+    await page.waitForFunction(() => {
+      const input = document.querySelector('textarea[aria-label="메모"]');
+      return input && input.value === "" && !input.readOnly && !input.disabled;
+    });
+    assert.ok(f.reads.some(row => row.phase === "switch-B" && row.actor === "B" && row.method === "GET"));
+    assert.equal(await memoField(page).inputValue(), "");
+    assert.ok(await memoField(page).isEditable());
+
+    f.setPhase("released-under-B");
+    const resumed = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      if (!beforeRPC) return url.pathname.endsWith("/rpc/save_timeline_pin") && response.request().method() === "POST";
+      return url.pathname.endsWith("/episodes") && url.searchParams.get("id") === "eq." + episode2Id
+        && response.request().headers().authorization === "Bearer " + sessionB.access_token;
+    });
+    f.release();
+    const response = await resumed;
+    assert.equal(response.status(), 200);
+    assert.equal((await response.json()).id, beforeRPC ? episode2Id : f.attempts[0].args.p_pin_id);
+    await settle(page);
+    if (beforeRPC) await page.waitForTimeout(1000);
+    result.afterRelease = {
+      phaseRPCs: result.rpcRequests.filter(row => row.phase === "released-under-B").length,
+      bRPCs: result.rpcRequests.filter(row => row.token === sessionB.access_token).length,
+      successToasts: await visibleText(page, "핀을 저장했어요.").count(),
+      aPins: count(uid), bPins: count(otherUid), path: new URL(page.url()).pathname,
+      memo: await memoField(page).inputValue(), editable: await memoField(page).isEditable()
+    };
+    assert.deepEqual(result.afterRelease, {
+      phaseRPCs: 0, bRPCs: 0, successToasts: 0, aPins: initialA + (beforeRPC ? 0 : 1), bPins: initialB,
+      path: "/pins/new", memo: "", editable: true
+    });
+    assert.equal(result.rpcRequests.length, beforeRPC ? 0 : 1);
+    if (!beforeRPC) assert.equal(f.pins.find(pin => pin.id === f.attempts[0].args.p_pin_id && pin.user_id === uid)?.memo, memo);
+  });
+}
+
+boundary("166 offline pin save guard", { memo: "166-offline-A", failFirst: false }, async (f, result) => {
+  const page = f.page;
+  await enterCreate(f); await fillValid(f, "166-offline-A");
+  f.setPhase("offline"); await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine); await settle(page);
+  await tap(button(page, "저장"));
+  await visibleText(page, "인터넷 연결 후 다시 저장해 주세요.").waitFor();
+  result.offline = { rpcCount: result.rpcRequests.length, memo: await memoField(page).inputValue() };
+  assert.deepEqual(result.offline, { rpcCount: 0, memo: "166-offline-A" });
+  f.setPhase("reconnected"); await page.context().setOffline(false);
+  await page.waitForFunction(() => navigator.onLine); await settle(page);
+  await saveStatus(f, 200);
+  await page.waitForURL(url => url.pathname === "/content/" + cid + "/pins");
+  assert.deepEqual(result.rpcRequests, [{ phase: "reconnected", token: session.access_token }]);
+  assert.equal(f.pins.filter(pin => pin.user_id === uid && pin.memo === "166-offline-A").length, 1);
+});
+
 boundary("T10 503 reload resume identical UUID", { memo: "105-T10-reload" }, async (f, result) => {
   await enterCreate(f); await fillValid(f, "105-T10-reload"); await storedDraft(f.page, "105-T10-reload");
   await saveStatus(f, 503); await visibleText(f.page, "핀을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.").waitFor();

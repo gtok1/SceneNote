@@ -104,7 +104,7 @@ const content = {
   episode_count: 20,
   content_genres: []
 };
-const seasons = [1, 2].map((n) => ({
+const makeSeason = (n) => ({
   id: makeId("4", 990 + n),
   content_id: cid,
   season_number: n,
@@ -113,7 +113,8 @@ const seasons = [1, 2].map((n) => ({
   air_year: 2026,
   episodes_synced_at: "2026-02-01",
   published_episode_numbers: Array.from({ length: 10 }, (_, i) => i + 1)
-}));
+});
+const seasons = [1, 2].map(makeSeason);
 const episodes = seasons.flatMap((s) =>
   Array.from({ length: 10 }, (_, i) => ({
     id: makeId("5", s.season_number * 100 + i + 1),
@@ -172,7 +173,7 @@ const basePins = [
   }
 ];
 const reports = [];
-async function fixture(width, seasonTwoWatched) {
+async function fixture(width, seasonTwoWatched, listedSeasons = seasons) {
   const browser = await chromium.launch({
     executablePath: process.env.SCENENOTE_CHROMIUM_EXECUTABLE,
     headless: true
@@ -191,6 +192,8 @@ async function fixture(width, seasonTwoWatched) {
     reads = [],
     errors = [],
     blocked = [];
+  const fixtureContent = rows[0].contents;
+  fixtureContent.episode_count = listedSeasons.reduce((total, season) => total + season.episode_count, 0);
   const progress = episodes
     .filter((e) => e.season_id === seasons[0].id || e.episode_number <= seasonTwoWatched)
     .map((e) => ({
@@ -229,7 +232,7 @@ async function fixture(width, seasonTwoWatched) {
     const shape = (items) => (single ? (items[0] ?? null) : items);
     let data = single ? null : [];
     if (p.endsWith("/auth/v1/user")) data = user;
-    else if (p.endsWith("/contents")) data = shape(filter([content]));
+    else if (p.endsWith("/contents")) data = shape(filter([fixtureContent]));
     else if (p.endsWith("/user_library_items")) {
       if (req.method() === "PATCH") {
         const row = rows.find((x) => x.id === eq("id"));
@@ -239,7 +242,7 @@ async function fixture(width, seasonTwoWatched) {
         Object.assign(row, patch);
         data = single ? { id: row.id } : [{ id: row.id }];
       } else data = shape(filter(rows));
-    } else if (p.endsWith("/seasons")) data = shape(filter(seasons));
+    } else if (p.endsWith("/seasons")) data = shape(filter(listedSeasons));
     else if (p.endsWith("/episodes")) {
       reads.push({ table: "episodes", phase, query: Object.fromEntries(u.searchParams) });
       data = shape(filter(episodes));
@@ -250,7 +253,7 @@ async function fixture(width, seasonTwoWatched) {
       data = shape(
         filter(pins).map((pin) => ({
           ...pin,
-          contents: content,
+          contents: fixtureContent,
           episodes: episodes.find((e) => e.id === pin.episode_id),
           timeline_pin_tags: []
         }))
@@ -378,6 +381,388 @@ async function saveEpisode(p, n) {
   await press(p, card.getByRole("button", { name: "저장", exact: true }));
   await response;
 }
+
+async function choiceRailViewport(choice) {
+  return choice.evaluateHandle(node => {
+    for (let rail = node.parentElement; rail; rail = rail.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(rail).overflowX)) return rail;
+    }
+    throw new Error("Choices must have a horizontal viewport");
+  });
+}
+
+function railMetrics(viewport) {
+  return viewport.evaluate(rail => ({ offset: rail.scrollLeft, width: rail.clientWidth, end: rail.scrollWidth - rail.clientWidth }));
+}
+
+async function clickRailArrow(viewport, arrow) {
+  const settled = viewport.evaluate(rail => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("The arrow did not scroll the choices")), 4000);
+    rail.addEventListener("scrollend", () => { clearTimeout(timeout); resolve(); }, { once: true });
+  }));
+  await Promise.all([settled, arrow.click()]);
+}
+
+test("episode choice rail pages through every episode / 320", async () => {
+  const f = await fixture(320, 1);
+  const p = f.p;
+  try {
+    await library(p);
+    await openItem(p, null);
+    const card = progressCard(p);
+    const first = card.getByRole("radio", { name: "1화까지 봄", checked: true });
+    await first.waitFor();
+    const next = button(card, "다음 회차 보기");
+    const previous = button(card, "이전 회차 보기");
+    const viewport = await choiceRailViewport(first);
+    let before = await railMetrics(viewport);
+    assert.equal(before.offset, 0);
+    assert.ok(before.end > before.width, "Narrow screen needs several pages");
+    for (let page = 0; before.end - before.offset > 1 && page < 10; page++) {
+      await clickRailArrow(viewport, next);
+      const after = await railMetrics(viewport);
+      const distance = after.offset - before.offset;
+      assert.ok(distance > 0 && distance <= before.width + 1,
+        `A page must not skip choices (moved ${distance}px, visible ${before.width}px)`);
+      before = after;
+    }
+    assert.ok(before.end - before.offset <= 1, "Paging reaches the last choice");
+    assert.ok(await next.isDisabled());
+    assert.ok(await previous.isEnabled());
+    await clickRailArrow(viewport, previous);
+    const back = await railMetrics(viewport);
+    assert.ok(back.offset < before.offset && before.offset - back.offset <= back.width + 1);
+    assert.ok(await next.isEnabled());
+    await first.waitFor();
+    assert.deepEqual(f.writes, []);
+  } finally { await f.close(); }
+});
+
+test("episode choice rail reflects scroll limits and screen width / 320–768", async () => {
+  const f = await fixture(320, 1);
+  const p = f.p;
+  try {
+    await library(p);
+    await openItem(p, null);
+    const card = progressCard(p);
+    const first = card.getByRole("radio", { name: "1화까지 봄", checked: true });
+    await first.waitFor();
+    const previous = button(card, "이전 회차 보기");
+    const next = button(card, "다음 회차 보기");
+    await next.waitFor();
+    assert.ok(await previous.isDisabled(), "Previous is unavailable at the start");
+    assert.ok(await next.isEnabled());
+    for (const name of ["이전 시즌 보기", "다음 시즌 보기"]) {
+      assert.equal(await button(card, name).count(), 0, "Both seasons fit at 320px");
+    }
+    const tenth = card.getByRole("radio", { name: "10화까지 봄" });
+    await tenth.scrollIntoViewIfNeeded();
+    await p.waitForFunction(node => node.disabled || node.getAttribute("aria-disabled") === "true", await next.elementHandle());
+    assert.ok(await previous.isEnabled(), "Manual scrolling updates both buttons");
+
+    await p.setViewportSize({ width: 768, height: 960 });
+    await next.waitFor({ state: "hidden" });
+    assert.equal(await previous.count(), 0);
+    const wide = await railMetrics(await choiceRailViewport(first));
+    assert.ok(wide.end <= 1, "All episode choices fit on the unfolded screen");
+    await p.setViewportSize({ width: 320, height: 900 });
+    await next.waitFor();
+    assert.ok(await previous.isDisabled());
+    assert.ok(await next.isEnabled());
+    await first.waitFor();
+    assert.deepEqual(f.writes, []);
+  } finally { await f.close(); }
+});
+
+function choiceFits(viewport, choice) {
+  return viewport.evaluate((rail, node) => {
+    const bounds = rail.getBoundingClientRect(), item = node.getBoundingClientRect();
+    return item.left >= bounds.left - 1 && item.right <= bounds.right + 1;
+  }, choice);
+}
+
+test("episode choice rail keeps an already visible choice in place / 480", async () => {
+  const f = await fixture(480, 1);
+  try {
+    await library(f.p);
+    await openItem(f.p, null);
+    const card = progressCard(f.p);
+    const fourth = card.getByRole("radio", { name: "4화까지 봄" });
+    const viewport = await choiceRailViewport(fourth);
+    const before = await railMetrics(viewport);
+    assert.ok(before.end > 0 && await choiceFits(viewport, await fourth.elementHandle()));
+    await fourth.click();
+    await card.getByRole("radio", { name: "4화까지 봄", checked: true }).waitFor();
+    await f.p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal((await railMetrics(viewport)).offset, before.offset, "Choosing a fully visible episode keeps its row still");
+    assert.deepEqual(f.writes, []);
+  } finally { await f.close(); }
+});
+
+test("episode choice rail reveals the saved season in a long season list / 320", async () => {
+  const f = await fixture(320, 1, Array.from({ length: 20 }, (_, i) => makeSeason(i + 1)));
+  try {
+    f.rows[0].manual_watched_season_number = 12;
+    f.rows[0].manual_watched_episode_number = 4;
+    await library(f.p);
+    await openItem(f.p, null);
+    const card = progressCard(f.p);
+    await card.getByText("직접 설정함", { exact: true }).waitFor();
+    const selected = card.getByRole("button", { name: "시즌 12", pressed: true, exact: true });
+    const viewport = await choiceRailViewport(selected);
+    await f.p.waitForFunction(rail => rail.scrollLeft > 0, viewport);
+    assert.ok(await choiceFits(viewport, await selected.elementHandle()), "The selected season must be visible at entry");
+    assert.deepEqual(f.writes, []);
+  } finally { await f.close(); }
+});
+
+// Start sampling before navigation so the first painted chip is included.
+function firstChoiceTrace(page, role, name) {
+  return page.evaluate(({ role, name }) => new Promise((resolve, reject) => {
+    const deadline = performance.now() + 7000;
+    const samples = [];
+    let firstAt;
+    const sample = () => {
+      const node = [...document.querySelectorAll('[role="' + role + '"]')].find(element =>
+        (element.getAttribute("aria-label") || element.textContent.trim()) === name &&
+        element.getBoundingClientRect().width > 0);
+      if (!node) {
+        if (performance.now() >= deadline) return reject(new Error("First choice was not drawn: " + name));
+        requestAnimationFrame(sample);
+        return;
+      }
+      const now = performance.now();
+      firstAt ??= now;
+      samples.push({ ms: Math.round(now - firstAt), x: node.getBoundingClientRect().x });
+      if (samples.length === 11) resolve(samples);
+      else setTimeout(sample, 30);
+    };
+    requestAnimationFrame(sample);
+  }), { role, name });
+}
+
+async function visibleRailChoices(selected, choices) {
+  const viewport = await choiceRailViewport(selected);
+  return choices.evaluateAll((nodes, rail) => {
+    const bounds = rail.getBoundingClientRect();
+    return nodes.filter(node => {
+      const item = node.getBoundingClientRect();
+      return item.left >= bounds.left - 1 && item.right <= bounds.right + 1;
+    }).map(node => node.getAttribute("aria-label") || node.textContent.trim());
+  }, viewport);
+}
+
+for (const width of [375, 390]) {
+  test("164 rail entry shows the saved and next choice / episode / " + width, async t => {
+    const twelve = { ...makeSeason(1), episode_count: 12, published_episode_numbers: Array.from({ length: 12 }, (_, i) => i + 1) };
+    const f = await fixture(width, 1, [twelve, makeSeason(2)]);
+    const p = f.p;
+    try {
+      f.rows[0].manual_watched_season_number = 1;
+      f.rows[0].manual_watched_episode_number = 7;
+      await library(p);
+      const [trace] = await Promise.all([firstChoiceTrace(p, "radio", "1화까지 봄"), openItem(p, null)]);
+      const card = progressCard(p);
+      const selected = card.getByRole("radio", { name: "7화까지 봄", checked: true });
+      const choices = card.getByRole("radio");
+      await selected.waitFor();
+      assert.equal(await choices.count(), 12);
+      const initial = await visibleRailChoices(selected, choices);
+      if (width === 375) await card.screenshot({ path: path.join(artifacts, "164-rail-375.png") });
+      await press(p, button(card, "시즌 2"));
+      await p.waitForFunction(rail => rail.scrollLeft === 0, await choiceRailViewport(choices.first()));
+      await press(p, button(card, "시즌 1"));
+      await selected.waitFor();
+      await p.waitForFunction(rail => rail.scrollLeft > 0, await choiceRailViewport(selected));
+      const restored = await visibleRailChoices(selected, choices);
+      t.diagnostic(JSON.stringify({ width, firstChoice: "1화", trace, initial, restored }));
+      for (const visible of [initial, restored]) {
+        assert.ok(visible.includes("7화까지 봄") && visible.includes("8화까지 봄"),
+          "Saved episode and next episode must both fit: " + visible.join(", "));
+      }
+      assert.deepEqual(f.writes, []);
+    } finally { await f.close(); }
+  });
+}
+
+test("164 rail entry shows the saved and next choice / season / 390", async t => {
+  const f = await fixture(390, 1, Array.from({ length: 20 }, (_, i) => makeSeason(i + 1)));
+  try {
+    f.rows[0].manual_watched_season_number = 12;
+    f.rows[0].manual_watched_episode_number = 4;
+    await library(f.p);
+    const [trace] = await Promise.all([firstChoiceTrace(f.p, "button", "시즌 1"), openItem(f.p, null)]);
+    const card = progressCard(f.p);
+    const selected = card.getByRole("button", { name: "시즌 12", exact: true, pressed: true });
+    await selected.waitFor();
+    const choices = card.getByRole("button", { name: /^시즌 \d+$/ });
+    const initial = await visibleRailChoices(selected, choices);
+    t.diagnostic(JSON.stringify({ width: 390, firstChoice: "시즌 1", trace, initial }));
+    assert.ok(initial.includes("시즌 12") && initial.includes("시즌 13"),
+      "Saved season and next season must both fit: " + initial.join(", "));
+    assert.deepEqual(f.writes, []);
+  } finally { await f.close(); }
+});
+
+// Install before loading the library. Sample the first chip even while a parent is transparent.
+function recordRailPaint(page) {
+  return page.addInitScript(() => {
+    const traces = { episode: [], season: [] };
+    window.railPaint = traces;
+    function record(now) {
+      const episode = document.querySelector('[role="radio"][aria-label="1화까지 봄"]');
+      const season = [...document.querySelectorAll('[role="button"][aria-pressed]')]
+        .find(button => button.textContent.trim() === "시즌 1");
+      if (episode || season) {
+        const next = [...document.querySelectorAll('[aria-live="polite"]')]
+          .find(line => line.textContent.startsWith("다음에 볼 화 ·"));
+        const nextY = next?.getBoundingClientRect().y ?? null;
+        for (const [kind, chip] of Object.entries({ episode, season })) {
+          if (!chip) continue;
+          const bounds = chip.getBoundingClientRect();
+          if (!bounds.width) continue;
+          let opacity = 1;
+          for (let node = chip; node; node = node.parentElement) {
+            opacity *= Number(getComputedStyle(node).opacity);
+          }
+          traces[kind].push({ at: now, x: bounds.x, opacity, nextY });
+        }
+      }
+      requestAnimationFrame(record);
+    }
+    requestAnimationFrame(record);
+  });
+}
+
+function checkFirstPaint(trace, label, t) {
+  const visible = trace.filter(frame => frame.opacity > 0.01);
+  const first = visible[0];
+  const last = trace.at(-1);
+  assert.ok(first, label + " must become visible");
+  const ms = Math.round(first.at - trace[0].at);
+  t.diagnostic(JSON.stringify({ label, firstVisibleMs: ms, firstVisibleX: first.x, finalX: last.x }));
+  assert.ok(first.at - trace[0].at <= 1000, label + " took " + ms + "ms to appear");
+  assert.ok(visible.every(frame => Math.abs(frame.x - last.x) <= 1),
+    label + " painted at " + first.x + " before settling at " + last.x);
+}
+
+for (const [kind, width] of [["episode", 375], ["episode", 390], ["season", 390]]) {
+  test("165 rail first paint / " + kind + " / " + width, async t => {
+    const twelve = { ...makeSeason(1), episode_count: 12, published_episode_numbers: Array.from({ length: 12 }, (_, i) => i + 1) };
+    const listedSeasons = kind === "season" ? Array.from({ length: 20 }, (_, i) => makeSeason(i + 1)) : [twelve, makeSeason(2)];
+    const f = await fixture(width, 1, listedSeasons);
+    const p = f.p;
+    try {
+      f.rows[0].manual_watched_season_number = kind === "season" ? 12 : 1;
+      f.rows[0].manual_watched_episode_number = kind === "season" ? 4 : 7;
+      await recordRailPaint(p);
+      await library(p);
+      await openItem(p, null);
+      await p.waitForFunction(() => Object.values(window.railPaint).every(trace =>
+        trace.length && trace.at(-1).at - trace[0].at >= 1000));
+      const traces = await p.evaluate(() => window.railPaint);
+      const label = kind + "-" + width;
+      fs.writeFileSync(path.join(artifacts, "165-rail-" + label + ".json"), JSON.stringify(traces));
+      checkFirstPaint(traces[kind], label, t);
+      if (kind === "episode") {
+        checkFirstPaint(traces.season, "two-season-" + width, t);
+        const firstY = traces.episode[0].nextY, lastY = traces.episode.at(-1).nextY;
+        assert.ok(firstY !== null && lastY !== null && Math.abs(firstY - lastY) <= 1,
+          "The next-episode line moved from " + firstY + " to " + lastY);
+        const card = progressCard(p), choices = card.getByRole("radio");
+        const selected = card.getByRole("radio", { name: "7화까지 봄", checked: true });
+        async function checkSavedPosition() {
+          const labels = await visibleRailChoices(selected, choices);
+          assert.ok(labels.includes("7화까지 봄") && labels.includes("8화까지 봄"), labels.join(", "));
+        }
+        await checkSavedPosition();
+        if (width === 375) await card.screenshot({ path: path.join(artifacts, "165-rail-375.png") });
+        const start = await p.evaluate(() => window.railPaint.episode.length);
+        await press(p, button(card, "시즌 2"));
+        await p.waitForFunction(rail => rail.scrollLeft === 0, await choiceRailViewport(choices.first()));
+        await p.waitForFunction(start => window.railPaint.episode.length > start, start);
+        await press(p, button(card, "시즌 1"));
+        await selected.waitFor();
+        await p.waitForFunction(rail => rail.scrollLeft > 0, await choiceRailViewport(selected));
+        await checkSavedPosition();
+        await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const changed = await p.evaluate(start => window.railPaint.episode.slice(start), start);
+        assert.ok(changed.every(frame => frame.opacity > 0.01), "Changing seasons hid a revealed row");
+      }
+      assert.deepEqual(f.writes, []);
+    } finally { await f.close(); }
+  });
+}
+
+test("166 progress card offline notice / 390", async () => {
+  const twelve = { ...makeSeason(1), episode_count: 12, published_episode_numbers: Array.from({ length: 12 }, (_, i) => i + 1) };
+  const f = await fixture(390, 1, [twelve, makeSeason(2)]);
+  const p = f.p;
+  try {
+    f.rows[0].manual_watched_season_number = 1;
+    f.rows[0].manual_watched_episode_number = 7;
+    await library(p);
+    await openItem(p, null);
+    const card = progressCard(p);
+    await card.getByRole("radio", { name: "7화까지 봄", checked: true }).waitFor();
+    assert.equal(await card.getByRole("radio").count(), 12);
+    const notice = card.getByText("오프라인에서는 저장할 수 없어요", { exact: true });
+    assert.equal(await notice.count(), 0);
+    await p.context().setOffline(true);
+    await notice.waitFor({ state: "visible" });
+    await p.context().setOffline(false);
+    await notice.waitFor({ state: "hidden" });
+    await card.waitFor();
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(f.blocked, []);
+  } finally { await f.close(); }
+});
+
+for (const width of [390, 768, 1440]) {
+  for (const source of ["checks", "manual"]) {
+    test(`whole-series season draft / ${source} / ${width}`, async () => {
+      const f = await fixture(width, 3);
+      const p = f.p;
+      try {
+        const savedEpisode = source === "checks" ? 3 : 6;
+        if (source === "manual") {
+          f.rows[0].manual_watched_season_number = 2;
+          f.rows[0].manual_watched_episode_number = savedEpisode;
+        }
+        await library(p);
+        await openItem(p, null);
+        const card = progressCard(p);
+        const season = (n) => button(card, `시즌 ${n}`);
+        const episode = (n) => card.getByRole("radio", { name: `${n}화까지 봄`, exact: true });
+        const save = button(card, "저장");
+        const label = source === "checks" ? "에피소드 체크 기준" : "직접 설정함";
+        await card.getByText(label, { exact: true }).waitFor();
+        assert.equal(await episode(savedEpisode).getAttribute("aria-checked"), "true");
+
+        await press(p, season(1));
+        await summary(p, "0 / 20화");
+        assert.equal(await card.getByRole("radio", { checked: true }).count(), 0);
+        await press(p, season(2));
+        assert.equal(await episode(savedEpisode).getAttribute("aria-checked"), "true",
+          "Returning to the saved season restores its season-relative episode");
+        await card.getByText(label, { exact: true }).waitFor();
+        assert.ok(await save.isDisabled());
+
+        await press(p, episode(4));
+        await card.getByText("저장 전", { exact: true }).waitFor();
+        await press(p, season(2));
+        assert.equal(await episode(4).getAttribute("aria-checked"), "true",
+          "Reselecting the current season preserves the unsaved episode");
+        assert.ok(await save.isEnabled());
+        assert.deepEqual(f.writes, []);
+        assert.deepEqual(f.errors, []);
+        assert.deepEqual(f.blocked, []);
+      } finally { await f.close(); }
+    });
+  }
+}
+
 for (const width of [360, 390, 1440]) {
   test("season registration/whole/manual/completed/pins " + width, { timeout: 90000 }, async () => {
     const f = await fixture(width, 3),

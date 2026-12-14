@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQueryClient, type MutationFilters } from "@tanstack/react-query";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useNetworkState } from "expo-network";
+import { useNetworkOnline } from "@/hooks/useNetworkOnline";
 import { queryKeys } from "@/lib/query";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -59,6 +59,7 @@ import { createNextWatchStatuses, areSameWatchStatuses } from "@/utils/watchStat
 import { createLibraryDeleteConfirmCopy, LIBRARY_DELETE_ZONE_COPY } from "@/utils/libraryFeedbackCopy";
 import { userFacingErrorMessage } from "@/utils/profileDashboard";
 import { ERROR_COPY } from "@/utils/errorCopy";
+import { isUncachedReadPaused, READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 import { confirmDestructive } from "@/utils/confirmDestructive";
 import { ContentDetailHero } from "@/components/content/ContentDetailHero";
 import { PosterViewer } from "@/components/content/PosterViewer";
@@ -118,7 +119,7 @@ export default function ContentDetailScreen() {
   const didFocusProgress = useRef(false);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [progressHighlighted, setProgressHighlighted] = useState(false);
-  const networkState = useNetworkState();
+  const online = useNetworkOnline();
   const userId = useAuthStore(state => state.user?.id);
   const isExternal = Boolean(params.source && params.externalId);
   const content = useContent(isExternal ? undefined : params.id);
@@ -311,7 +312,7 @@ export default function ContentDetailScreen() {
   const holdKey = `${userId ?? ""}|${params.id}|${params.libraryItemId ?? ""}`;
   const libraryHeld = contentDetailSectionsHeld({ slot: statusSlot, libraryPaused: library.isPaused });
   const watchActionPending = contentDetailWatchActionPending({
-    offline: networkState.isConnected === false || networkState.isInternetReachable === false,
+    offline: !online,
     subscriptionsLoading: subscribedOtts.isLoading,
     subscribedCount: subscribedOtts.groups.length,
     providersLoading: watchProviders.isLoading
@@ -462,6 +463,7 @@ export default function ContentDetailScreen() {
 
   if (!hydrated || content.isLoading) return <ScreenStateFrame><LoadingSkeleton /></ScreenStateFrame>;
   if (content.isError) return <ScreenStateFrame><ErrorState message={userFacingErrorMessage(content.error, ERROR_COPY.contentLoad)} onRetry={() => content.refetch()} /></ScreenStateFrame>;
+  if (isUncachedReadPaused(content)) return <ScreenStateFrame><ErrorState message={READ_OFFLINE_MESSAGE} onRetry={() => content.refetch()} /></ScreenStateFrame>;
   if (!view) return <ScreenStateFrame><EmptyState title="콘텐츠를 찾을 수 없어요" /></ScreenStateFrame>;
 
   const favoritePersonKeys = new Set(
@@ -574,7 +576,6 @@ export default function ContentDetailScreen() {
     switch (key) {
       case "progress": return libraryItem ? <View key={key} onLayout={event => setProgressY(event.nativeEvent.layout.y)}>
         <EpisodeProgressCard highlighted={progressHighlighted}
-          isOffline={networkState.isConnected === false || networkState.isInternetReachable === false}
           isSaving={updateManualProgress.isPending} isUnavailable={!libraryItem.manual_progress_available}
           item={progressLibraryItem ?? libraryItem} onOpenEpisodes={openEpisodes} onSave={saveManualProgress} totalEpisodes={progressTotalEpisodes} />
       </View> : null;

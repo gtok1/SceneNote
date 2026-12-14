@@ -33,6 +33,7 @@ import { useAuthStore } from "@/stores/authStore";
 import type { EmotionType, PinSortMode, TimelinePin } from "@/types/pins";
 import { ALL_GENRE_FILTER } from "@/utils/genre";
 import { HOME_CONTENT_MAX_WIDTH } from "@/utils/homeLayout";
+import { isUncachedReadPaused, READ_OFFLINE_MESSAGE } from "@/utils/readRetry";
 import {
   buildPinListRows, createEmotionFilterOptions, createPinGenreOptions, createPinPanelTimeline, filterPins, findPinRowIndex,
   getPinFilterSummary, getPinGalleryRowSpan, getPinsLayout, getPinViewPresentation, PIN_SORT_OPTIONS, PIN_VIEW_COPY,
@@ -73,7 +74,8 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
   const filterButtonRef = useRef<View>(null);
   const allPins = useAllPins();
   const taggedPins = usePinsByTag(selectedTagId ?? undefined);
-  const pullToRefresh = usePullToRefresh([selectedTagId ? taggedPins.refetch : allPins.refetch]);
+  const activeQuery = selectedTagId ? taggedPins : allPins;
+  const pullToRefresh = usePullToRefresh([activeQuery.refetch]);
   const tags = useTags();
   const client = useQueryClient();
   const tagsQuery = owner
@@ -101,7 +103,7 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
   };
   const router = useRouter();
 
-  const activePins = selectedTagId ? taggedPins.data : allPins.data;
+  const activePins = activeQuery.data;
   const facetPins = useMemo(
     () => activePins === undefined ? null : filterPins(activePins, { query: searchQuery, emotion: "all", genre: genreFilter }),
     [activePins, searchQuery, genreFilter]
@@ -139,8 +141,8 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
     }
   }, [selectedPinId, sortedPins]);
 
-  const isLoading = selectedTagId ? taggedPins.isLoading : allPins.isLoading;
-  const isError = selectedTagId ? taggedPins.isError : allPins.isError;
+  const initialReadPaused = isUncachedReadPaused(activeQuery);
+  const { isError, isLoading } = activeQuery;
   const onPressPin = useCallback((id: string) => {
     if (pressAction === "open") router.push({ pathname: "/pins/[id]", params: { id } });
     else setSelectedPinId(id);
@@ -168,7 +170,7 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
     setSelectedEmotion("all");
     resetPanelFilters();
   }, [focusFilterTrigger, resetPanelFilters]);
-  const retry = () => { void (selectedTagId ? taggedPins.refetch() : allPins.refetch()); };
+  const retry = () => { void activeQuery.refetch(); };
   const revealSpoiler = (pin: TimelinePin) => {
     setRevealedSpoilers((previous) => new Set([...previous, pin.id]));
   };
@@ -317,7 +319,11 @@ function AccountPinsScreen({ owner }: { owner: string | null }) {
               keyboardDismissMode="on-drag"
               ListEmptyComponent={
                 <View style={[styles.listEmpty, view.gallery && styles.galleryInset]}>
-                  {isLoading ? (
+                  {initialReadPaused ? (
+                    <View accessibilityLiveRegion="polite" aria-live="polite">
+                      <ErrorState message={READ_OFFLINE_MESSAGE} onRetry={retry} />
+                    </View>
+                  ) : isLoading ? (
                     <View style={styles.sharedInset}>
                       {view.gallery ? (
                         <LoadingSkeleton variant="recommendation-card" count={view.numColumns * 2} columns={view.numColumns}

@@ -108,8 +108,8 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 - **UI-6.2 되돌릴 수 있는 가벼운 삭제**(좋아하는 인물 빼기 등)는 확인 창 대신 "되돌리기" 액션 토스트(`docs/36` D-4). 감상 기록이 함께 사라지는 삭제는 확인 창(`docs/31` U-2).
 - **UI-6.3 오류 문구는 한국어.** 서버·Supabase·Edge Function 영문 원문("Edge Function returned a non-2xx status code" 등)을 화면에 내보내지 않는다. 한국어 검증 문구만 통과시키는 `userFacingErrorMessage(error, fallback)`(`src/utils/profileDashboard.ts`), 오류 코드별 문구 함수(`src/utils/libraryShareErrors.ts`) 패턴을 쓴다. 고정 문구 형식: "~하지 못했어요. 잠시 후 다시 시도해 주세요."
   - 인증 오류는 `useAuth`에서 `authErrorMessage(error, action)`으로 변환하고, 화면별 대체 문구는 `src/utils/errorCopy.ts`의 `ERROR_COPY`를 쓴다(docs/68).
-- **UI-6.4 데이터 영역 상태 순서**(한 영역에 하나만): 로딩 → 스켈레톤(빙글이 상자 대신, 실제 카드 모양) / 오류(데이터 없음) → `ErrorState`(재시도) / 빈 결과 → `EmptyState`(다음 행동 버튼) / 데이터. **오류와 빈 상태를 같이 그리지 않는다**(`docs/31` U-10). 데이터가 있는데 일부 실패면 목록 위 `typography.caption` 안내 한 줄.
-  - 버튼처럼 누를 수 있는 것이 늦게 오는 데이터에 달려 있으면, 같은 자리·같은 높이의 비활성 대기 모양을 먼저 그린다. 뒤늦게 끼어들면 아래 버튼이 밀려 다른 버튼이 눌린다(`contentDetailStatusSlot`, docs/160). 작품 상세의 장르·제작진 줄처럼 버튼 위에 늦게 오는 줄은 자리를 먼저 잡는다. 서재 조회나 구독 OTT 보러가기 버튼이 정해지기 전(최대 1.5초)에는 아래 섹션을 스켈레톤 한 묶음으로 두고, 한 번 그린 섹션은 되돌리지 않는다(`contentDetailHeroLines`·`contentDetailSectionsHeld`·`contentDetailWatchActionPending`, docs/161·162).
+- **UI-6.4 데이터 영역 상태 순서**(한 영역에 하나만): 로딩 → 스켈레톤(빙글이 상자 대신, 실제 카드 모양) / 오류(데이터 없음) → `ErrorState`(재시도) / 빈 결과 → `EmptyState`(다음 행동 버튼) / 데이터. **오류와 빈 상태를 같이 그리지 않는다**(`docs/31` U-10). 캐시 없이 오프라인으로 멈춘 첫 조회(`isUncachedReadPaused`)는 빈 결과로 그리지 않고 연결 안내(`READ_OFFLINE_MESSAGE`, `src/utils/readRetry.ts`)를 쓴다(docs/164). 데이터가 있는데 일부 실패면 목록 위 `typography.caption` 안내 한 줄.
+  - 버튼처럼 누를 수 있는 것이 늦게 오는 데이터에 달려 있으면, 같은 자리·같은 높이의 비활성 대기 모양을 먼저 그린다. 뒤늦게 끼어들면 아래 버튼이 밀려 다른 버튼이 눌린다(`contentDetailStatusSlot`, docs/160). 작품 상세의 장르·제작진 줄처럼 버튼 위에 늦게 오는 줄은 자리를 먼저 잡는다. 늦게 오는 줄은 줄 수를 고정해 자리와 높이를 맞춘다. 작품 상세 제작진 줄은 한 줄(말줄임)이고, 버튼이 포스터 아래로 내려가는 좁은 배치에서는 포스터 줄 아래 전체 폭에 둔다(docs/163). 서재 조회나 구독 OTT 보러가기 버튼이 정해지기 전(최대 1.5초)에는 아래 섹션을 스켈레톤 한 묶음으로 두고, 한 번 그린 섹션은 되돌리지 않는다(`contentDetailHeroLines`·`contentDetailSectionsHeld`·`contentDetailWatchActionPending`, docs/161·162).
   - 읽기 다시 불러오기는 복구가 필요할 때(오류, 캐시 없는 오프라인) 나타나고, 이번 방문에 나타났거나 눌렸으면 떠날 때까지 남긴다(`useReadRecoveryVisibility`, docs/160). 정상 상태에서는 작품·인물·시청 정보의 수동 갱신 버튼을 상시 표시한다. 작품 상세 첫 화면에서 섹션을 기다리는 동안에는 `작품 정보 다시 불러오기`도 섹션과 함께 나온다(docs/162).
 - **UI-6.5 문구 톤.** 해요체, 짧게. 버튼은 동사("추가", "저장", "모두 보기"). 빈 상태는 사과 대신 안내("작품을 라이브러리에 추가하면 …"). 숫자는 `toLocaleString("ko-KR")`. 문구는 순수 함수에 두면 테스트로 고정한다. 합니다체(ㅂ니다·십시오)는 `npm test`의 `copyToneGuard`가 `app/`·`src/` 문자열에서 막는다(docs/155).
 
@@ -158,6 +158,7 @@ elevation  = { card: boxShadow 2겹, bar: 상단 1px 선 }
 | `ReadRetryButton` | `src/components/common/ReadRetryButton.tsx` | 이전 데이터를 보여 주는 중의 다시 불러오기(높이 44·알약, 문구는 `getReadRetryCopy`), 처음부터 다시 찾기(`restart`)·비활성(`disabled`). `disabled`에는 처리기가 요청하지 않는 조건(오프라인·화면 밖·다른 작업 중)을 넣는다(docs/156) |
 | `formatProviderName` | `src/utils/providerName.ts` | 제공처 표시 이름 |
 | `moveFocusIfInside` | `src/utils/webFocus.ts` | 웹에서 누른 버튼이 사라질 때 키보드 초점 옮기기 |
+| `useNetworkOnline` | `src/hooks/useNetworkOnline.ts` | 연결 상태 읽기(조회 안내·저장 전 안내 공통). 원천은 `src/lib/onlineStatus.ts` 하나이고, 화면은 `expo-network`를 직접 쓰지 않는다(docs/165·166) |
 | `contentDetailStatusSlot` | `src/utils/contentDetailView.ts` | 작품 상세 상태 자리(docs/160) |
 | `contentDetailHeroLines`, `contentDetailSectionsHeld`, `GenreBadgeListPlaceholder`, `contentDetailWatchActionPending`, `useHoldDeadline` | `src/utils/contentDetailView.ts`, `src/components/GenreBadge.tsx`, `src/hooks/useHoldDeadline.ts` | 작품 상세 첫 화면 자리 잡기·섹션 대기(docs/161·162) |
 | `PosterViewer`, `PosterThumbnail`, `usePosterViewer` | `src/components/content/`, `src/hooks/usePosterViewer.ts` | 포스터 확대 보기·다운로드·공유·웹 뒤로 가기. 원본 주소는 `getPosterSource`, 파일 준비 시점은 `posterFilePlan`(docs/160) |

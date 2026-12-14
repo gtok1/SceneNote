@@ -174,7 +174,7 @@
 
 웹 정적 내보내기 시 루트 레이아웃이 아이콘 폰트를 등록한다. 라이브러리·핀 작성·공개 공유·작품 상세와 [인물 상세](98_person_detail_hydration_fixes_spec.md)는 `useHydrated`로 첫 렌더를 정적 HTML과 맞춘 뒤 실제 화면 폭이나 URL 검색 매개변수를 적용한다. 인물 상세는 최초 로딩을 파라미터 없음 판정보다 먼저 적용하며, 준비 이후 기존 없음·조회 오류·갱신 실패 상태를 구분한다.
 
-`src/lib/query.ts`의 조회 기본값은 `retry: 1`, `staleTime: 30_000`, `gcTime: 5 * 60_000`이다. 저장은 `retry: 0`, `networkMode: "always"`로 실행한다. 감상·핀 폼은 기기에서 오프라인을 확인하면 저장 요청 전에 안내하고 초안을 유지한다. [오프라인 저장 명세](89_offline_save_trap_fixes_spec.md)
+`src/lib/query.ts`의 조회 기본값은 `retry: 1`, `staleTime: 30_000`, `gcTime: 5 * 60_000`이다. 저장은 `retry: 0`, `networkMode: "always"`로 실행한다. 감상·핀 폼은 기기에서 오프라인을 확인하면 저장 요청 전에 안내하고 초안을 유지한다([오프라인 저장 명세](89_offline_save_trap_fixes_spec.md)). 연결 상태는 앱 시작 때 `src/lib/onlineStatus.ts` 한 곳에서 TanStack `onlineManager`에 알린다. 앱은 `expo-network`를, 웹은 브라우저 online/offline 이벤트를 쓴다. 화면은 `useNetworkOnline`으로 읽기만 한다(docs/165). 감상·핀 폼과 진행 카드의 저장 전 오프라인 안내도 이 값을 쓴다(docs/166).
 
 | 변경 | 현재 캐시 처리 | 회귀 범위 |
 |---|---|---|
